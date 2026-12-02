@@ -60,41 +60,55 @@ export default function HomePage() {
   const lockStatus = profile ? checkAccountLock(profile) : { isLocked: false };
 
   return (
-    <main className="mx-auto min-h-screen max-w-md px-4 py-5 space-y-4">
-      <header className="overflow-hidden rounded-xl bg-[#0f766e] text-white">
-        <div className="p-5 space-y-1.5">
-          <p className="text-xs font-bold text-[#ccf1eb]">
-            TRUNG TÂM QUẢN LÝ KÝ TÚC XÁ ĐHQG-HCM
-          </p>
-          <h1 className="text-2xl font-bold">KTXGo</h1>
-          <p className="text-sm font-normal text-[#f0fdfa]">
-            Kết nối đi chung xe máy nội khu Làng Đại học dành cho sinh viên Khu A và Khu B.
-          </p>
-        </div>
+    <main className="mx-auto min-h-screen max-w-md px-4 py-4 space-y-4">
+      {!profile ? (
+        <header className="overflow-hidden rounded-xl bg-[#0f766e] text-white">
+          <div className="p-5 space-y-1.5">
+            <p className="text-xs font-bold text-[#ccf1eb]">
+              TRUNG TÂM QUẢN LÝ KÝ TÚC XÁ ĐHQG-HCM
+            </p>
+            <h1 className="text-2xl font-bold">KTXGo</h1>
+            <p className="text-sm font-normal text-[#f0fdfa]">
+              Kết nối đi chung xe máy nội khu Làng Đại học dành cho sinh viên Khu A và Khu B.
+            </p>
+          </div>
 
-        <div className="grid grid-cols-2 gap-1.5 bg-[#f0fdfa] p-1.5">
-          <div className="overflow-hidden rounded-lg bg-white">
-            <img
-              src={`${BASE_PATH}/images/ktx-dhqg.jpg`}
-              alt="Trung tâm Quản lý Ký túc xá ĐHQG-HCM"
-              className="h-24 w-full object-cover"
-            />
-            <p className="px-2 py-1.5 text-xs font-bold text-[#0f172a]">
-              Ký túc xá ĐHQG-HCM
+          <div className="grid grid-cols-2 gap-1.5 bg-[#f0fdfa] p-1.5">
+            <div className="overflow-hidden rounded-lg bg-white">
+              <img
+                src={`${BASE_PATH}/images/ktx-dhqg.jpg`}
+                alt="Trung tâm Quản lý Ký túc xá ĐHQG-HCM"
+                className="h-24 w-full object-cover"
+              />
+              <p className="px-2 py-1.5 text-xs font-bold text-[#0f172a]">
+                Ký túc xá ĐHQG-HCM
+              </p>
+            </div>
+            <div className="overflow-hidden rounded-lg bg-white">
+              <img
+                src={`${BASE_PATH}/images/lang-dai-hoc.jpg`}
+                alt="Khu đô thị Đại học Quốc gia TP.HCM"
+                className="h-24 w-full object-cover"
+              />
+              <p className="px-2 py-1.5 text-xs font-bold text-[#0f172a]">
+                Khu đô thị ĐHQG-HCM
+              </p>
+            </div>
+          </div>
+        </header>
+      ) : (
+        <header className="flex items-center justify-between rounded-xl bg-[#0f766e] px-4 py-3 text-white">
+          <div>
+            <h1 className="text-lg font-bold">KTXGo</h1>
+            <p className="text-xs font-normal text-[#ccf1eb]">
+              KTX ĐHQG-HCM • Làng Đại học
             </p>
           </div>
-          <div className="overflow-hidden rounded-lg bg-white">
-            <img
-              src={`${BASE_PATH}/images/lang-dai-hoc.jpg`}
-              alt="Khu đô thị Đại học Quốc gia TP.HCM"
-              className="h-24 w-full object-cover"
-            />
-            <p className="px-2 py-1.5 text-xs font-bold text-[#0f172a]">
-              Khu đô thị ĐHQG-HCM
-            </p>
-          </div>
-        </div>
-      </header>
+          <p className="text-xs font-bold text-[#f0fdfa]">
+            Uy tín {profile.trust_score.toFixed(1)}
+          </p>
+        </header>
+      )}
 
       {loading ? (
         <Card className="space-y-1">
@@ -108,14 +122,7 @@ export default function HomePage() {
       ) : userEmail === null ? (
         <>
           <AuthOnboarding initialStep="LOGIN" onSuccess={loadState} />
-          <Card className="space-y-1">
-            <p className="text-sm font-bold text-[#0f172a]">
-              An toàn và Minh bạch nội bộ
-            </p>
-            <p className="text-xs font-normal text-[#475569]">
-              100% sinh viên xác thực Email .edu.vn, Check-in GPS 200m tại điểm hẹn và hỗ trợ gọi thoại nội bộ.
-            </p>
-          </Card>
+          <PwaInstallGuide />
         </>
       ) : !profile ? (
         <AuthOnboarding
@@ -134,8 +141,6 @@ export default function HomePage() {
           onSignedOut={loadState}
         />
       )}
-
-      <PwaInstallGuide />
     </main>
   );
 }
