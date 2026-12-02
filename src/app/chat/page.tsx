@@ -104,7 +104,7 @@ function ChatContent() {
 
   if (error) {
     return (
-      <main className="mx-auto min-h-screen max-w-md px-4 py-6 space-y-4">
+      <main className="mx-auto min-h-screen max-w-4xl px-4 py-6 space-y-4">
         <Card className="space-y-2">
           <p className="text-sm font-bold text-[#0f172a]">{error}</p>
           <Link href="/" className="text-xs font-bold text-[#0f766e]">
@@ -117,7 +117,7 @@ function ChatContent() {
 
   if (!data) {
     return (
-      <main className="mx-auto min-h-screen max-w-md px-4 py-6">
+      <main className="mx-auto min-h-screen max-w-4xl px-4 py-6">
         <Card className="space-y-1">
           <p className="text-sm font-bold text-[#0f172a]">Đang mở Box Chat...</p>
           <p className="text-xs font-normal text-[#475569]">
@@ -151,7 +151,7 @@ export default function ChatPage() {
   return (
     <Suspense
       fallback={
-        <main className="mx-auto min-h-screen max-w-md px-4 py-6">
+        <main className="mx-auto min-h-screen max-w-4xl px-4 py-6">
           <Card>
             <p className="text-sm font-bold text-[#0f172a]">Đang tải...</p>
           </Card>

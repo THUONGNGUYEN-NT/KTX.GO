@@ -147,8 +147,8 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <Card>
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+      <Card className="lg:col-span-4">
         <form onSubmit={handleFilter} className="space-y-4">
           <div>
             <h2 className="text-lg font-bold text-[#0f172a]">
@@ -262,23 +262,24 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
         </form>
       </Card>
 
-      {notice && (
-        <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
-          {notice}
-        </div>
-      )}
+      <div className="space-y-4 lg:col-span-8">
+        {notice && (
+          <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
+            {notice}
+          </div>
+        )}
 
-      {rides.length === 0 ? (
-        <Card className="space-y-1">
-          <p className="text-sm font-bold text-[#0f172a]">
-            Chưa có chuyến phù hợp với bộ lọc hiện tại
-          </p>
-          <p className="text-xs font-normal text-[#475569]">
-            Thử bỏ chọn điểm đến hoặc quay lại gần giờ cao điểm (06h45, 12h30).
-          </p>
-        </Card>
-      ) : (
-        <div className="space-y-3">
+        {rides.length === 0 ? (
+          <Card className="space-y-1">
+            <p className="text-sm font-bold text-[#0f172a]">
+              Chưa có chuyến phù hợp với bộ lọc hiện tại
+            </p>
+            <p className="text-xs font-normal text-[#475569]">
+              Thử bỏ chọn điểm đến hoặc quay lại gần giờ cao điểm (06h45, 12h30).
+            </p>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {rides.map((ride) => {
             const isOnRoute = ride.match_priority === 2 || ride.match_priority === 3;
             const feeLabel =
@@ -342,8 +343,9 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
               </Card>
             );
           })}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

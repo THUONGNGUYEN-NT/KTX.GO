@@ -59,7 +59,7 @@ export default function GpsFieldTestPage() {
   });
 
   return (
-    <main className="mx-auto max-w-md px-4 py-6">
+    <main className="mx-auto max-w-4xl px-4 py-6">
       <h1 className="text-lg font-bold text-slate-900">
         Đo thực địa sai số GPS (Làng ĐHQG-HCM)
       </h1>

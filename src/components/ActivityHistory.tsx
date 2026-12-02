@@ -56,7 +56,7 @@ export function ActivityHistory() {
           </p>
         </Card>
       ) : (
-        <>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
           {/* Nhật ký Ghép chuyến & Trao đổi */}
           <Card className="space-y-3">
             <div className="space-y-0.5">
@@ -158,7 +158,7 @@ export function ActivityHistory() {
               </div>
             )}
           </Card>
-        </>
+        </div>
       )}
     </div>
   );

@@ -84,7 +84,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 py-6 space-y-4">
+    <main className="mx-auto max-w-4xl px-4 py-6 space-y-4">
       <header className="rounded-xl bg-[#0f766e] p-5 text-white space-y-1">
         <Link href="/" className="text-xs font-bold text-[#ccf1eb]">
           Quay lại Bảng tin

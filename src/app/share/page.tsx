@@ -78,7 +78,7 @@ function ShareContent() {
 
   if (expired) {
     return (
-      <main className="mx-auto min-h-screen max-w-md px-4 py-6 space-y-4">
+      <main className="mx-auto min-h-screen max-w-2xl px-4 py-6 space-y-4">
         <header className="rounded-xl bg-[#0f766e] p-5 text-white space-y-1">
           <h1 className="text-2xl font-bold">KTXGo Chia sẻ hành trình</h1>
           <p className="text-xs font-normal text-[#f0fdfa]">
@@ -110,7 +110,7 @@ function ShareContent() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-md px-4 py-6 space-y-4">
+    <main className="mx-auto min-h-screen max-w-2xl px-4 py-6 space-y-4">
       <header className="rounded-xl bg-[#0f766e] p-5 text-white space-y-1">
         <p className="text-xs font-bold text-[#ccf1eb]">
           CHIA SẺ HÀNH TRÌNH AN TOÀN

@@ -11,7 +11,6 @@ import { CreateRideForm } from "@/components/CreateRideForm";
 import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
 import { PushSubscribeButton } from "@/components/PushSubscribeButton";
-import { PwaInstallGuide } from "@/components/PwaInstallGuide";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,7 +95,56 @@ export function KtxGoDashboard({
       : "Khu A Mở rộng";
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="space-y-6">
+      {/* Web Top Navigation Bar */}
+      <Card className="space-y-2">
+        <nav aria-label="Điều hướng chính" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          <Button
+            variant={tab === "FEED" ? "primary" : "subtle"}
+            onClick={() => setTab("FEED")}
+            className="w-full"
+          >
+            <Search className="h-4 w-4" />
+            <span>Tìm chuyến</span>
+          </Button>
+          <Button
+            variant={tab === "CREATE" ? "primary" : "subtle"}
+            onClick={() => setTab("CREATE")}
+            className="w-full"
+          >
+            <PlusCircle className="h-4 w-4" />
+            <span>Đăng chuyến</span>
+          </Button>
+          <Button
+            variant={tab === "INBOX" ? "primary" : "subtle"}
+            onClick={() => setTab("INBOX")}
+            className="w-full"
+          >
+            <MessageSquare className="h-4 w-4" />
+            <span>{unreadTotal > 0 ? `Chat (${unreadTotal})` : "Chat"}</span>
+          </Button>
+          <Button
+            variant={tab === "HISTORY" ? "primary" : "subtle"}
+            onClick={() => setTab("HISTORY")}
+            className="w-full"
+          >
+            <History className="h-4 w-4" />
+            <span>Lịch sử</span>
+          </Button>
+          <Button
+            variant={tab === "PROFILE" ? "primary" : "subtle"}
+            onClick={() => setTab("PROFILE")}
+            className="w-full"
+          >
+            <User className="h-4 w-4" />
+            <span>Cá nhân</span>
+          </Button>
+        </nav>
+        <p className="text-xs font-normal text-[#475569]">
+          Chuyển nhanh giữa các mục Tìm chuyến, Đăng chuyến, Hộp thư Chat 1-1, Lịch sử và Hồ sơ cá nhân.
+        </p>
+      </Card>
+
       {isLocked && lockReason && (
         <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
           {lockReason}
@@ -108,15 +156,17 @@ export function KtxGoDashboard({
       )}
 
       {tab === "CREATE" && (
-        <CreateRideForm
-          hotspots={hotspots}
-          canPostRide={canPostRide}
-          lockReason={lockReason}
-          onSuccess={() => {
-            setTab("FEED");
-            onRefresh?.();
-          }}
-        />
+        <div className="mx-auto max-w-2xl">
+          <CreateRideForm
+            hotspots={hotspots}
+            canPostRide={canPostRide}
+            lockReason={lockReason}
+            onSuccess={() => {
+              setTab("FEED");
+              onRefresh?.();
+            }}
+          />
+        </div>
       )}
 
       {tab === "INBOX" && <ChatInbox onUnreadChange={setUnreadTotal} />}
@@ -124,7 +174,7 @@ export function KtxGoDashboard({
       {tab === "HISTORY" && <ActivityHistory />}
 
       {tab === "PROFILE" && (
-        <div className="space-y-4">
+        <div className="mx-auto max-w-2xl">
           <Card className="space-y-4">
             <div className="space-y-1">
               <h2 className="text-lg font-bold text-[#0f172a]">
@@ -135,7 +185,7 @@ export function KtxGoDashboard({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <div className="rounded-lg bg-[#f0fdfa] p-3 space-y-0.5">
                 <p className="text-lg font-bold text-[#0f766e]">
                   {profile.trust_score.toFixed(1)}
@@ -168,7 +218,7 @@ export function KtxGoDashboard({
             <div className="space-y-1">
               <PushSubscribeButton />
               <p className="text-xs font-normal text-[#475569]">
-                Nhận thông báo Web Push nếu tin nhắn đầu tiên chưa đọc sau 3 phút.
+                Nhận thông báo trình duyệt nếu tin nhắn đầu tiên chưa đọc sau 3 phút.
               </p>
             </div>
 
@@ -212,64 +262,13 @@ export function KtxGoDashboard({
                   Đăng xuất tài khoản
                 </Button>
                 <p className="text-xs font-normal text-[#475569]">
-                  Thoát phiên đăng nhập trên thiết bị này.
+                  Thoát phiên đăng nhập trên trình duyệt này.
                 </p>
               </div>
             )}
           </Card>
-
-          <PwaInstallGuide />
         </div>
       )}
-
-      {/* Fixed Bottom Navigation Bar (5 Tabs) */}
-      <nav
-        aria-label="Điều hướng chính"
-        className="fixed bottom-0 left-0 right-0 z-20 bg-white px-2 py-2"
-      >
-        <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
-          <Button
-            variant={tab === "FEED" ? "primary" : "subtle"}
-            onClick={() => setTab("FEED")}
-            className="flex-col gap-0.5 px-1 py-2 text-xs"
-          >
-            <Search className="h-4 w-4" />
-            <span>Tìm</span>
-          </Button>
-          <Button
-            variant={tab === "CREATE" ? "primary" : "subtle"}
-            onClick={() => setTab("CREATE")}
-            className="flex-col gap-0.5 px-1 py-2 text-xs"
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span>Đăng</span>
-          </Button>
-          <Button
-            variant={tab === "INBOX" ? "primary" : "subtle"}
-            onClick={() => setTab("INBOX")}
-            className="flex-col gap-0.5 px-1 py-2 text-xs"
-          >
-            <MessageSquare className="h-4 w-4" />
-            <span>{unreadTotal > 0 ? `Chat (${unreadTotal})` : "Chat"}</span>
-          </Button>
-          <Button
-            variant={tab === "HISTORY" ? "primary" : "subtle"}
-            onClick={() => setTab("HISTORY")}
-            className="flex-col gap-0.5 px-1 py-2 text-xs"
-          >
-            <History className="h-4 w-4" />
-            <span>Lịch sử</span>
-          </Button>
-          <Button
-            variant={tab === "PROFILE" ? "primary" : "subtle"}
-            onClick={() => setTab("PROFILE")}
-            className="flex-col gap-0.5 px-1 py-2 text-xs"
-          >
-            <User className="h-4 w-4" />
-            <span>Cá nhân</span>
-          </Button>
-        </div>
-      </nav>
     </div>
   );
 }

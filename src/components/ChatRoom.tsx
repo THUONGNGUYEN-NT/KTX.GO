@@ -429,7 +429,7 @@ export function ChatRoom({
   const cancelEval = evaluateCancelTier(departureTime, nowMs);
 
   return (
-    <main className="mx-auto min-h-screen max-w-md px-4 py-5 space-y-4">
+    <main className="mx-auto min-h-screen max-w-5xl px-4 py-6 space-y-4">
       <audio ref={remoteAudioRef} autoPlay className="hidden" />
 
       {/* Header */}
