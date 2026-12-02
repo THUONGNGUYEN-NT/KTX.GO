@@ -6,11 +6,12 @@ import { signOut } from "@/lib/services/auth";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
+import { ActivityHistory } from "@/components/ActivityHistory";
 import { PushSubscribeButton } from "@/components/PushSubscribeButton";
 import { PwaInstallGuide } from "@/components/PwaInstallGuide";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Search, PlusCircle, User } from "lucide-react";
+import { Search, PlusCircle, History, User } from "lucide-react";
 
 interface KtxGoDashboardProps {
   profile: Profile;
@@ -31,7 +32,7 @@ export function KtxGoDashboard({
   onRefresh,
   onSignedOut,
 }: KtxGoDashboardProps) {
-  const [tab, setTab] = useState<"FEED" | "CREATE" | "PROFILE">("FEED");
+  const [tab, setTab] = useState<"FEED" | "CREATE" | "HISTORY" | "PROFILE">("FEED");
 
   const canPostRide =
     !isLocked &&
@@ -71,6 +72,8 @@ export function KtxGoDashboard({
           }}
         />
       )}
+
+      {tab === "HISTORY" && <ActivityHistory />}
 
       {tab === "PROFILE" && (
         <div className="space-y-4">
@@ -176,11 +179,11 @@ export function KtxGoDashboard({
         aria-label="Điều hướng chính"
         className="fixed bottom-0 left-0 right-0 z-20 bg-white px-4 py-2"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3 gap-2">
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-1.5">
           <Button
             variant={tab === "FEED" ? "primary" : "subtle"}
             onClick={() => setTab("FEED")}
-            className="flex-col gap-0.5 py-2 text-xs"
+            className="flex-col gap-0.5 px-1 py-2 text-xs"
           >
             <Search className="h-4 w-4" />
             <span>Tìm chuyến</span>
@@ -188,15 +191,23 @@ export function KtxGoDashboard({
           <Button
             variant={tab === "CREATE" ? "primary" : "subtle"}
             onClick={() => setTab("CREATE")}
-            className="flex-col gap-0.5 py-2 text-xs"
+            className="flex-col gap-0.5 px-1 py-2 text-xs"
           >
             <PlusCircle className="h-4 w-4" />
             <span>Đăng chuyến</span>
           </Button>
           <Button
+            variant={tab === "HISTORY" ? "primary" : "subtle"}
+            onClick={() => setTab("HISTORY")}
+            className="flex-col gap-0.5 px-1 py-2 text-xs"
+          >
+            <History className="h-4 w-4" />
+            <span>Lịch sử</span>
+          </Button>
+          <Button
             variant={tab === "PROFILE" ? "primary" : "subtle"}
             onClick={() => setTab("PROFILE")}
-            className="flex-col gap-0.5 py-2 text-xs"
+            className="flex-col gap-0.5 px-1 py-2 text-xs"
           >
             <User className="h-4 w-4" />
             <span>Cá nhân</span>
