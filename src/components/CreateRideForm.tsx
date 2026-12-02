@@ -1,0 +1,261 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { createRide } from "@/actions/rides";
+import { QUICK_SHIFT_TIMES } from "@/lib/constants/domains";
+import { suggestRouteHotspotIds } from "@/lib/constants/hotspots";
+import type { GenderFilter, Hotspot } from "@/types/database";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
+
+interface CreateRideFormProps {
+  hotspots: Hotspot[];
+  canPostRide: boolean;
+  lockReason?: string;
+  onSuccess?: () => void;
+}
+
+function getDefaultDateTimeLocal(shiftTime?: string): string {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  if (shiftTime) {
+    return `${yyyy}-${mm}-${dd}T${shiftTime}`;
+  }
+  const nextHour = new Date(now.getTime() + 60 * 60_000);
+  const hh = String(nextHour.getHours()).padStart(2, "0");
+  const min = String(nextHour.getMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+export function CreateRideForm({
+  hotspots,
+  canPostRide,
+  lockReason,
+  onSuccess,
+}: CreateRideFormProps) {
+  const [originId, setOriginId] = useState<number>(hotspots[0]?.id ?? 1);
+  const [destId, setDestId] = useState<number>(hotspots[6]?.id ?? 7);
+  const [departureLocal, setDepartureLocal] = useState<string>(() =>
+    getDefaultDateTimeLocal()
+  );
+  const [proposedFee, setProposedFee] = useState<string>("5000");
+  const [genderFilter, setGenderFilter] = useState<GenderFilter>("ALL");
+  const [hasExtraHelmet, setHasExtraHelmet] = useState<boolean>(true);
+  const [note, setNote] = useState<string>("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const routeHotspotIds = useMemo(
+    () => suggestRouteHotspotIds(originId, destId),
+    [originId, destId]
+  );
+
+  const routeNames = useMemo(() => {
+    const map = new Map(hotspots.map((h) => [h.id, h.name]));
+    return routeHotspotIds.map((id) => map.get(id) || `#${id}`).join(" -> ");
+  }, [hotspots, routeHotspotIds]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setNotice(null);
+
+    const res = await createRide({
+      originHotspotId: originId,
+      destHotspotId: destId,
+      routeHotspotIds,
+      departureTime: new Date(departureLocal).toISOString(),
+      proposedFee: Number(proposedFee) || 0,
+      genderFilter,
+      hasExtraHelmet,
+      note,
+    });
+
+    setNotice(res.message);
+    setLoading(false);
+    if (res.ok && onSuccess) {
+      onSuccess();
+    }
+  };
+
+  if (!canPostRide) {
+    return (
+      <Card className="space-y-2">
+        <h2 className="text-lg font-bold text-[#0f172a]">Đăng chuyến mới</h2>
+        <p className="text-sm font-normal text-[#475569]">
+          {lockReason ||
+            "Bạn cần khai báo Biển số xe, Mô tả xe và cam kết GPLX + Bảo hiểm TNDS trong hồ sơ để đăng chuyến."}
+        </p>
+        <p className="text-xs font-normal text-[#475569]">
+          Tài khoản chưa đăng ký xe vẫn có thể tìm chuyến và đi nhờ trên Bảng tin.
+        </p>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <h2 className="text-lg font-bold text-[#0f172a]">
+            Đăng chuyến mới (Chủ xe)
+          </h2>
+          <p className="mt-1 text-xs font-normal text-[#475569]">
+            Không giới hạn số lượt đăng chuyến mỗi ngày trong nội khu Làng Đại học.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="origin-hotspot">Điểm xuất phát (Hotspot)</Label>
+          <Select
+            id="origin-hotspot"
+            value={originId}
+            onChange={(e) => setOriginId(Number(e.target.value))}
+          >
+            {hotspots.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+              </option>
+            ))}
+          </Select>
+          <p className="text-xs font-normal text-[#475569]">
+            Điểm hẹn có bán kính Check-in GPS 200m quanh cổng.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="dest-hotspot">Điểm đến (Hotspot)</Label>
+          <Select
+            id="dest-hotspot"
+            value={destId}
+            onChange={(e) => setDestId(Number(e.target.value))}
+          >
+            {hotspots.map((h) => (
+              <option key={h.id} value={h.id}>
+                {h.name}
+              </option>
+            ))}
+          </Select>
+          <p className="text-xs font-normal text-[#475569]">
+            Lộ trình dự kiến: {routeNames}
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="departure-time">Giờ xuất phát</Label>
+          <div className="grid grid-cols-3 gap-2">
+            {QUICK_SHIFT_TIMES.map((time) => (
+              <Button
+                key={time}
+                variant="subtle"
+                onClick={() => setDepartureLocal(getDefaultDateTimeLocal(time))}
+                className="py-2"
+              >
+                {time}
+              </Button>
+            ))}
+          </div>
+          <Input
+            id="departure-time"
+            type="datetime-local"
+            required
+            value={departureLocal}
+            onChange={(e) => setDepartureLocal(e.target.value)}
+          />
+          <p className="text-xs font-normal text-[#475569]">
+            Chọn nhanh theo ca học phổ biến hoặc tự chỉnh giờ chính xác.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="proposed-fee">
+            Số tiền đề xuất chia sẻ xăng xe (VNĐ)
+          </Label>
+          <div className="flex gap-2">
+            <Input
+              id="proposed-fee"
+              type="number"
+              min={0}
+              step={1000}
+              required
+              value={proposedFee}
+              onChange={(e) => setProposedFee(e.target.value)}
+            />
+            <Button
+              variant="secondary"
+              onClick={() => setProposedFee("0")}
+              className="shrink-0"
+            >
+              0đ Miễn phí
+            </Button>
+          </div>
+          <p className="text-xs font-normal text-[#475569]">
+            Chủ xe tự nhập số tiền đề xuất chia sẻ xăng xe hoặc bấm 0đ Miễn phí.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="gender-filter">Đối tượng hiển thị</Label>
+          <Select
+            id="gender-filter"
+            value={genderFilter}
+            onChange={(e) => setGenderFilter(e.target.value as GenderFilter)}
+          >
+            <option value="ALL">Tất cả sinh viên</option>
+            <option value="SAME_GENDER">Chỉ bạn cùng giới</option>
+          </Select>
+          <p className="text-xs font-normal text-[#475569]">
+            Chuyến gắn cờ Chỉ cùng giới sẽ tự động ẩn với tài khoản khác giới.
+          </p>
+        </div>
+
+        <div className="space-y-1">
+          <label className="flex items-start gap-2.5 text-sm font-bold text-[#0f172a]">
+            <Checkbox
+              checked={hasExtraHelmet}
+              onChange={(e) => setHasExtraHelmet(e.target.checked)}
+            />
+            <span>Có sẵn mũ bảo hiểm phụ cho bạn đi nhờ</span>
+          </label>
+          <p className="text-xs font-normal text-[#475569]">
+            Giúp bạn đi nhờ chuẩn bị trước nếu chưa có mũ cá nhân.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="ride-note">Ghi chú thêm (tùy chọn)</Label>
+          <Input
+            id="ride-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Đợi ở trạm xe buýt cổng chính..."
+          />
+          <p className="text-xs font-normal text-[#475569]">
+            Mô tả ngắn vị trí đứng hoặc lưu ý giờ giấc cho bạn đồng hành.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? "Đang đăng chuyến..." : "Đăng chuyến ngay"}
+          </Button>
+          <p className="text-xs font-normal text-[#475569]">
+            Chuyến đi sẽ hiển thị ngay trên Bảng tin tìm chuyến nội khu.
+          </p>
+        </div>
+
+        {notice && (
+          <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
+            {notice}
+          </div>
+        )}
+      </form>
+    </Card>
+  );
+}

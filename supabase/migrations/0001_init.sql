@@ -136,28 +136,37 @@ alter table public.messages enable row level security;
 alter table public.incident_reports enable row level security;
 alter table public.reviews enable row level security;
 
--- Hotspots & Route Suggestions: public read for authenticated users
-create policy "Hotspots readable by authenticated users"
-  on public.hotspots for select to authenticated using (true);
+-- Hotspots & Route Suggestions: readable by anon and authenticated users
+drop policy if exists "Hotspots readable by authenticated users" on public.hotspots;
+drop policy if exists "Hotspots readable by everyone" on public.hotspots;
+create policy "Hotspots readable by everyone"
+  on public.hotspots for select to anon, authenticated using (true);
 
-create policy "Route suggestions readable by authenticated users"
-  on public.route_suggestions for select to authenticated using (true);
+drop policy if exists "Route suggestions readable by authenticated users" on public.route_suggestions;
+drop policy if exists "Route suggestions readable by everyone" on public.route_suggestions;
+create policy "Route suggestions readable by everyone"
+  on public.route_suggestions for select to anon, authenticated using (true);
 
 -- Profiles: authenticated users can view profiles (no phone stored); users manage own row
+drop policy if exists "Profiles readable by authenticated users" on public.profiles;
 create policy "Profiles readable by authenticated users"
   on public.profiles for select to authenticated using (true);
 
+drop policy if exists "Users can insert own profile" on public.profiles;
 create policy "Users can insert own profile"
   on public.profiles for insert to authenticated with check (auth.uid() = id);
 
+drop policy if exists "Users can update own profile" on public.profiles;
 create policy "Users can update own profile"
   on public.profiles for update to authenticated using (auth.uid() = id);
 
 -- Rides: authenticated users can read OPEN rides or their own rides
+drop policy if exists "Rides readable when open or owned" on public.rides;
 create policy "Rides readable when open or owned"
   on public.rides for select to authenticated
   using (status = 'OPEN' or driver_id = auth.uid());
 
+drop policy if exists "Drivers can insert own rides when not banned/locked" on public.rides;
 create policy "Drivers can insert own rides when not banned/locked"
   on public.rides for insert to authenticated
   with check (
@@ -170,14 +179,17 @@ create policy "Drivers can insert own rides when not banned/locked"
     )
   );
 
+drop policy if exists "Drivers can update own rides" on public.rides;
 create policy "Drivers can update own rides"
   on public.rides for update to authenticated using (driver_id = auth.uid());
 
 -- Conversations: only driver or passenger in the conversation
+drop policy if exists "Conversation participants can read" on public.conversations;
 create policy "Conversation participants can read"
   on public.conversations for select to authenticated
   using (driver_id = auth.uid() or passenger_id = auth.uid());
 
+drop policy if exists "Passenger can start conversation when not banned/locked" on public.conversations;
 create policy "Passenger can start conversation when not banned/locked"
   on public.conversations for insert to authenticated
   with check (
@@ -190,11 +202,13 @@ create policy "Passenger can start conversation when not banned/locked"
     )
   );
 
+drop policy if exists "Conversation participants can update" on public.conversations;
 create policy "Conversation participants can update"
   on public.conversations for update to authenticated
   using (driver_id = auth.uid() or passenger_id = auth.uid());
 
 -- Messages: strictly 2 participants in the conversation
+drop policy if exists "Participants can read messages" on public.messages;
 create policy "Participants can read messages"
   on public.messages for select to authenticated
   using (
@@ -205,6 +219,7 @@ create policy "Participants can read messages"
     )
   );
 
+drop policy if exists "Participants can send messages" on public.messages;
 create policy "Participants can send messages"
   on public.messages for insert to authenticated
   with check (
@@ -217,6 +232,7 @@ create policy "Participants can send messages"
   );
 
 -- Incident reports: reporter or admin can read; participants can insert (even when locked for 2h appeal)
+drop policy if exists "Reporter or admin can read incident reports" on public.incident_reports;
 create policy "Reporter or admin can read incident reports"
   on public.incident_reports for select to authenticated
   using (
@@ -226,6 +242,7 @@ create policy "Reporter or admin can read incident reports"
     )
   );
 
+drop policy if exists "Participants can file incident reports or appeals" on public.incident_reports;
 create policy "Participants can file incident reports or appeals"
   on public.incident_reports for insert to authenticated
   with check (
@@ -238,9 +255,11 @@ create policy "Participants can file incident reports or appeals"
   );
 
 -- Reviews: authenticated read; participant insert
+drop policy if exists "Reviews readable by authenticated users" on public.reviews;
 create policy "Reviews readable by authenticated users"
   on public.reviews for select to authenticated using (true);
 
+drop policy if exists "Participants can submit review on completed conversation" on public.reviews;
 create policy "Participants can submit review on completed conversation"
   on public.reviews for insert to authenticated
   with check (
@@ -252,3 +271,40 @@ create policy "Participants can submit review on completed conversation"
         and (c.driver_id = auth.uid() or c.passenger_id = auth.uid())
     )
   );
+
+-- Enable Supabase Realtime for 1-1 Chat & Match Status updates (idempotent)
+do $$
+begin
+  alter publication supabase_realtime add table public.messages, public.conversations;
+exception
+  when duplicate_object then null;
+end $$;
+
+-- Schema & Table Grants for Supabase API roles (anon, authenticated, service_role)
+grant usage on schema public to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant select on public.hotspots, public.route_suggestions to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
+-- 9. PUSH_SUBSCRIPTIONS (Web Push thông báo tin nhắn mới khi chưa đọc sau 3 phút)
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "Users manage own push subscriptions" on public.push_subscriptions;
+create policy "Users manage own push subscriptions"
+  on public.push_subscriptions for all to authenticated
+  using (user_id = auth.uid())
+  with check (user_id = auth.uid());
+
+grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant all on public.push_subscriptions to service_role;

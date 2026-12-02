@@ -1,5 +1,5 @@
-const CACHE_NAME = "ktxgo-pwa-v1";
-const STATIC_ASSETS = ["/", "/manifest.json", "/icons/icon-192.svg"];
+const CACHE_NAME = "ktxgo-pwa-v2";
+const STATIC_ASSETS = ["/", "/manifest.json", "/icons/icon-192.svg", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -17,10 +17,32 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+// Stale-while-revalidate cho static assets để tối ưu tốc độ tải trên mạng 4G yếu tại sảnh KTX
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  const isStaticAsset =
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    url.pathname === "/manifest.json";
+
+  if (isStaticAsset) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        const networkFetch = fetch(event.request).then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return res;
+        });
+        return cached || networkFetch;
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(event.request).catch(() => caches.match(event.request))
@@ -32,9 +54,10 @@ self.addEventListener("push", (event) => {
   const data = event.data.json();
   event.waitUntil(
     self.registration.showNotification(data.title || "KTXGo", {
-      body: data.body || "Bạn có thông báo mới trên KTXGo",
+      body: data.body || "Bạn có tin nhắn mới trên KTXGo",
       icon: "/icons/icon-192.svg",
       badge: "/icons/icon-192.svg",
+      tag: data.tag || "ktxgo-chat",
       data: { url: data.url || "/" },
     })
   );
@@ -43,5 +66,14 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || "/";
-  event.waitUntil(clients.openWindow(targetUrl));
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url.includes(targetUrl) && "focus" in client) {
+          return client.focus();
+        }
+      }
+      return clients.openWindow(targetUrl);
+    })
+  );
 });

@@ -197,6 +197,45 @@ export async function completeOnboarding(
   return { ok: true, message: "Tạo hồ sơ sinh viên thành công!" };
 }
 
+export async function signInWithPassword(
+  email: string,
+  password: string
+): Promise<ActionResult<{ needsOnboarding: boolean }>> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isAllowedStudentEmail(cleanEmail)) {
+    return {
+      ok: false,
+      message: "Vui lòng dùng Email thuộc hệ thống ĐHQG-HCM (.edu.vn).",
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password,
+  });
+
+  if (error || !data.user) {
+    return {
+      ok: false,
+      message: error?.message || "Email hoặc mật khẩu không đúng.",
+    };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", data.user.id)
+    .maybeSingle();
+
+  revalidatePath("/");
+  return {
+    ok: true,
+    message: "Đăng nhập thành công!",
+    data: { needsOnboarding: !profile },
+  };
+}
+
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();

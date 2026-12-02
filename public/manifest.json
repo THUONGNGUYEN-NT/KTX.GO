@@ -1,10 +1,12 @@
 {
+  "id": "/",
   "name": "KTXGo - Đi chung xe máy Sinh viên KTX ĐHQG-HCM",
   "short_name": "KTXGo",
   "description": "Nền tảng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM dành cho sinh viên KTX Khu A & Khu B.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
+  "background_color": "#f1f5f9",
   "theme_color": "#0f766e",
   "orientation": "portrait",
   "icons": [

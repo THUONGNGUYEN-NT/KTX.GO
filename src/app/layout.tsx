@@ -1,6 +1,13 @@
 import type { Metadata, Viewport } from "next";
+import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 import { PwaRegister } from "@/components/PwaRegister";
+
+const beVietnamPro = Be_Vietnam_Pro({
+  subsets: ["latin", "vietnamese"],
+  weight: ["400", "700"],
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "KTXGo - Kết nối Bạn đồng hành Sinh viên KTX ĐHQG-HCM",
@@ -27,8 +34,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi">
-      <body className="min-h-screen antialiased">
+    <html lang="vi" className={beVietnamPro.className}>
+      <body className="min-h-screen bg-[#f1f5f9] text-[#0f172a] font-normal antialiased">
         <PwaRegister />
         {children}
       </body>

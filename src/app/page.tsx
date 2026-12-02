@@ -1,34 +1,97 @@
-import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
+import { createClient } from "@/lib/supabase/server";
+import { checkAccountLock } from "@/lib/utils/lock";
+import { filterRides, getHotspots } from "@/actions/rides";
+import { AuthOnboarding } from "@/components/AuthOnboarding";
+import { KtxGoDashboard } from "@/components/KtxGoDashboard";
+import { PwaInstallGuide } from "@/components/PwaInstallGuide";
+import { Card } from "@/components/ui/card";
+import type { Profile } from "@/types/database";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  let profile: Profile | null = null;
+  if (user) {
+    const { data } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .maybeSingle();
+    profile = (data as Profile | null) ?? null;
+  }
+
+  const hotspots = profile ? await getHotspots() : [];
+  const ridesResult = profile ? await filterRides() : null;
+  const lockStatus = profile ? checkAccountLock(profile) : { isLocked: false };
+
   return (
-    <main className="mx-auto max-w-md px-4 py-6">
-      <header className="mb-6 rounded-2xl bg-teal-700 p-5 text-white shadow-sm">
-        <h1 className="text-xl font-bold">KTXGo</h1>
-        <p className="mt-1 text-sm text-teal-100">
-          Kết nối đi chung xe máy sinh viên KTX Khu A &amp; Khu B (ĐHQG-HCM)
-        </p>
+    <main className="mx-auto min-h-screen max-w-md px-4 py-5 space-y-4">
+      <header className="overflow-hidden rounded-xl bg-[#0f766e] text-white">
+        <div className="p-5 space-y-1.5">
+          <p className="text-xs font-bold text-[#ccf1eb]">
+            TRUNG TÂM QUẢN LÝ KÝ TÚC XÁ ĐHQG-HCM
+          </p>
+          <h1 className="text-2xl font-bold">KTXGo</h1>
+          <p className="text-sm font-normal text-[#f0fdfa]">
+            Kết nối đi chung xe máy nội khu Làng Đại học dành cho sinh viên Khu A và Khu B.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5 bg-[#f0fdfa] p-1.5">
+          <div className="overflow-hidden rounded-lg bg-white">
+            <img
+              src="/images/ktx-dhqg.jpg"
+              alt="Trung tâm Quản lý Ký túc xá ĐHQG-HCM"
+              className="h-24 w-full object-cover"
+            />
+            <p className="px-2 py-1.5 text-xs font-bold text-[#0f172a]">
+              Ký túc xá ĐHQG-HCM
+            </p>
+          </div>
+          <div className="overflow-hidden rounded-lg bg-white">
+            <img
+              src="/images/lang-dai-hoc.jpg"
+              alt="Khu đô thị Đại học Quốc gia TP.HCM"
+              className="h-24 w-full object-cover"
+            />
+            <p className="px-2 py-1.5 text-xs font-bold text-[#0f172a]">
+              Khu đô thị ĐHQG-HCM
+            </p>
+          </div>
+        </div>
       </header>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="text-base font-semibold text-slate-900">
-          Điểm hẹn nội khu Làng Đại học ({HOTSPOTS_SEED.length} Hotspots)
-        </h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Nền tảng Next.js 15 PWA + Supabase Auth OTP (.edu.vn) + Server Actions đã sẵn sàng.
-        </p>
-        <ul className="mt-3 space-y-2 text-sm text-slate-700">
-          {HOTSPOTS_SEED.slice(0, 6).map((h) => (
-            <li
-              key={h.id}
-              className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2"
-            >
-              <span className="font-medium">{h.name}</span>
-              <span className="text-xs text-slate-400">{h.zone_group}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {!user ? (
+        <>
+          <AuthOnboarding initialStep="LOGIN" />
+          <Card className="space-y-1">
+            <p className="text-sm font-bold text-[#0f172a]">
+              An toàn và Minh bạch nội bộ
+            </p>
+            <p className="text-xs font-normal text-[#475569]">
+              100% sinh viên xác thực Email .edu.vn, Check-in GPS 200m tại điểm hẹn và hỗ trợ gọi thoại nội bộ.
+            </p>
+          </Card>
+        </>
+      ) : !profile ? (
+        <AuthOnboarding
+          initialStep="ONBOARDING"
+          userEmail={user.email ?? ""}
+        />
+      ) : (
+        <KtxGoDashboard
+          profile={profile}
+          hotspots={hotspots}
+          initialRides={ridesResult?.data ?? []}
+          isLocked={lockStatus.isLocked}
+          lockReason={lockStatus.reason}
+        />
+      )}
+
+      <PwaInstallGuide />
     </main>
   );
 }
