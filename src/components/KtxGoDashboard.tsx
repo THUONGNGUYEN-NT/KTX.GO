@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/lib/services/auth";
 import { getUserInbox } from "@/lib/services/inbox";
+import { playMessageSound } from "@/lib/utils/sound";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
@@ -47,7 +48,14 @@ export function KtxGoDashboard({
 
   const refreshUnread = useCallback(async () => {
     const res = await getUserInbox();
-    if (res) setUnreadTotal(res.totalUnread);
+    if (res) {
+      setUnreadTotal((prev) => {
+        if (res.totalUnread > prev) {
+          playMessageSound();
+        }
+        return res.totalUnread;
+      });
+    }
   }, []);
 
   useEffect(() => {
