@@ -1,17 +1,26 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/lib/services/auth";
+import { getUserInbox } from "@/lib/services/inbox";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
+import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
 import { PushSubscribeButton } from "@/components/PushSubscribeButton";
 import { PwaInstallGuide } from "@/components/PwaInstallGuide";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Search, PlusCircle, History, User } from "lucide-react";
+import {
+  Search,
+  PlusCircle,
+  MessageSquare,
+  History,
+  User,
+} from "lucide-react";
 
 interface KtxGoDashboardProps {
   profile: Profile;
@@ -32,7 +41,44 @@ export function KtxGoDashboard({
   onRefresh,
   onSignedOut,
 }: KtxGoDashboardProps) {
-  const [tab, setTab] = useState<"FEED" | "CREATE" | "HISTORY" | "PROFILE">("FEED");
+  const [tab, setTab] = useState<
+    "FEED" | "CREATE" | "INBOX" | "HISTORY" | "PROFILE"
+  >("FEED");
+  const [unreadTotal, setUnreadTotal] = useState<number>(0);
+
+  const refreshUnread = useCallback(async () => {
+    const res = await getUserInbox();
+    if (res) setUnreadTotal(res.totalUnread);
+  }, []);
+
+  useEffect(() => {
+    refreshUnread();
+    const supabase = createClient();
+
+    const channel = supabase
+      .channel(`ktxgo-badge-${profile.id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages" },
+        () => {
+          refreshUnread();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "conversations" },
+        () => {
+          refreshUnread();
+        }
+      )
+      .subscribe();
+
+    const poll = setInterval(refreshUnread, 6000);
+    return () => {
+      clearInterval(poll);
+      supabase.removeChannel(channel);
+    };
+  }, [profile.id, refreshUnread]);
 
   const canPostRide =
     !isLocked &&
@@ -72,6 +118,8 @@ export function KtxGoDashboard({
           }}
         />
       )}
+
+      {tab === "INBOX" && <ChatInbox onUnreadChange={setUnreadTotal} />}
 
       {tab === "HISTORY" && <ActivityHistory />}
 
@@ -174,19 +222,19 @@ export function KtxGoDashboard({
         </div>
       )}
 
-      {/* Fixed Bottom Navigation Bar */}
+      {/* Fixed Bottom Navigation Bar (5 Tabs) */}
       <nav
         aria-label="Điều hướng chính"
-        className="fixed bottom-0 left-0 right-0 z-20 bg-white px-4 py-2"
+        className="fixed bottom-0 left-0 right-0 z-20 bg-white px-2 py-2"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4 gap-1.5">
+        <div className="mx-auto grid max-w-md grid-cols-5 gap-1">
           <Button
             variant={tab === "FEED" ? "primary" : "subtle"}
             onClick={() => setTab("FEED")}
             className="flex-col gap-0.5 px-1 py-2 text-xs"
           >
             <Search className="h-4 w-4" />
-            <span>Tìm chuyến</span>
+            <span>Tìm</span>
           </Button>
           <Button
             variant={tab === "CREATE" ? "primary" : "subtle"}
@@ -194,7 +242,15 @@ export function KtxGoDashboard({
             className="flex-col gap-0.5 px-1 py-2 text-xs"
           >
             <PlusCircle className="h-4 w-4" />
-            <span>Đăng chuyến</span>
+            <span>Đăng</span>
+          </Button>
+          <Button
+            variant={tab === "INBOX" ? "primary" : "subtle"}
+            onClick={() => setTab("INBOX")}
+            className="flex-col gap-0.5 px-1 py-2 text-xs"
+          >
+            <MessageSquare className="h-4 w-4" />
+            <span>{unreadTotal > 0 ? `Chat (${unreadTotal})` : "Chat"}</span>
           </Button>
           <Button
             variant={tab === "HISTORY" ? "primary" : "subtle"}

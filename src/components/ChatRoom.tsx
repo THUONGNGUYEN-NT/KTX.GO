@@ -131,6 +131,46 @@ export function ChatRoom({
   useEffect(() => {
     const supabase = createClient();
 
+    const markRead = async () => {
+      await supabase
+        .from("messages")
+        .update({ is_read: true })
+        .eq("conversation_id", conversationId)
+        .neq("sender_id", currentUserId)
+        .eq("is_read", false);
+    };
+
+    const syncLatest = async () => {
+      const [{ data: latestMsgs }, { data: latestConv }] = await Promise.all([
+        supabase
+          .from("messages")
+          .select("id, sender_id, content, image_url, created_at")
+          .eq("conversation_id", conversationId)
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("conversations")
+          .select(
+            "match_status, driver_confirmed_at, passenger_confirmed_at, driver_checkin_at, passenger_checkin_at"
+          )
+          .eq("id", conversationId)
+          .single(),
+      ]);
+
+      if (latestMsgs) {
+        setMessages(latestMsgs as ChatMessage[]);
+      }
+      if (latestConv) {
+        setMatchStatus(latestConv.match_status as MatchStatus);
+        setDriverConfirmedAt(latestConv.driver_confirmed_at);
+        setPassengerConfirmedAt(latestConv.passenger_confirmed_at);
+        setDriverCheckinAt(latestConv.driver_checkin_at);
+        setPassengerCheckinAt(latestConv.passenger_checkin_at);
+      }
+      await markRead();
+    };
+
+    markRead();
+
     const msgChannel = supabase
       .channel(`room-messages-${conversationId}`)
       .on(
@@ -146,6 +186,9 @@ export function ChatRoom({
           setMessages((prev) =>
             prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]
           );
+          if (newMsg.sender_id !== currentUserId) {
+            markRead();
+          }
         }
       )
       .on(
@@ -173,22 +216,40 @@ export function ChatRoom({
       )
       .subscribe();
 
+    const poll = setInterval(syncLatest, 3000);
+
     return () => {
+      clearInterval(poll);
       supabase.removeChannel(msgChannel);
     };
-  }, [conversationId]);
+  }, [conversationId, currentUserId]);
 
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend ?? inputText).trim();
     if (!text) return;
     if (!textToSend) setInputText("");
     const res = await sendMessage(conversationId, text);
-    if (!res.ok) setStatusNotice(res.message);
+    if (!res.ok) {
+      setStatusNotice(res.message);
+      return;
+    }
+    if (res.data) {
+      const sent = res.data;
+      setMessages((prev) =>
+        prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]
+      );
+    }
   };
 
   const handleConfirmMatch = async () => {
     const res = await confirmTwoWayMatch(conversationId);
     setStatusNotice(res.message);
+    if (res.ok) {
+      const nowIso = new Date().toISOString();
+      if (isDriver) setDriverConfirmedAt(nowIso);
+      else setPassengerConfirmedAt(nowIso);
+      if (res.data?.matched) setMatchStatus("CONFIRMED");
+    }
   };
 
   const handleGpsCheckin = () => {

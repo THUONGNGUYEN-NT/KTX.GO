@@ -69,11 +69,19 @@ export async function startOrGetConversation(
   return { ok: true, message: "Đã mở Box Chat!", data: { conversationId: created.id } };
 }
 
+export interface SentMessageRow {
+  id: string;
+  sender_id: string;
+  content: string | null;
+  image_url: string | null;
+  created_at: string;
+}
+
 export async function sendMessage(
   conversationId: string,
   content: string,
   imageUrl?: string
-): Promise<ActionResult> {
+): Promise<ActionResult<SentMessageRow>> {
   const cleanContent = content.trim();
   if (!cleanContent && !imageUrl) {
     return { ok: false, message: "Tin nhắn không được để trống." };
@@ -86,15 +94,21 @@ export async function sendMessage(
 
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
-  const { error } = await supabase.from("messages").insert({
-    conversation_id: conversationId,
-    sender_id: user.id,
-    content: cleanContent || null,
-    image_url: imageUrl || null,
-  });
+  const { data, error } = await supabase
+    .from("messages")
+    .insert({
+      conversation_id: conversationId,
+      sender_id: user.id,
+      content: cleanContent || null,
+      image_url: imageUrl || null,
+    })
+    .select("id, sender_id, content, image_url, created_at")
+    .single();
 
-  if (error) return { ok: false, message: error.message };
-  return { ok: true, message: "Đã gửi" };
+  if (error || !data) {
+    return { ok: false, message: error?.message || "Không thể gửi tin nhắn." };
+  }
+  return { ok: true, message: "Đã gửi", data: data as SentMessageRow };
 }
 
 export async function confirmTwoWayMatch(
@@ -163,6 +177,13 @@ export async function confirmTwoWayMatch(
       share_token_expires_at: shareExpiresAt,
     })
     .eq("id", conversationId);
+
+  if (isDriver) {
+    await supabase
+      .from("rides")
+      .update({ status: "MATCHED" })
+      .eq("id", conv.ride_id);
+  }
 
   return {
     ok: true,
