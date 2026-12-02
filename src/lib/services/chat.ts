@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
-import { isWithinCallWindow } from "@/lib/utils/penalties";
 import type { ActionResult } from "@/lib/services/auth";
 
 export async function startOrGetConversation(
@@ -205,21 +204,13 @@ export async function authorizeVoiceCall(
 
   const { data: conv } = await supabase
     .from("conversations")
-    .select("id, driver_id, passenger_id, match_status, rides!inner(departure_time)")
+    .select("id, driver_id, passenger_id")
     .eq("id", conversationId)
     .single();
 
   if (!conv) return { ok: false, message: "Không tìm thấy cuộc hội thoại." };
-  if (conv.match_status !== "CONFIRMED") {
-    return { ok: false, message: "Chỉ có thể gọi thoại sau khi đã Chốt chuyến." };
-  }
-
-  const ride = conv.rides as unknown as { departure_time: string };
-  if (!isWithinCallWindow(ride.departure_time)) {
-    return {
-      ok: false,
-      message: "Nút Gọi thoại chỉ mở từ 30 phút trước giờ đi đến 1 giờ sau chuyến đi.",
-    };
+  if (conv.driver_id !== user.id && conv.passenger_id !== user.id) {
+    return { ok: false, message: "Bạn không thuộc cuộc hội thoại này." };
   }
 
   const peerId = conv.driver_id === user.id ? conv.passenger_id : conv.driver_id;

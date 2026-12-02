@@ -446,18 +446,28 @@ export function ChatRoom({
               Giờ đi: {new Date(departureTime).toLocaleString("vi-VN")} • Trạng thái: {matchStatus}
             </p>
           </div>
-          <Button
-            variant="secondary"
-            onClick={() => setShowSosPanel(!showSosPanel)}
-            className="shrink-0 px-3 py-1.5"
-          >
-            <ShieldAlert className="h-4 w-4" />
-            SOS
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={handleToggleVoiceCall}
+              className="px-3 py-1.5"
+            >
+              {inCall ? <PhoneOff className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
+              {inCall ? "Tắt gọi" : "Gọi thoại"}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setShowSosPanel(!showSosPanel)}
+              className="px-3 py-1.5"
+            >
+              <ShieldAlert className="h-4 w-4" />
+              SOS
+            </Button>
+          </div>
         </div>
 
         <p className="text-xs font-normal text-[#ccf1eb]">
-          Nút SOS Làng Đại học luôn sẵn sàng gọi khẩn cấp 1 chạm trong suốt hành trình.
+          Hỗ trợ Gọi thoại trực tiếp qua ID tài khoản bất kỳ lúc nào và nút SOS khẩn cấp Làng Đại học.
         </p>
       </header>
 
