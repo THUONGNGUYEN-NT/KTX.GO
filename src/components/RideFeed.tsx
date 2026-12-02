@@ -8,6 +8,7 @@ import type { Hotspot, RideWithDriver } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 
@@ -16,11 +17,71 @@ interface RideFeedProps {
   hotspots: Hotspot[];
 }
 
+type TimeSlotOption =
+  | ""
+  | "NEXT_1H"
+  | "NEXT_2H"
+  | "MORNING"
+  | "NOON"
+  | "AFTERNOON"
+  | "CUSTOM";
+
+function buildTimeRange(
+  slot: TimeSlotOption,
+  customFrom: string
+): { timeFrom?: string; timeTo?: string } {
+  const now = new Date();
+  if (!slot) return {};
+  if (slot === "NEXT_1H") {
+    return {
+      timeFrom: now.toISOString(),
+      timeTo: new Date(now.getTime() + 3_600_000).toISOString(),
+    };
+  }
+  if (slot === "NEXT_2H") {
+    return {
+      timeFrom: now.toISOString(),
+      timeTo: new Date(now.getTime() + 2 * 3_600_000).toISOString(),
+    };
+  }
+  if (slot === "CUSTOM" && customFrom) {
+    const start = new Date(customFrom);
+    if (!Number.isNaN(start.getTime())) {
+      return {
+        timeFrom: start.toISOString(),
+        timeTo: new Date(start.getTime() + 2 * 3_600_000).toISOString(),
+      };
+    }
+    return {};
+  }
+
+  const start = new Date(now);
+  const end = new Date(now);
+  if (slot === "MORNING") {
+    start.setHours(6, 0, 0, 0);
+    end.setHours(9, 30, 0, 0);
+  } else if (slot === "NOON") {
+    start.setHours(11, 0, 0, 0);
+    end.setHours(13, 30, 0, 0);
+  } else if (slot === "AFTERNOON") {
+    start.setHours(14, 0, 0, 0);
+    end.setHours(18, 0, 0, 0);
+  }
+
+  const effectiveStart = start.getTime() < now.getTime() ? now : start;
+  return {
+    timeFrom: effectiveStart.toISOString(),
+    timeTo: end.toISOString(),
+  };
+}
+
 export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
   const router = useRouter();
   const [rides, setRides] = useState<RideWithDriver[]>(initialRides);
   const [originFilter, setOriginFilter] = useState<string>("");
   const [destFilter, setDestFilter] = useState<string>("");
+  const [timeSlot, setTimeSlot] = useState<TimeSlotOption>("");
+  const [customTimeFrom, setCustomTimeFrom] = useState<string>("");
   const [onlySameGender, setOnlySameGender] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -39,9 +100,13 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
     setLoading(true);
     setNotice(null);
 
+    const { timeFrom, timeTo } = buildTimeRange(timeSlot, customTimeFrom);
+
     const res = await filterRides({
       originHotspotId: Number(originFilter),
       destHotspotId: Number(destFilter),
+      timeFrom,
+      timeTo,
       onlySameGender,
     });
 
@@ -56,6 +121,8 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
   const handleReset = async () => {
     setOriginFilter("");
     setDestFilter("");
+    setTimeSlot("");
+    setCustomTimeFrom("");
     setOnlySameGender(false);
     setLoading(true);
     setNotice(null);
@@ -131,6 +198,33 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
             </Select>
             <p className="text-xs font-normal text-[#475569]">
               Điểm kết thúc của bạn không vượt quá điểm cuối của Chủ xe.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="filter-time">Khung giờ khởi hành</Label>
+            <Select
+              id="filter-time"
+              value={timeSlot}
+              onChange={(e) => setTimeSlot(e.target.value as TimeSlotOption)}
+            >
+              <option value="">Tất cả khung giờ sắp tới</option>
+              <option value="NEXT_1H">Trong 1 giờ tới</option>
+              <option value="NEXT_2H">Trong 2 giờ tới</option>
+              <option value="MORNING">Ca sáng (06:00 - 09:30)</option>
+              <option value="NOON">Ca trưa (11:00 - 13:30)</option>
+              <option value="AFTERNOON">Ca chiều (14:00 - 18:00)</option>
+              <option value="CUSTOM">Chọn giờ cụ thể...</option>
+            </Select>
+            {timeSlot === "CUSTOM" && (
+              <Input
+                type="datetime-local"
+                value={customTimeFrom}
+                onChange={(e) => setCustomTimeFrom(e.target.value)}
+              />
+            )}
+            <p className="text-xs font-normal text-[#475569]">
+              Lọc các chuyến xuất phát trong khung giờ hoặc ca học bạn cần.
             </p>
           </div>
 
