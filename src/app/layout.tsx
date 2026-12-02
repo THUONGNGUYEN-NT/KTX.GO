@@ -1,0 +1,37 @@
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+import { PwaRegister } from "@/components/PwaRegister";
+
+export const metadata: Metadata = {
+  title: "KTXGo - Kết nối Bạn đồng hành Sinh viên KTX ĐHQG-HCM",
+  description:
+    "Nền tảng Web App / PWA kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM.",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "KTXGo",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0f766e",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="vi">
+      <body className="min-h-screen antialiased">
+        <PwaRegister />
+        {children}
+      </body>
+    </html>
+  );
+}
