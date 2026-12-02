@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { createRide } from "@/actions/rides";
+import { createRide } from "@/lib/services/rides";
 import { QUICK_SHIFT_TIMES } from "@/lib/constants/domains";
 import { suggestRouteHotspotIds } from "@/lib/constants/hotspots";
 import type { GenderFilter, Hotspot } from "@/types/database";

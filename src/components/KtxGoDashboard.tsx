@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { signOut } from "@/actions/auth";
+import { signOut } from "@/lib/services/auth";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
@@ -16,6 +15,8 @@ interface KtxGoDashboardProps {
   initialRides: RideWithDriver[];
   isLocked: boolean;
   lockReason?: string;
+  onRefresh?: () => void;
+  onSignedOut?: () => void;
 }
 
 export function KtxGoDashboard({
@@ -24,8 +25,9 @@ export function KtxGoDashboard({
   initialRides,
   isLocked,
   lockReason,
+  onRefresh,
+  onSignedOut,
 }: KtxGoDashboardProps) {
-  const router = useRouter();
   const [tab, setTab] = useState<"FEED" | "CREATE">("FEED");
 
   const canPostRide =
@@ -56,11 +58,16 @@ export function KtxGoDashboard({
               {profile.university} • {dormLabel}
             </p>
           </div>
-          <form action={signOut}>
-            <Button type="submit" variant="subtle" className="px-3 py-1.5">
-              Đăng xuất
-            </Button>
-          </form>
+          <Button
+            variant="subtle"
+            className="px-3 py-1.5"
+            onClick={async () => {
+              await signOut();
+              onSignedOut?.();
+            }}
+          >
+            Đăng xuất
+          </Button>
         </div>
 
         <div className="grid grid-cols-2 gap-2">
@@ -128,7 +135,7 @@ export function KtxGoDashboard({
           lockReason={lockReason}
           onSuccess={() => {
             setTab("FEED");
-            router.refresh();
+            onRefresh?.();
           }}
         />
       )}

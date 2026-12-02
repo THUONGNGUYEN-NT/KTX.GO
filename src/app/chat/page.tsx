@@ -1,0 +1,164 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
+import { ChatRoom } from "@/components/ChatRoom";
+import { Card } from "@/components/ui/card";
+import type { MatchStatus } from "@/types/database";
+
+interface LoadedChat {
+  conversationId: string;
+  currentUserId: string;
+  isDriver: boolean;
+  messages: {
+    id: string;
+    sender_id: string;
+    content: string | null;
+    image_url: string | null;
+    created_at: string;
+  }[];
+  matchStatus: MatchStatus;
+  driverConfirmedAt: string | null;
+  passengerConfirmedAt: string | null;
+  driverCheckinAt: string | null;
+  passengerCheckinAt: string | null;
+  pickupName: string;
+  dropoffName: string;
+  departureTime: string;
+  shareToken: string | null;
+}
+
+function ChatContent() {
+  const searchParams = useSearchParams();
+  const id = searchParams.get("id");
+  const [data, setData] = useState<LoadedChat | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) {
+      setError("Thiếu mã cuộc hội thoại.");
+      return;
+    }
+
+    (async () => {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        setError("Bạn cần đăng nhập để xem Box Chat.");
+        return;
+      }
+
+      const { data: conv } = await supabase
+        .from("conversations")
+        .select(
+          `
+          id, driver_id, passenger_id, match_status,
+          driver_confirmed_at, passenger_confirmed_at,
+          driver_checkin_at, passenger_checkin_at,
+          share_token,
+          ride:rides!inner(departure_time),
+          pickup:hotspots!conversations_pickup_hotspot_id_fkey(name),
+          dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name)
+        `
+        )
+        .eq("id", id)
+        .single();
+
+      if (!conv) {
+        setError("Không tìm thấy cuộc hội thoại.");
+        return;
+      }
+
+      const { data: messages } = await supabase
+        .from("messages")
+        .select("id, sender_id, content, image_url, created_at")
+        .eq("conversation_id", id)
+        .order("created_at", { ascending: true });
+
+      const ride = conv.ride as unknown as { departure_time: string };
+      const pickup = conv.pickup as unknown as { name: string };
+      const dropoff = conv.dropoff as unknown as { name: string };
+
+      setData({
+        conversationId: conv.id,
+        currentUserId: user.id,
+        isDriver: conv.driver_id === user.id,
+        messages: messages || [],
+        matchStatus: conv.match_status as MatchStatus,
+        driverConfirmedAt: conv.driver_confirmed_at,
+        passengerConfirmedAt: conv.passenger_confirmed_at,
+        driverCheckinAt: conv.driver_checkin_at,
+        passengerCheckinAt: conv.passenger_checkin_at,
+        pickupName: pickup.name,
+        dropoffName: dropoff.name,
+        departureTime: ride.departure_time,
+        shareToken: conv.share_token,
+      });
+    })();
+  }, [id]);
+
+  if (error) {
+    return (
+      <main className="mx-auto min-h-screen max-w-md px-4 py-6 space-y-4">
+        <Card className="space-y-2">
+          <p className="text-sm font-bold text-[#0f172a]">{error}</p>
+          <Link href="/" className="text-xs font-bold text-[#0f766e]">
+            Quay lại trang chủ
+          </Link>
+        </Card>
+      </main>
+    );
+  }
+
+  if (!data) {
+    return (
+      <main className="mx-auto min-h-screen max-w-md px-4 py-6">
+        <Card className="space-y-1">
+          <p className="text-sm font-bold text-[#0f172a]">Đang mở Box Chat...</p>
+          <p className="text-xs font-normal text-[#475569]">
+            Kết nối kênh Realtime Supabase.
+          </p>
+        </Card>
+      </main>
+    );
+  }
+
+  return (
+    <ChatRoom
+      conversationId={data.conversationId}
+      currentUserId={data.currentUserId}
+      isDriver={data.isDriver}
+      initialMessages={data.messages}
+      initialMatchStatus={data.matchStatus}
+      initialDriverConfirmedAt={data.driverConfirmedAt}
+      initialPassengerConfirmedAt={data.passengerConfirmedAt}
+      initialDriverCheckinAt={data.driverCheckinAt}
+      initialPassengerCheckinAt={data.passengerCheckinAt}
+      pickupName={data.pickupName}
+      dropoffName={data.dropoffName}
+      departureTime={data.departureTime}
+      shareToken={data.shareToken}
+    />
+  );
+}
+
+export default function ChatPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto min-h-screen max-w-md px-4 py-6">
+          <Card>
+            <p className="text-sm font-bold text-[#0f172a]">Đang tải...</p>
+          </Card>
+        </main>
+      }
+    >
+      <ChatContent />
+    </Suspense>
+  );
+}

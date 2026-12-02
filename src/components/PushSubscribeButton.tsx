@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Bell } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -43,15 +44,29 @@ export function PushSubscribeButton() {
         applicationServerKey: urlBase64ToUint8Array(vapidKey),
       });
 
-      const res = await fetch("/api/push/subscribe", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(subscription.toJSON()),
-      });
+      const json = subscription.toJSON();
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-      if (!res.ok) {
-        const err = await res.json();
-        setStatus(err.error || "Không thể lưu đăng ký thông báo.");
+      if (!user || !json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+        setStatus("Không thể lưu đăng ký thông báo.");
+        return;
+      }
+
+      const { error } = await supabase.from("push_subscriptions").upsert(
+        {
+          user_id: user.id,
+          endpoint: json.endpoint,
+          p256dh: json.keys.p256dh,
+          auth: json.keys.auth,
+        },
+        { onConflict: "endpoint" }
+      );
+
+      if (error) {
+        setStatus(error.message);
         return;
       }
 

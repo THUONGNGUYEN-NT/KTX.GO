@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { filterRides } from "@/actions/rides";
-import { startOrGetConversation } from "@/actions/chat";
+import { filterRides } from "@/lib/services/rides";
+import { startOrGetConversation } from "@/lib/services/chat";
 import type { Hotspot, RideWithDriver } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -73,7 +73,7 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
 
     const res = await startOrGetConversation(ride.id, pickupId, dropoffId);
     if (res.ok && res.data) {
-      router.push(`/chat/${res.data.conversationId}`);
+      router.push(`/chat?id=${res.data.conversationId}`);
     } else {
       setNotice(res.message);
     }

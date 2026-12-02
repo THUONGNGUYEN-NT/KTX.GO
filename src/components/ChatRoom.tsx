@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { authorizeVoiceCall, confirmTwoWayMatch, sendMessage } from "@/actions/chat";
+import { authorizeVoiceCall, confirmTwoWayMatch, sendMessage } from "@/lib/services/chat";
 import {
   cancelConfirmedTrip,
   checkInAtPickup,
@@ -11,7 +11,7 @@ import {
   reportNoShow,
   submitAppealReport,
   submitReview,
-} from "@/actions/trips";
+} from "@/lib/services/trips";
 import { evaluateCancelTier } from "@/lib/utils/penalties";
 import type { MatchStatus } from "@/types/database";
 import { Card } from "@/components/ui/card";
@@ -228,7 +228,8 @@ export function ChatRoom({
 
   const handleCopyShareLink = async () => {
     if (!shareToken) return;
-    const url = `${window.location.origin}/share/${shareToken}`;
+    const base = window.location.pathname.startsWith("/KTX.GO") ? "/KTX.GO" : "";
+    const url = `${window.location.origin}${base}/share?token=${shareToken}`;
     try {
       await navigator.clipboard.writeText(url);
       setStatusNotice(`Đã sao chép Link Chia sẻ hành trình: ${url}`);

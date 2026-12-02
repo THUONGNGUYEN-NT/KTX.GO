@@ -1,8 +1,4 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/client";
 import { isAllowedStudentEmail } from "@/lib/constants/domains";
 import { hashStudentId } from "@/lib/utils/crypto";
 import type { DormZone, Gender } from "@/types/database";
@@ -13,12 +9,8 @@ export interface ActionResult<T = null> {
   data?: T;
 }
 
-/**
- * FR-01.1: Gửi mã OTP về Email sinh viên thuộc hệ thống ĐHQG-HCM (.edu.vn whitelist).
- */
 export async function sendStudentOtp(email: string): Promise<ActionResult> {
   const cleanEmail = email.trim().toLowerCase();
-
   if (!isAllowedStudentEmail(cleanEmail)) {
     return {
       ok: false,
@@ -27,27 +19,19 @@ export async function sendStudentOtp(email: string): Promise<ActionResult> {
     };
   }
 
-  const supabase = await createClient();
+  const supabase = createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email: cleanEmail,
-    options: {
-      shouldCreateUser: true,
-    },
+    options: { shouldCreateUser: true },
   });
 
-  if (error) {
-    return { ok: false, message: error.message };
-  }
-
+  if (error) return { ok: false, message: error.message };
   return {
     ok: true,
     message: "Đã gửi mã OTP 6 số tới Email sinh viên của bạn.",
   };
 }
 
-/**
- * FR-01.1: Xác thực mã OTP 6 số gửi qua Email .edu.vn.
- */
 export async function verifyStudentOtp(
   email: string,
   token: string
@@ -62,7 +46,7 @@ export async function verifyStudentOtp(
     return { ok: false, message: "Vui lòng nhập mã OTP." };
   }
 
-  const supabase = await createClient();
+  const supabase = createClient();
   const { data, error } = await supabase.auth.verifyOtp({
     email: cleanEmail,
     token: cleanToken,
@@ -70,7 +54,10 @@ export async function verifyStudentOtp(
   });
 
   if (error || !data.user) {
-    return { ok: false, message: error?.message || "Mã OTP không hợp lệ hoặc đã hết hạn." };
+    return {
+      ok: false,
+      message: error?.message || "Mã OTP không hợp lệ hoặc đã hết hạn.",
+    };
   }
 
   const { data: profile } = await supabase
@@ -79,10 +66,47 @@ export async function verifyStudentOtp(
     .eq("id", data.user.id)
     .maybeSingle();
 
-  revalidatePath("/");
   return {
     ok: true,
     message: "Xác thực thành công!",
+    data: { needsOnboarding: !profile },
+  };
+}
+
+export async function signInWithPassword(
+  email: string,
+  password: string
+): Promise<ActionResult<{ needsOnboarding: boolean }>> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!isAllowedStudentEmail(cleanEmail)) {
+    return {
+      ok: false,
+      message: "Vui lòng dùng Email thuộc hệ thống ĐHQG-HCM (.edu.vn).",
+    };
+  }
+
+  const supabase = createClient();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: cleanEmail,
+    password,
+  });
+
+  if (error || !data.user) {
+    return {
+      ok: false,
+      message: error?.message || "Email hoặc mật khẩu không đúng.",
+    };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", data.user.id)
+    .maybeSingle();
+
+  return {
+    ok: true,
+    message: "Đăng nhập thành công!",
     data: { needsOnboarding: !profile },
   };
 }
@@ -100,9 +124,6 @@ export interface OnboardingInput {
   driverSafetyPledged?: boolean;
 }
 
-/**
- * FR-01.2 & FR-01.3: Hoàn tất Onboarding, lưu tos_accepted_at và băm student_id_hash.
- */
 export async function completeOnboarding(
   input: OnboardingInput
 ): Promise<ActionResult> {
@@ -114,17 +135,13 @@ export async function completeOnboarding(
     };
   }
 
-  const supabase = await createClient();
+  const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   if (!user || !user.email) {
     return { ok: false, message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại." };
-  }
-
-  if (!isAllowedStudentEmail(user.email)) {
-    return { ok: false, message: "Email tài khoản không thuộc ĐHQG-HCM." };
   }
 
   if (input.isDriver) {
@@ -137,19 +154,19 @@ export async function completeOnboarding(
     if (!input.driverSafetyPledged) {
       return {
         ok: false,
-        message: "Chủ xe bắt buộc tích cam kết có GPLX (A/A1), Giấy đăng ký xe và Bảo hiểm TNDS còn hiệu lực.",
+        message:
+          "Chủ xe bắt buộc tích cam kết có GPLX (A/A1), Giấy đăng ký xe và Bảo hiểm TNDS còn hiệu lực.",
       };
     }
   }
 
   let studentIdHash: string;
   try {
-    studentIdHash = hashStudentId(input.studentId);
+    studentIdHash = await hashStudentId(input.studentId);
   } catch (err) {
     return { ok: false, message: (err as Error).message };
   }
 
-  // Kiểm tra xem MSSV này có bị khóa vĩnh viễn ở tài khoản khác không
   const { data: bannedByStudentId } = await supabase
     .from("profiles")
     .select("id, is_permanently_banned")
@@ -158,17 +175,10 @@ export async function completeOnboarding(
     .maybeSingle();
 
   if (bannedByStudentId?.is_permanently_banned) {
-    return {
-      ok: false,
-      message: "MSSV này đã bị khóa vĩnh viễn trên hệ thống KTXGo.",
-    };
+    return { ok: false, message: "MSSV này đã bị khóa vĩnh viễn trên hệ thống KTXGo." };
   }
-
   if (bannedByStudentId) {
-    return {
-      ok: false,
-      message: "MSSV này đã được liên kết với một tài khoản khác.",
-    };
+    return { ok: false, message: "MSSV này đã được liên kết với một tài khoản khác." };
   }
 
   const { error } = await supabase.from("profiles").upsert(
@@ -189,56 +199,11 @@ export async function completeOnboarding(
     { onConflict: "id" }
   );
 
-  if (error) {
-    return { ok: false, message: error.message };
-  }
-
-  revalidatePath("/");
+  if (error) return { ok: false, message: error.message };
   return { ok: true, message: "Tạo hồ sơ sinh viên thành công!" };
 }
 
-export async function signInWithPassword(
-  email: string,
-  password: string
-): Promise<ActionResult<{ needsOnboarding: boolean }>> {
-  const cleanEmail = email.trim().toLowerCase();
-  if (!isAllowedStudentEmail(cleanEmail)) {
-    return {
-      ok: false,
-      message: "Vui lòng dùng Email thuộc hệ thống ĐHQG-HCM (.edu.vn).",
-    };
-  }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: cleanEmail,
-    password,
-  });
-
-  if (error || !data.user) {
-    return {
-      ok: false,
-      message: error?.message || "Email hoặc mật khẩu không đúng.",
-    };
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("id", data.user.id)
-    .maybeSingle();
-
-  revalidatePath("/");
-  return {
-    ok: true,
-    message: "Đăng nhập thành công!",
-    data: { needsOnboarding: !profile },
-  };
-}
-
 export async function signOut() {
-  const supabase = await createClient();
+  const supabase = createClient();
   await supabase.auth.signOut();
-  revalidatePath("/");
-  redirect("/");
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { banUserPermanently, resolveAppeal } from "@/actions/admin";
+import { banUserPermanently, resolveAppeal } from "@/lib/services/admin";
 
 interface Props {
   reportId: string;
@@ -18,6 +18,8 @@ export function AdminReportActions({
   reason,
   currentResolution,
 }: Props) {
+  void reporterId;
+  void accusedUserId;
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -30,12 +32,12 @@ export function AdminReportActions({
   };
 
   return (
-    <div className="mt-3 space-y-2 border-t pt-3">
+    <div className="mt-3 space-y-2 pt-3">
       <input
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="Ghi chú xử lý của Admin..."
-        className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-teal-600"
+        className="w-full rounded-lg bg-[#f1f5f9] px-3 py-1.5 text-xs outline-none"
       />
       <div className="flex flex-wrap gap-2">
         {reason === "APPEAL" && (
@@ -43,16 +45,16 @@ export function AdminReportActions({
             <button
               type="button"
               disabled={loading}
-              onClick={() => handleAction(() => resolveAppeal(reportId, reporterId, true, note))}
-              className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+              onClick={() => handleAction(() => resolveAppeal(reportId, true, note))}
+              className="rounded-lg bg-[#0f766e] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
             >
               Duyệt khiếu nại (Gỡ phạt)
             </button>
             <button
               type="button"
               disabled={loading}
-              onClick={() => handleAction(() => resolveAppeal(reportId, reporterId, false, note))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-50"
+              onClick={() => handleAction(() => resolveAppeal(reportId, false, note))}
+              className="rounded-lg bg-[#f1f5f9] px-3 py-1.5 text-xs font-bold text-[#0f172a] disabled:opacity-50"
             >
               Từ chối
             </button>
@@ -61,16 +63,8 @@ export function AdminReportActions({
         <button
           type="button"
           disabled={loading}
-          onClick={() =>
-            handleAction(() =>
-              banUserPermanently(
-                reportId,
-                reason === "APPEAL" ? reporterId : accusedUserId,
-                note
-              )
-            )
-          }
-          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+          onClick={() => handleAction(() => banUserPermanently(reportId, note))}
+          className="rounded-lg bg-[#0f172a] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
         >
           Khóa vĩnh viễn
         </button>

@@ -1,23 +1,23 @@
 {
-  "id": "/",
+  "id": "/KTX.GO/",
   "name": "KTXGo - Đi chung xe máy Sinh viên KTX ĐHQG-HCM",
   "short_name": "KTXGo",
   "description": "Nền tảng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM dành cho sinh viên KTX Khu A & Khu B.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/KTX.GO/",
+  "scope": "/KTX.GO/",
   "display": "standalone",
   "background_color": "#f1f5f9",
   "theme_color": "#0f766e",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/icons/icon-192.svg",
+      "src": "/KTX.GO/icons/icon-192.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "/icons/icon-512.svg",
+      "src": "/KTX.GO/icons/icon-512.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"

@@ -9,11 +9,13 @@ const beVietnamPro = Be_Vietnam_Pro({
   display: "swap",
 });
 
+const BASE_PATH = process.env.NODE_ENV === "production" ? "/KTX.GO" : "";
+
 export const metadata: Metadata = {
   title: "KTXGo - Kết nối Bạn đồng hành Sinh viên KTX ĐHQG-HCM",
   description:
     "Nền tảng Web App / PWA kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM.",
-  manifest: "/manifest.json",
+  manifest: `${BASE_PATH}/manifest.json`,
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

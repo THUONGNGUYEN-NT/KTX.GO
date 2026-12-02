@@ -1,0 +1,172 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { Card } from "@/components/ui/card";
+
+interface SharedTripInfo {
+  match_status: string;
+  driverName: string;
+  university: string;
+  vehicleDesc: string | null;
+  licensePlate: string | null;
+  pickupName: string;
+  dropoffName: string;
+  departureTime: string;
+}
+
+function ShareContent() {
+  const searchParams = useSearchParams();
+  const token = searchParams.get("token");
+  const [info, setInfo] = useState<SharedTripInfo | null>(null);
+  const [expired, setExpired] = useState(false);
+
+  useEffect(() => {
+    if (!token) {
+      setExpired(true);
+      return;
+    }
+
+    (async () => {
+      const supabase = createClient();
+      const { data: conv } = await supabase
+        .from("conversations")
+        .select(
+          `
+          id, match_status, share_token_expires_at,
+          driver:profiles!conversations_driver_id_fkey(full_name, university, vehicle_desc, license_plate),
+          pickup:hotspots!conversations_pickup_hotspot_id_fkey(name),
+          dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name),
+          ride:rides!inner(departure_time)
+        `
+        )
+        .eq("share_token", token)
+        .maybeSingle();
+
+      if (
+        !conv ||
+        !conv.share_token_expires_at ||
+        new Date(conv.share_token_expires_at).getTime() < Date.now()
+      ) {
+        setExpired(true);
+        return;
+      }
+
+      const driver = conv.driver as unknown as {
+        full_name: string;
+        university: string;
+        vehicle_desc: string | null;
+        license_plate: string | null;
+      };
+      const pickup = conv.pickup as unknown as { name: string };
+      const dropoff = conv.dropoff as unknown as { name: string };
+      const ride = conv.ride as unknown as { departure_time: string };
+
+      setInfo({
+        match_status: conv.match_status,
+        driverName: driver.full_name,
+        university: driver.university,
+        vehicleDesc: driver.vehicle_desc,
+        licensePlate: driver.license_plate,
+        pickupName: pickup.name,
+        dropoffName: dropoff.name,
+        departureTime: ride.departure_time,
+      });
+    })();
+  }, [token]);
+
+  if (expired) {
+    return (
+      <main className="mx-auto min-h-screen max-w-md px-4 py-6 space-y-4">
+        <header className="rounded-xl bg-[#0f766e] p-5 text-white space-y-1">
+          <h1 className="text-2xl font-bold">KTXGo Chia sẻ hành trình</h1>
+          <p className="text-xs font-normal text-[#f0fdfa]">
+            Liên kết theo dõi an toàn dành cho người thân và bạn cùng phòng KTX.
+          </p>
+        </header>
+        <Card className="space-y-2">
+          <p className="text-lg font-bold text-[#0f172a]">
+            Liên kết không tồn tại hoặc đã hết hạn
+          </p>
+          <p className="text-xs font-normal text-[#475569]">
+            Vì lý do bảo vệ dữ liệu cá nhân (NĐ 13/2023), link chia sẻ hành trình tự động hết hiệu lực sau khi chuyến đi kết thúc 2 giờ.
+          </p>
+        </Card>
+      </main>
+    );
+  }
+
+  if (!info) {
+    return (
+      <main className="mx-auto min-h-screen max-w-md px-4 py-6">
+        <Card>
+          <p className="text-sm font-bold text-[#0f172a]">
+            Đang tải thông tin hành trình...
+          </p>
+        </Card>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto min-h-screen max-w-md px-4 py-6 space-y-4">
+      <header className="rounded-xl bg-[#0f766e] p-5 text-white space-y-1">
+        <p className="text-xs font-bold text-[#ccf1eb]">
+          CHIA SẺ HÀNH TRÌNH AN TOÀN
+        </p>
+        <h1 className="text-2xl font-bold">KTXGo</h1>
+        <p className="text-xs font-normal text-[#f0fdfa]">
+          Thông tin chuyến đi nội khu Làng Đại học ĐHQG-HCM.
+        </p>
+      </header>
+
+      <Card className="space-y-4">
+        <div className="space-y-1">
+          <p className="text-lg font-bold text-[#0f172a]">
+            Chủ xe: {info.driverName}
+          </p>
+          <p className="text-xs font-normal text-[#475569]">{info.university}</p>
+        </div>
+
+        <div className="rounded-lg bg-[#f0fdfa] p-3 space-y-1">
+          <p className="text-sm font-bold text-[#0f766e]">
+            Phương tiện: {info.vehicleDesc || "Xe máy"} ({info.licensePlate || "Chưa rõ"})
+          </p>
+          <p className="text-xs font-normal text-[#475569]">
+            Đối chiếu biển số xe trước khi lên xe để đảm bảo an toàn.
+          </p>
+        </div>
+
+        <div className="rounded-lg bg-[#f1f5f9] p-3 space-y-1">
+          <p className="text-sm font-bold text-[#0f172a]">
+            {info.pickupName} -&gt; {info.dropoffName}
+          </p>
+          <p className="text-xs font-normal text-[#475569]">
+            Giờ khởi hành: {new Date(info.departureTime).toLocaleString("vi-VN")} • Trạng thái: {info.match_status}
+          </p>
+        </div>
+
+        <p className="text-xs font-normal text-[#475569]">
+          Đường dây nóng An ninh Trật tự ĐHQG-HCM: 028 3724 2160 • Cảnh sát: 113.
+        </p>
+      </Card>
+    </main>
+  );
+}
+
+export default function ShareTripPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="mx-auto min-h-screen max-w-md px-4 py-6">
+          <Card>
+            <p className="text-sm font-bold text-[#0f172a]">Đang tải...</p>
+          </Card>
+        </main>
+      }
+    >
+      <ShareContent />
+    </Suspense>
+  );
+}

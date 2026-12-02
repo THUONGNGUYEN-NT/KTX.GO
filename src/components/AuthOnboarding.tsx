@@ -7,7 +7,7 @@ import {
   sendStudentOtp,
   signInWithPassword,
   verifyStudentOtp,
-} from "@/actions/auth";
+} from "@/lib/services/auth";
 import { UNIVERSITIES } from "@/lib/constants/domains";
 import type { DormZone, Gender } from "@/types/database";
 import { Card } from "@/components/ui/card";
@@ -20,9 +20,14 @@ import { Button } from "@/components/ui/button";
 interface AuthOnboardingProps {
   initialStep: "LOGIN" | "ONBOARDING";
   userEmail?: string;
+  onSuccess?: () => void;
 }
 
-export function AuthOnboarding({ initialStep, userEmail = "" }: AuthOnboardingProps) {
+export function AuthOnboarding({
+  initialStep,
+  userEmail = "",
+  onSuccess,
+}: AuthOnboardingProps) {
   const router = useRouter();
   const [step, setStep] = useState<"LOGIN" | "OTP" | "ONBOARDING">(initialStep);
   const [authMode, setAuthMode] = useState<"PASSWORD" | "OTP">("PASSWORD");
@@ -54,6 +59,8 @@ export function AuthOnboarding({ initialStep, userEmail = "" }: AuthOnboardingPr
       if (res.ok) {
         if (res.data?.needsOnboarding) {
           setStep("ONBOARDING");
+        } else if (onSuccess) {
+          onSuccess();
         } else {
           router.refresh();
         }
@@ -77,6 +84,8 @@ export function AuthOnboarding({ initialStep, userEmail = "" }: AuthOnboardingPr
     if (res.ok) {
       if (res.data?.needsOnboarding) {
         setStep("ONBOARDING");
+      } else if (onSuccess) {
+        onSuccess();
       } else {
         router.refresh();
       }
@@ -102,7 +111,11 @@ export function AuthOnboarding({ initialStep, userEmail = "" }: AuthOnboardingPr
     });
     setNotice(res.message);
     if (res.ok) {
-      router.refresh();
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.refresh();
+      }
     }
     setLoading(false);
   };

@@ -1,11 +1,8 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
 import { getRouteMatchPriority } from "@/lib/utils/route-match";
 import { HOTSPOTS_SEED, suggestRouteHotspotIds } from "@/lib/constants/hotspots";
-import type { ActionResult } from "@/actions/auth";
+import type { ActionResult } from "@/lib/services/auth";
 import type {
   GenderFilter,
   Hotspot,
@@ -24,23 +21,15 @@ export interface CreateRideInput {
   note?: string;
 }
 
-/**
- * FR-03: Đăng chuyến mới (Chủ xe).
- * - Kiểm tra khóa nick (locked_until / is_permanently_banned).
- * - Kiểm tra thông tin xe & cam kết GPLX + Bảo hiểm TNDS.
- * - KHÔNG giới hạn số lượt đăng/chốt trong ngày (FR-03.4).
- */
 export async function createRide(
   input: CreateRideInput
 ): Promise<ActionResult<Ride>> {
-  const supabase = await createClient();
+  const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
-    return { ok: false, message: "Bạn cần đăng nhập để đăng chuyến." };
-  }
+  if (!user) return { ok: false, message: "Bạn cần đăng nhập để đăng chuyến." };
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
@@ -55,9 +44,7 @@ export async function createRide(
   }
 
   const lockStatus = checkAccountLock(profile);
-  if (lockStatus.isLocked) {
-    return { ok: false, message: lockStatus.reason! };
-  }
+  if (lockStatus.isLocked) return { ok: false, message: lockStatus.reason! };
 
   if (!profile.license_plate || !profile.vehicle_desc || !profile.driver_safety_pledged) {
     return {
@@ -106,7 +93,6 @@ export async function createRide(
     return { ok: false, message: error?.message || "Không thể tạo chuyến đi." };
   }
 
-  revalidatePath("/");
   return { ok: true, message: "Đăng chuyến thành công!", data: ride as Ride };
 }
 
@@ -118,15 +104,10 @@ export interface RideFilters {
   onlySameGender?: boolean;
 }
 
-/**
- * FR-04: Bảng tin & Lọc chuyến (Bạn đi nhờ).
- * - Tự động ẩn chuyến "Chỉ cùng giới" đối với tài khoản khác giới (FR-04.3).
- * - Hỗ trợ khớp cùng lộ trình với thứ tự ưu tiên 1 -> 2 -> 3 và điểm kết thúc không vượt quá Chủ xe.
- */
 export async function filterRides(
   filters: RideFilters = {}
 ): Promise<ActionResult<RideWithDriver[]>> {
-  const supabase = await createClient();
+  const supabase = createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -163,17 +144,12 @@ export async function filterRides(
   }
 
   const { data, error } = await query;
-
-  if (error) {
-    return { ok: false, message: error.message };
-  }
+  if (error) return { ok: false, message: error.message };
 
   const rawRides = (data || []) as unknown as RideWithDriver[];
-
   const filtered: RideWithDriver[] = [];
 
   for (const ride of rawRides) {
-    // FR-04.3: Ẩn chuyến "Chỉ cùng giới" với tài khoản khác giới
     if (
       ride.gender_filter === "SAME_GENDER" &&
       currentUserGender &&
@@ -182,7 +158,6 @@ export async function filterRides(
       continue;
     }
 
-    // Bộ lọc "Chỉ cùng giới" từ phía Bạn đi nhờ
     if (
       filters.onlySameGender &&
       currentUserGender &&
@@ -191,7 +166,6 @@ export async function filterRides(
       continue;
     }
 
-    // Lọc theo Điểm đi & Điểm đến (hỗ trợ cùng lộ trình + thứ tự ưu tiên)
     if (filters.originHotspotId && filters.destHotspotId) {
       const priority = getRouteMatchPriority(
         ride.origin_hotspot_id,
@@ -202,32 +176,11 @@ export async function filterRides(
       );
       if (!priority) continue;
       filtered.push({ ...ride, match_priority: priority });
-    } else if (filters.originHotspotId) {
-      const route = ride.route_hotspot_ids?.length
-        ? ride.route_hotspot_ids
-        : [ride.origin_hotspot_id, ride.dest_hotspot_id];
-      const idx = route.indexOf(filters.originHotspotId);
-      if (idx === -1 || idx === route.length - 1) continue;
-      filtered.push({
-        ...ride,
-        match_priority: ride.origin_hotspot_id === filters.originHotspotId ? 1 : 3,
-      });
-    } else if (filters.destHotspotId) {
-      const route = ride.route_hotspot_ids?.length
-        ? ride.route_hotspot_ids
-        : [ride.origin_hotspot_id, ride.dest_hotspot_id];
-      const idx = route.indexOf(filters.destHotspotId);
-      if (idx <= 0) continue;
-      filtered.push({
-        ...ride,
-        match_priority: ride.dest_hotspot_id === filters.destHotspotId ? 1 : 2,
-      });
     } else {
       filtered.push({ ...ride, match_priority: 1 });
     }
   }
 
-  // Sắp xếp theo: match_priority (1->2->3) -> giờ khởi hành -> Điểm Uy Tín
   filtered.sort((a, b) => {
     const pA = a.match_priority ?? 1;
     const pB = b.match_priority ?? 1;
@@ -243,41 +196,16 @@ export async function filterRides(
   return { ok: true, message: "OK", data: filtered };
 }
 
-/**
- * Lấy danh sách Hotspots (ưu tiên đọc từ DB, fallback về seed tĩnh nếu chưa kết nối Supabase).
- */
 export async function getHotspots(): Promise<Hotspot[]> {
   try {
-    const supabase = await createClient();
+    const supabase = createClient();
     const { data, error } = await supabase
       .from("hotspots")
       .select("*")
       .order("id", { ascending: true });
-    if (!error && data && data.length > 0) {
-      return data as Hotspot[];
-    }
+    if (!error && data && data.length > 0) return data as Hotspot[];
   } catch {
-    // Fallback to static seed
+    // Fallback
   }
   return HOTSPOTS_SEED;
-}
-
-/**
- * Kiểm tra trạng thái khóa của người dùng hiện tại (Server Action tiện ích cho UI).
- */
-export async function getCurrentUserLockStatus() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { isAuthenticated: false, isLocked: false };
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("is_permanently_banned, locked_until")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile) return { isAuthenticated: true, isLocked: false };
-  return { isAuthenticated: true, ...checkAccountLock(profile) };
 }
