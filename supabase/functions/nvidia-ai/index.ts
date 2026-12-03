@@ -2,7 +2,10 @@
 // Deploy: supabase functions deploy nvidia-ai
 // Secret: supabase secrets set NVIDIA_API_KEY=nvapi-your-key-here
 
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+declare const Deno: {
+  env: { get(key: string): string | undefined };
+  serve(handler: (req: Request) => Promise<Response> | Response): void;
+};
 
 const NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
 
@@ -20,7 +23,7 @@ Trả lời ngắn gọn, chính xác bằng tiếng Việt dựa trên quy ch�
 4. Check-in GPS & No-Show: Mở trước 10p và đóng sau 10p so với giờ hẹn, bán kính Haversine <= 200m quanh điểm đón. Quá 10p nếu 1 bên đã check-in mà bên kia không đến -> báo No-Show (lần 1: -1.5đ + khóa 7 ngày; lần 2: khóa vĩnh viễn). Có quyền gửi ảnh khiếu nại bất khả kháng (hỏng xe/xẹp lốp) trong 2 giờ.
 5. Ghép dọc lộ trình: Cho phép đón/xuống dọc tuyến của Chủ xe, điểm xuống không được vượt quá điểm cuối của Chủ xe.`;
 
-Deno.serve(async (req) => {
+Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
   }
