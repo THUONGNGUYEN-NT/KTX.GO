@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { banUserPermanently, resolveAppeal } from "@/lib/services/admin";
+import { moderateContentWithAi } from "@/lib/services/ai";
 
 interface Props {
   reportId: string;
@@ -60,6 +61,24 @@ export function AdminReportActions({
             </button>
           </>
         )}
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() =>
+            handleAction(async () => {
+              const mod = await moderateContentWithAi(
+                `Báo cáo loại ${reason}. Ghi chú: ${note || "không có"}`
+              );
+              return {
+                ok: true,
+                message: `Kiểm duyệt AI (${mod.source}): ${mod.safe ? "Hợp lệ" : "Cảnh báo"} - ${mod.reason}`,
+              };
+            })
+          }
+          className="rounded-lg bg-[#ccf1eb] px-3 py-1.5 text-xs font-bold text-[#0f766e] disabled:opacity-50"
+        >
+          Kiểm duyệt AI
+        </button>
         <button
           type="button"
           disabled={loading}

@@ -1,0 +1,166 @@
+// Supabase Edge Function: nvidia-ai
+// Deploy: supabase functions deploy nvidia-ai
+// Secret: supabase secrets set NVIDIA_API_KEY=nvapi-your-key-here
+
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
+
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+};
+
+const KTXGO_SYSTEM_PROMPT = `Bạn là Trợ lý AI chính thức của KTXGo - nền tảng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM (KTX Khu A, Khu A Mở rộng, KTX Khu B).
+Trả lời ngắn gọn, chính xác bằng tiếng Việt dựa trên quy chế KTXGo:
+1. Vai trò Trung tâm Quản lý KTX: Chỉ làm cầu nối thông tin phi thương mại, không thu phí, miễn trừ trách nhiệm tai nạn/tranh chấp; hai sinh viên tự thỏa thuận và chịu trách nhiệm theo Luật Giao thông.
+2. Định danh & Bảo mật (NĐ 13/2023): Email .edu.vn thuộc ĐHQG-HCM, MSSV được băm thành student_id_hash, không lưu SĐT, gọi thoại nội bộ qua ID tài khoản, link chia sẻ hành trình hết hạn sau 2 giờ kết thúc chuyến.
+3. Quy chế hủy chuyến 3 mốc: Mốc Xanh (>= 30p: không phạt); Mốc Vàng (15 đến < 30p: -0.5đ, lần 2/tháng khóa 3 ngày); Mốc Đỏ (< 15p: -1.0đ + khóa 5 ngày). Quá giờ hẹn khóa nút hủy.
+4. Check-in GPS & No-Show: Mở trước 10p và đóng sau 10p so với giờ hẹn, bán kính Haversine <= 200m quanh điểm đón. Quá 10p nếu 1 bên đã check-in mà bên kia không đến -> báo No-Show (lần 1: -1.5đ + khóa 7 ngày; lần 2: khóa vĩnh viễn). Có quyền gửi ảnh khiếu nại bất khả kháng (hỏng xe/xẹp lốp) trong 2 giờ.
+5. Ghép dọc lộ trình: Cho phép đón/xuống dọc tuyến của Chủ xe, điểm xuống không được vượt quá điểm cuối của Chủ xe.`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: CORS_HEADERS });
+  }
+
+  const apiKey = Deno.env.get("NVIDIA_API_KEY");
+  if (!apiKey) {
+    return new Response(
+      JSON.stringify({
+        ok: false,
+        error: "NVIDIA_API_KEY chưa được cấu hình trên Supabase Edge Function.",
+      }),
+      { status: 503, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const task = body.task as "qa" | "moderate" | "ocr";
+
+    if (task === "qa") {
+      const question = String(body.question || "").trim();
+      const resp = await fetch(NVIDIA_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "meta/llama-3.1-8b-instruct",
+          messages: [
+            { role: "system", content: KTXGO_SYSTEM_PROMPT },
+            { role: "user", content: question },
+          ],
+          temperature: 0.2,
+          max_tokens: 400,
+        }),
+      });
+      const json = await resp.json();
+      const answer = json.choices?.[0]?.message?.content || "Không có phản hồi.";
+      return new Response(JSON.stringify({ ok: true, answer }), {
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+
+    if (task === "moderate") {
+      const text = String(body.text || "").trim();
+      const imageUrl = body.imageUrl ? String(body.imageUrl) : null;
+
+      const messages = imageUrl
+        ? [
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: `Kiểm duyệt nội dung sau trên app đi chung xe sinh viên KTXGo (phát hiện lừa đảo chuyển khoản trước, chửi thề, quấy rối, hoặc ảnh không phù hợp). Trả về đúng JSON: {"safe": boolean, "reason": string}. Nội dung: "${text}"`,
+                },
+                { type: "image_url", image_url: { url: imageUrl } },
+              ],
+            },
+          ]
+        : [
+            {
+              role: "system",
+              content:
+                'Bạn là bộ lọc kiểm duyệt tin nhắn trên KTXGo. Phát hiện lừa đảo (đòi cọc/chuyển khoản trước), ngôn từ xúc phạm, quấy rối, hoặc nội dung nguy hiểm. Trả về đúng JSON: {"safe": boolean, "reason": string}.',
+            },
+            { role: "user", content: text },
+          ];
+
+      const resp = await fetch(NVIDIA_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: imageUrl
+            ? "meta/llama-3.2-11b-vision-instruct"
+            : "meta/llama-3.1-8b-instruct",
+          messages,
+          temperature: 0.1,
+          max_tokens: 200,
+        }),
+      });
+      const json = await resp.json();
+      const raw = json.choices?.[0]?.message?.content || "{}";
+      const match = raw.match(/\{[\s\S]*\}/);
+      const parsed = match ? JSON.parse(match[0]) : { safe: true, reason: "" };
+      return new Response(JSON.stringify({ ok: true, ...parsed }), {
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+
+    if (task === "ocr") {
+      const imageDataUrl = String(body.imageDataUrl || "");
+      const mode = body.mode as "STUDENT_CARD" | "VEHICLE_PLATE";
+      const prompt =
+        mode === "STUDENT_CARD"
+          ? 'Trích xuất thông tin từ ảnh Thẻ sinh viên Việt Nam. Trả về đúng JSON: {"fullName": string, "studentId": string}. Nếu không rõ thì để chuỗi rỗng.'
+          : 'Trích xuất thông tin từ ảnh xe máy / biển số xe Việt Nam. Trả về đúng JSON: {"licensePlate": string, "vehicleDesc": string}. Ví dụ: {"licensePlate": "59X1-123.45", "vehicleDesc": "Vision Trắng"}.';
+
+      const resp = await fetch(NVIDIA_ENDPOINT, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "meta/llama-3.2-11b-vision-instruct",
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                { type: "image_url", image_url: { url: imageDataUrl } },
+              ],
+            },
+          ],
+          temperature: 0.1,
+          max_tokens: 200,
+        }),
+      });
+      const json = await resp.json();
+      const raw = json.choices?.[0]?.message?.content || "{}";
+      const match = raw.match(/\{[\s\S]*\}/);
+      const parsed = match ? JSON.parse(match[0]) : {};
+      return new Response(JSON.stringify({ ok: true, data: parsed }), {
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+
+    return new Response(JSON.stringify({ ok: false, error: "Invalid task" }), {
+      status: 400,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    return new Response(
+      JSON.stringify({ ok: false, error: (err as Error).message }),
+      { status: 500, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+    );
+  }
+});

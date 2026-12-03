@@ -19,6 +19,7 @@ import {
   stopRingtone,
 } from "@/lib/utils/sound";
 import { uploadChatImage } from "@/lib/utils/image-upload";
+import { moderateContentWithAi } from "@/lib/services/ai";
 import type { MatchStatus } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -377,6 +378,13 @@ export function ChatRoom({
   const handleSend = async (textToSend?: string) => {
     const text = (textToSend ?? inputText).trim();
     if (!text) return;
+
+    const mod = await moderateContentWithAi(text);
+    if (!mod.safe) {
+      setStatusNotice(`Tin nhắn bị chặn bởi Kiểm duyệt AI: ${mod.reason}`);
+      return;
+    }
+
     if (!textToSend) setInputText("");
     const res = await sendMessage(conversationId, text);
     if (!res.ok) {

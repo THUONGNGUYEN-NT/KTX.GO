@@ -11,6 +11,7 @@ import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
 import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
+import { KtxAiAssistant } from "@/components/KtxAiAssistant";
 import { PushSubscribeButton } from "@/components/PushSubscribeButton";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import {
   PlusCircle,
   MessageSquare,
   History,
+  Bot,
   User,
 } from "lucide-react";
 
@@ -42,7 +44,7 @@ export function KtxGoDashboard({
   onSignedOut,
 }: KtxGoDashboardProps) {
   const [tab, setTab] = useState<
-    "FEED" | "CREATE" | "INBOX" | "HISTORY" | "PROFILE"
+    "FEED" | "CREATE" | "INBOX" | "HISTORY" | "AI" | "PROFILE"
   >("FEED");
   const [unreadTotal, setUnreadTotal] = useState<number>(0);
 
@@ -106,7 +108,7 @@ export function KtxGoDashboard({
     <div className="space-y-6">
       {/* Web Top Navigation Bar */}
       <Card className="space-y-2">
-        <nav aria-label="Điều hướng chính" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <nav aria-label="Điều hướng chính" className="grid grid-cols-2 gap-2 sm:grid-cols-6">
           <Button
             variant={tab === "FEED" ? "primary" : "subtle"}
             onClick={() => setTab("FEED")}
@@ -138,6 +140,14 @@ export function KtxGoDashboard({
           >
             <History className="h-4 w-4" />
             <span>Lịch sử</span>
+          </Button>
+          <Button
+            variant={tab === "AI" ? "primary" : "subtle"}
+            onClick={() => setTab("AI")}
+            className="w-full"
+          >
+            <Bot className="h-4 w-4" />
+            <span>Trợ lý AI</span>
           </Button>
           <Button
             variant={tab === "PROFILE" ? "primary" : "subtle"}
@@ -180,6 +190,8 @@ export function KtxGoDashboard({
       {tab === "INBOX" && <ChatInbox onUnreadChange={setUnreadTotal} />}
 
       {tab === "HISTORY" && <ActivityHistory />}
+
+      {tab === "AI" && <KtxAiAssistant />}
 
       {tab === "PROFILE" && (
         <div className="mx-auto max-w-2xl">

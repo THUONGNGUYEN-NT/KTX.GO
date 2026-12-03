@@ -8,6 +8,7 @@ import {
   signInWithPassword,
   verifyStudentOtp,
 } from "@/lib/services/auth";
+import { extractInfoFromImage } from "@/lib/services/ai";
 import { UNIVERSITIES } from "@/lib/constants/domains";
 import type { DormZone, Gender } from "@/types/database";
 import { Card } from "@/components/ui/card";
@@ -265,6 +266,30 @@ export function AuthOnboarding({
           </div>
 
           <div className="space-y-1.5">
+            <Label htmlFor="scan-student-card">Quét ảnh Thẻ sinh viên bằng AI (tùy chọn)</Label>
+            <Input
+              id="scan-student-card"
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setLoading(true);
+                const res = await extractInfoFromImage(file, "STUDENT_CARD");
+                if (res.ok && res.data) {
+                  if (res.data.fullName) setFullName(res.data.fullName);
+                  if (res.data.studentId) setStudentId(res.data.studentId);
+                }
+                setNotice(res.message);
+                setLoading(false);
+              }}
+            />
+            <p className="text-xs font-normal text-[#475569]">
+              AI tự điền Họ tên và MSSV từ ảnh thẻ; ảnh gốc không lưu trữ lâu dài theo NĐ 13/2023.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
             <Label htmlFor="full-name">Họ và tên</Label>
             <Input
               id="full-name"
@@ -359,6 +384,31 @@ export function AuthOnboarding({
 
             {isDriver && (
               <div className="space-y-3 pt-1">
+                <div className="space-y-1.5">
+                  <Label htmlFor="scan-plate">Quét ảnh biển số xe bằng AI (tùy chọn)</Label>
+                  <Input
+                    id="scan-plate"
+                    type="file"
+                    accept="image/*"
+                    className="bg-white"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setLoading(true);
+                      const res = await extractInfoFromImage(file, "VEHICLE_PLATE");
+                      if (res.ok && res.data) {
+                        if (res.data.licensePlate) setLicensePlate(res.data.licensePlate);
+                        if (res.data.vehicleDesc) setVehicleDesc(res.data.vehicleDesc);
+                      }
+                      setNotice(res.message);
+                      setLoading(false);
+                    }}
+                  />
+                  <p className="text-xs font-normal text-[#475569]">
+                    Tự động nhận diện biển số và dòng xe từ ảnh chụp.
+                  </p>
+                </div>
+
                 <div className="space-y-1.5">
                   <Label htmlFor="license-plate">Biển số xe thật</Label>
                   <Input
