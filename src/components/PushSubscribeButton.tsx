@@ -25,11 +25,9 @@ export function PushSubscribeButton() {
       return;
     }
 
-    const vapidKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-    if (!vapidKey) {
-      setStatus("Chưa cấu hình NEXT_PUBLIC_VAPID_PUBLIC_KEY trong biến môi trường.");
-      return;
-    }
+    const vapidKey =
+      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
+      "BJxdLgofqzL6DaqyANN-x-4y2oPjZbQA0EFTbqfW1xVvJOr7QkcV0f01Wix0OrESaXiYEeWeXYuf47SCj_-y5D4";
 
     try {
       const permission = await Notification.requestPermission();

@@ -31,6 +31,8 @@ jobs:
         run: npm ci
 
       - name: Build static Next.js export
+        env:
+          NEXT_PUBLIC_VAPID_PUBLIC_KEY: BJxdLgofqzL6DaqyANN-x-4y2oPjZbQA0EFTbqfW1xVvJOr7QkcV0f01Wix0OrESaXiYEeWeXYuf47SCj_-y5D4
         run: npm run build
 
       - name: Upload artifact
