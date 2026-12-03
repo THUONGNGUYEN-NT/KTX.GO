@@ -134,7 +134,12 @@ export async function askKtxGoAssistant(question: string): Promise<{
     const { data, error } = await supabase.functions.invoke("nvidia-ai", {
       body: { task: "qa", question: q },
     });
-    if (!error && data?.ok && data?.answer) {
+    if (
+      !error &&
+      data?.ok &&
+      data?.answer &&
+      data.answer !== "Không có phản hồi."
+    ) {
       return { answer: data.answer, source: "nvidia" };
     }
   } catch {

@@ -59,7 +59,16 @@ Deno.serve(async (req) => {
         }),
       });
       const json = await resp.json();
-      const answer = json.choices?.[0]?.message?.content || "Không có phản hồi.";
+      const answer = json.choices?.[0]?.message?.content;
+      if (!resp.ok || !answer) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: json?.detail || json?.error?.message || `NVIDIA API status ${resp.status}`,
+          }),
+          { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+        );
+      }
       return new Response(JSON.stringify({ ok: true, answer }), {
         headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       });
@@ -107,7 +116,16 @@ Deno.serve(async (req) => {
         }),
       });
       const json = await resp.json();
-      const raw = json.choices?.[0]?.message?.content || "{}";
+      const raw = json.choices?.[0]?.message?.content;
+      if (!resp.ok || !raw) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: json?.detail || json?.error?.message || `NVIDIA API status ${resp.status}`,
+          }),
+          { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+        );
+      }
       const match = raw.match(/\{[\s\S]*\}/);
       const parsed = match ? JSON.parse(match[0]) : { safe: true, reason: "" };
       return new Response(JSON.stringify({ ok: true, ...parsed }), {
@@ -145,7 +163,16 @@ Deno.serve(async (req) => {
         }),
       });
       const json = await resp.json();
-      const raw = json.choices?.[0]?.message?.content || "{}";
+      const raw = json.choices?.[0]?.message?.content;
+      if (!resp.ok || !raw) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: json?.detail || json?.error?.message || `NVIDIA API status ${resp.status}`,
+          }),
+          { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
+        );
+      }
       const match = raw.match(/\{[\s\S]*\}/);
       const parsed = match ? JSON.parse(match[0]) : {};
       return new Response(JSON.stringify({ ok: true, data: parsed }), {
