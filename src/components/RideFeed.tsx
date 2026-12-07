@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
-  ArrowRight,
   ArrowUpDown,
   Bike,
   CalendarClock,
@@ -229,9 +228,9 @@ export function RideFeed({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[295px_minmax(0,1fr)] lg:items-start">
       {/* Left Column: Search Panel & Safety Info Card */}
-      <div className="space-y-4 lg:sticky lg:top-4 lg:col-span-4">
+      <div className="min-w-0 space-y-4 lg:sticky lg:top-4">
         <div className="overflow-hidden rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(24,43,67,0.05)]">
           {/* Top Mint Header Banner */}
           <div className="bg-[#DDF5EF] px-5 py-5">
@@ -388,7 +387,7 @@ export function RideFeed({
       </div>
 
       {/* Right Column: Filter Bar & Horizontal 3-Column Ride Cards */}
-      <div className="space-y-4 lg:col-span-8">
+      <div className="min-w-0 space-y-4">
         {/* Top Quick Filter Pills & Sort Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -529,56 +528,55 @@ export function RideFeed({
               return (
                 <article
                   key={ride.id}
-                  className="rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-5 shadow-[0_2px_8px_rgba(24,43,67,0.04)] transition-all hover:border-[#008F78]/40 hover:shadow-[0_6px_16px_rgba(24,43,67,0.08)]"
+                  className="overflow-hidden rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-4 shadow-[0_2px_8px_rgba(24,43,67,0.04)] transition-all hover:border-[#008F78]/40 hover:shadow-[0_6px_16px_rgba(24,43,67,0.08)] sm:p-5"
                 >
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-center md:gap-5">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,190px)_minmax(0,1fr)_minmax(0,144px)] md:items-center md:gap-4">
                     {/* COLUMN 1: Driver Profile & Verification */}
-                    <div className="flex items-center justify-between gap-3 md:col-span-3 md:flex-col md:items-start">
-                      <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex min-w-0 items-center justify-between gap-3 md:flex-col md:items-start">
+                      <div className="flex w-full min-w-0 items-center gap-3">
                         {ride.driver.avatar_url ? (
                           <img
                             src={ride.driver.avatar_url}
                             alt={ride.driver.full_name}
-                            className="h-12 w-12 shrink-0 rounded-full border border-[#DCE5EE] object-cover"
+                            className="h-11 w-11 shrink-0 rounded-full border border-[#DCE5EE] object-cover"
                           />
                         ) : (
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#DDF5EF] text-[15px] font-bold text-[#008F78]">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DDF5EF] text-[15px] font-bold text-[#008F78]">
                             {ride.driver.full_name.trim().charAt(0).toUpperCase()}
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <p className="truncate text-[15px] font-bold text-[#182B43]">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[14px] font-bold text-[#182B43]">
                             {ride.driver.full_name}
                           </p>
-                          <div className="mt-0.5 flex items-center gap-1 text-[13px] font-semibold text-[#182B43]">
-                            <Star className="h-3.5 w-3.5 fill-[#F4B942] text-[#F4B942]" />
+                          <div className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold text-[#182B43]">
+                            <Star className="h-3.5 w-3.5 shrink-0 fill-[#F4B942] text-[#F4B942]" />
                             <span>{ride.driver.rating_avg.toFixed(1)}</span>
                           </div>
-                          <p className="mt-0.5 truncate text-[12px] text-[#60758A]">
+                          <p
+                            title={`${dormLabel} · ${ride.driver.university}`}
+                            className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[#60758A]"
+                          >
                             {dormLabel} · {ride.driver.university}
                           </p>
                         </div>
                       </div>
 
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-[8px] bg-[#DDF5EF] px-2.5 py-1 text-[11px] font-semibold text-[#008F78]">
-                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                         Đã xác thực
                       </span>
                     </div>
 
                     {/* COLUMN 2: Route, Departure Time, Seats, Vehicle & Helmet */}
-                    <div className="space-y-2.5 md:col-span-6 md:border-l md:border-[#EEF2F6] md:pl-5">
-                      {/* Prominent Horizontal Route */}
-                      <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-bold leading-snug text-[#182B43]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <MapPin className="h-4 w-4 shrink-0 text-[#008F78]" />
-                          <span>{ride.origin_hotspot.name}</span>
-                        </span>
-                        <ArrowRight className="h-4 w-4 shrink-0 text-[#60758A]" />
-                        <span className="inline-flex items-center gap-1.5">
-                          <MapPin className="h-4 w-4 shrink-0 text-[#E76F75]" />
-                          <span>{ride.dest_hotspot.name}</span>
-                        </span>
+                    <div className="min-w-0 space-y-2.5 md:border-l md:border-[#EEF2F6] md:pl-4">
+                      {/* Clean 2-Stop Route Display */}
+                      <div className="relative space-y-1.5 pl-6 text-[14px] font-bold leading-snug text-[#182B43]">
+                        <MapPin className="absolute left-0 top-0.5 h-4 w-4 text-[#008F78]" />
+                        <span className="absolute bottom-3.5 left-[7.5px] top-5 w-px border-l border-dashed border-[#CBD5E1]" />
+                        <MapPin className="absolute bottom-0.5 left-0 h-4 w-4 text-[#E76F75]" />
+                        <p className="break-words">{ride.origin_hotspot.name}</p>
+                        <p className="break-words">{ride.dest_hotspot.name}</p>
                       </div>
 
                       {isOnRoute && (
@@ -588,30 +586,32 @@ export function RideFeed({
                       )}
 
                       {/* Time & Remaining Seats */}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
                         <span className="inline-flex items-center gap-1.5 font-bold text-[#182B43]">
-                          <Clock className="h-4 w-4 text-[#008F78]" />
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-[#008F78]" />
                           {timeStr} · {dateStr}
                         </span>
                         <span className="inline-flex items-center gap-1.5 font-semibold text-[#087F72]">
-                          <Users className="h-4 w-4" />
+                          <Users className="h-3.5 w-3.5 shrink-0" />
                           Còn 1 chỗ
                         </span>
                       </div>
 
                       {/* Vehicle & Helmet Info */}
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[#60758A]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#60758A]">
                         {(ride.driver.vehicle_desc || ride.driver.license_plate) && (
                           <span className="inline-flex items-center gap-1.5">
-                            <Bike className="h-3.5 w-3.5 text-[#60758A]" />
-                            {ride.driver.vehicle_desc || "Xe máy"}
-                            {ride.driver.license_plate
-                              ? ` (${ride.driver.license_plate})`
-                              : ""}
+                            <Bike className="h-3.5 w-3.5 shrink-0 text-[#60758A]" />
+                            <span className="break-words">
+                              {ride.driver.vehicle_desc || "Xe máy"}
+                              {ride.driver.license_plate
+                                ? ` (${ride.driver.license_plate})`
+                                : ""}
+                            </span>
                           </span>
                         )}
                         <span className="inline-flex items-center gap-1.5">
-                          <HardHat className="h-3.5 w-3.5 text-[#60758A]" />
+                          <HardHat className="h-3.5 w-3.5 shrink-0 text-[#60758A]" />
                           {ride.has_extra_helmet ? "Có nón phụ" : "Tự mang nón"}
                         </span>
                       </div>
@@ -625,16 +625,16 @@ export function RideFeed({
                     </div>
 
                     {/* COLUMN 3: Price & Primary Action */}
-                    <div className="flex items-center justify-between gap-3 border-t border-[#EEF2F6] pt-3 md:col-span-3 md:flex-col md:items-end md:justify-center md:border-l md:border-t-0 md:pl-4 md:pt-0">
+                    <div className="flex min-w-0 items-center justify-between gap-3 border-t border-[#EEF2F6] pt-3 md:flex-col md:items-stretch md:justify-center md:border-l md:border-t-0 md:pl-4 md:pt-0">
                       {/* Price Display */}
                       {ride.proposed_fee === 0 ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#DDF5EF] px-3.5 py-1.5 text-[14px] font-bold text-[#008F78]">
-                          <Leaf className="h-4 w-4" />
+                        <span className="inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#DDF5EF] px-3 py-1.5 text-[13px] font-bold text-[#008F78]">
+                          <Leaf className="h-4 w-4 shrink-0" />
                           Miễn phí
                         </span>
                       ) : (
-                        <div className="text-left md:text-right">
-                          <span className="text-[18px] font-bold text-[#008F78]">
+                        <div className="text-left md:text-center">
+                          <span className="text-[17px] font-bold text-[#008F78]">
                             {ride.proposed_fee.toLocaleString("vi-VN")}đ
                           </span>
                           <span className="text-[12px] font-medium text-[#60758A]">
@@ -645,17 +645,17 @@ export function RideFeed({
 
                       {/* CTA Button or Own-Ride Controls */}
                       {isOwnRide ? (
-                        <div className="flex flex-col items-end gap-2 md:w-full">
-                          <span className="text-[11px] font-semibold text-[#087F72]">
+                        <div className="flex flex-col items-end gap-1.5 md:items-stretch">
+                          <span className="text-center text-[11px] font-semibold text-[#087F72]">
                             Tin đăng của bạn
                           </span>
-                          <div className="flex items-center gap-2 md:w-full">
+                          <div className="flex items-center gap-1.5">
                             <Button
                               variant="outline"
                               onClick={() => setEditingRide(ride)}
-                              className="h-9 flex-1 px-3 text-xs"
+                              className="h-8 flex-1 px-2 text-[12px]"
                             >
-                              <Edit3 className="h-3.5 w-3.5 text-[#008F78]" />
+                              <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#008F78]" />
                               Sửa
                             </Button>
                             <Button
@@ -671,9 +671,9 @@ export function RideFeed({
                                   setErrorMsg(res.message);
                                 }
                               }}
-                              className="h-9 flex-1 px-3 text-xs"
+                              className="h-8 flex-1 px-2 text-[12px]"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
                               Xóa
                             </Button>
                           </div>
@@ -683,9 +683,9 @@ export function RideFeed({
                           variant="primary"
                           disabled={chatBusyId === ride.id}
                           onClick={() => handleOpenChat(ride)}
-                          className="h-10 min-w-[132px] rounded-[12px] text-[14px] font-semibold md:w-full"
+                          className="h-10 min-w-[116px] rounded-[12px] px-3 text-[14px] font-semibold md:w-full"
                         >
-                          <MessageSquare className="h-4 w-4" />
+                          <MessageSquare className="h-4 w-4 shrink-0" />
                           {chatBusyId === ride.id ? "Đang mở..." : "Nhắn tin"}
                         </Button>
                       )}
