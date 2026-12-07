@@ -24,6 +24,14 @@ interface AuthOnboardingProps {
   onSuccess?: () => void;
 }
 
+const SAMPLE_ACCOUNTS = [
+  { email: "minhanh@st.uel.edu.vn", label: "Minh Anh (UEL)" },
+  { email: "hoangnam@hcmut.edu.vn", label: "Hoàng Nam (BK)" },
+  { email: "23520001@gm.uit.edu.vn", label: "Thảo Vy (UIT)" },
+  { email: "2356210065@hcmussh.edu.vn", label: "Mộng Thương (USSH)" },
+  { email: "admin@vnuhcm.edu.vn", label: "Admin KTXGo" },
+];
+
 export function AuthOnboarding({
   initialStep,
   userEmail = "",
@@ -155,6 +163,27 @@ export function AuthOnboarding({
           </div>
 
           <div className="space-y-1.5">
+            {authMode === "PASSWORD" && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {SAMPLE_ACCOUNTS.map((acc) => (
+                  <button
+                    key={acc.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(acc.email);
+                      setPassword("12345");
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                      email === acc.email
+                        ? "bg-[#0f766e] text-white"
+                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {acc.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <Label htmlFor="student-email">Email sinh viên (.edu.vn)</Label>
             <Input
               id="student-email"
@@ -162,11 +191,11 @@ export function AuthOnboarding({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="driver.uit@gm.uit.edu.vn"
+              placeholder="minhanh@st.uel.edu.vn"
             />
             <p className="text-xs font-normal text-[#475569]">
               {authMode === "PASSWORD"
-                ? "Nhập email tài khoản mẫu (VD: driver.uit@gm.uit.edu.vn)."
+                ? "Chọn nhanh 1 trong 5 tài khoản mẫu ở trên (mật khẩu: 12345)."
                 : "Hệ thống sẽ gửi mã OTP 6 số tới hộp thư sinh viên của bạn."}
             </p>
           </div>
@@ -180,10 +209,10 @@ export function AuthOnboarding({
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="123456"
+                placeholder="12345"
               />
               <p className="text-xs font-normal text-[#475569]">
-                Mật khẩu mặc định cho toàn bộ tài khoản mẫu là 123456.
+                Mật khẩu mặc định cho toàn bộ 5 tài khoản mẫu là 12345.
               </p>
             </div>
           )}
