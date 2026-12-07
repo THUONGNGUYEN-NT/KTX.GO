@@ -59,45 +59,45 @@ export default function HomePage() {
   const lockStatus = profile ? checkAccountLock(profile) : { isLocked: false };
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl px-4 py-6 space-y-6">
+    <main className="mx-auto min-h-screen max-w-5xl space-y-5 px-4 py-5 pb-24 md:pb-8">
       {!profile ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-12 md:items-start">
-          <header className="overflow-hidden rounded-xl bg-[#0f766e] text-white md:col-span-6">
-            <div className="p-6 space-y-2">
-              <p className="text-xs font-bold text-[#ccf1eb]">
-                TRUNG TÂM QUẢN LÝ KÝ TÚC XÁ ĐHQG-HCM
-              </p>
-              <h1 className="text-2xl font-bold">KTXGo Web</h1>
-              <p className="text-sm font-normal text-[#f0fdfa]">
-                Cổng thông tin kết nối đi chung xe máy nội khu Làng Đại học dành cho sinh viên Khu A và Khu B.
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-12 md:items-stretch">
+          <header className="flex flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 via-teal-700 to-emerald-600 text-white shadow-lg md:col-span-5">
+            <div className="space-y-3 p-6">
+              <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold backdrop-blur-sm">
+                KTX Khu A &amp; Khu B ĐHQG-HCM
+              </span>
+              <h1 className="text-2xl font-extrabold tracking-tight">KTXGo</h1>
+              <p className="text-sm leading-relaxed text-teal-50/90">
+                Cổng kết nối đi chung xe máy nội khu Làng Đại học dành cho sinh viên 24 trường hợp tác.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 bg-[#f0fdfa] p-2">
-              <div className="overflow-hidden rounded-lg bg-white">
+            <div className="grid grid-cols-2 gap-2.5 bg-white/10 p-3 backdrop-blur-sm">
+              <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
                 <img
                   src={`${BASE_PATH}/images/ktx-dhqg.jpg`}
                   alt="Trung tâm Quản lý Ký túc xá ĐHQG-HCM"
-                  className="h-36 w-full object-cover"
+                  className="h-32 w-full object-cover"
                 />
-                <p className="px-2.5 py-2 text-xs font-bold text-[#0f172a]">
+                <p className="px-2.5 py-2 text-[11px] font-bold text-slate-900">
                   Ký túc xá ĐHQG-HCM
                 </p>
               </div>
-              <div className="overflow-hidden rounded-lg bg-white">
+              <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
                 <img
                   src={`${BASE_PATH}/images/lang-dai-hoc.jpg`}
                   alt="Khu đô thị Đại học Quốc gia TP.HCM"
-                  className="h-36 w-full object-cover"
+                  className="h-32 w-full object-cover"
                 />
-                <p className="px-2.5 py-2 text-xs font-bold text-[#0f172a]">
+                <p className="px-2.5 py-2 text-[11px] font-bold text-slate-900">
                   Khu đô thị ĐHQG-HCM
                 </p>
               </div>
             </div>
           </header>
 
-          <div className="md:col-span-6">
+          <div className="md:col-span-7">
             {loading ? (
               <Card className="space-y-1">
                 <p className="text-sm font-bold text-[#0f172a]">
@@ -120,18 +120,31 @@ export default function HomePage() {
         </div>
       ) : (
         <>
-          <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#0f766e] px-6 py-4 text-white">
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 px-6 py-4 text-white shadow-md">
             <div className="space-y-0.5">
-              <h1 className="text-2xl font-bold">KTXGo</h1>
-              <p className="text-xs font-normal text-[#ccf1eb]">
+              <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">KTXGo</h1>
+              <p className="text-xs font-medium text-teal-50/90">
                 Cổng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM
               </p>
             </div>
-            <div className="text-right space-y-0.5">
-              <p className="text-sm font-bold text-white">{profile.full_name}</p>
-              <p className="text-xs font-normal text-[#f0fdfa]">
-                Điểm Uy Tín: {profile.trust_score.toFixed(1)} • Đánh giá: {profile.rating_avg.toFixed(1)} sao
-              </p>
+            <div className="flex items-center gap-3 rounded-2xl bg-white/15 px-3.5 py-2 backdrop-blur-sm">
+              {profile.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt={profile.full_name}
+                  className="h-9 w-9 rounded-full border border-white/60 object-cover"
+                />
+              ) : (
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/25 text-sm font-extrabold">
+                  {profile.full_name.trim().charAt(0).toUpperCase()}
+                </div>
+              )}
+              <div className="text-left">
+                <p className="text-xs font-bold text-white">{profile.full_name}</p>
+                <p className="text-[11px] text-teal-50">
+                  Uy tín {profile.trust_score.toFixed(1)}★ • {profile.rating_avg.toFixed(1)} sao
+                </p>
+              </div>
             </div>
           </header>
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Edit3, Trash2 } from "lucide-react";
+import { Bike, Clock, Edit3, HardHat, MapPin, Trash2 } from "lucide-react";
 import { deleteMyRide, filterRides } from "@/lib/services/rides";
 import { startOrGetConversation } from "@/lib/services/chat";
 import { EditRideModal } from "@/components/EditRideModal";
@@ -327,31 +327,49 @@ export function RideFeed({
                   </div>
                 </div>
 
-                <div className="rounded-lg bg-[#f1f5f9] p-3 space-y-1">
-                  <p className="text-sm font-bold text-[#0f172a]">
-                    {ride.origin_hotspot.name} -&gt; {ride.dest_hotspot.name}
+                <div className="relative space-y-2 rounded-xl bg-slate-50/90 p-3 pl-8 text-xs">
+                  <span className="absolute left-3.5 top-4 h-2.5 w-2.5 rounded-full bg-teal-600 ring-4 ring-teal-100" />
+                  <span className="absolute bottom-5 left-[18px] top-6 w-px border-l border-dashed border-slate-300" />
+                  <MapPin className="absolute bottom-3 left-2.5 h-4 w-4 text-rose-500" />
+
+                  <p className="font-bold text-slate-800">
+                    {ride.origin_hotspot.name}
                   </p>
-                  <p className="text-xs font-normal text-[#475569]">
-                    Khởi hành: {new Date(ride.departure_time).toLocaleString("vi-VN")}
+                  <p className="font-bold text-slate-800">
+                    {ride.dest_hotspot.name}
                   </p>
                 </div>
 
                 {isOnRoute && (
-                  <div className="rounded-md bg-[#f0fdfa] px-2.5 py-1.5 text-xs font-bold text-[#0f766e]">
+                  <div className="rounded-lg bg-teal-50 px-3 py-1.5 text-[11px] font-bold text-teal-800">
                     Đi ngang qua tuyến của bạn (khớp dọc lộ trình)
                   </div>
                 )}
 
-                <div className="space-y-1">
-                  <p className="text-xs font-normal text-[#475569]">
-                    Xe: {ride.driver.vehicle_desc || "Xe máy"} ({ride.driver.license_plate || "Chưa rõ"}) • {ride.has_extra_helmet ? "Có mũ bảo hiểm phụ" : "Không có mũ phụ"}
-                  </p>
-                  {ride.note && (
-                    <p className="text-xs font-normal text-[#475569]">
-                      Ghi chú: {ride.note}
-                    </p>
-                  )}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 font-bold text-slate-800">
+                    <Clock className="h-3 w-3 text-teal-700" />
+                    {new Date(ride.departure_time).toLocaleString("vi-VN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      day: "2-digit",
+                      month: "2-digit",
+                    })}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1">
+                    <Bike className="h-3 w-3 text-slate-500" />
+                    {ride.driver.vehicle_desc || "Xe máy"} ({ride.driver.license_plate || "Chưa rõ"})
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1">
+                    <HardHat className="h-3 w-3 text-slate-500" />
+                    {ride.has_extra_helmet ? "Có mũ phụ" : "Tự mang mũ"}
+                  </span>
                 </div>
+                {ride.note && (
+                  <p className="rounded-lg bg-slate-50 px-3 py-1.5 text-xs italic text-slate-600">
+                    “{ride.note}”
+                  </p>
+                )}
 
                 <div className="space-y-1.5">
                   {isOwnRide ? (

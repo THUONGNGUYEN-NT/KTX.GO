@@ -160,63 +160,45 @@ export function KtxGoDashboard({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Web Top Navigation Bar */}
-      <Card className="space-y-2">
-        <nav aria-label="Điều hướng chính" className="grid grid-cols-2 gap-2 sm:grid-cols-6">
-          <Button
-            variant={tab === "FEED" ? "primary" : "subtle"}
-            onClick={() => setTab("FEED")}
-            className="w-full"
-          >
-            <Search className="h-4 w-4" />
-            <span>Tìm chuyến</span>
-          </Button>
-          <Button
-            variant={tab === "CREATE" ? "primary" : "subtle"}
-            onClick={() => setTab("CREATE")}
-            className="w-full"
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span>Đăng chuyến</span>
-          </Button>
-          <Button
-            variant={tab === "INBOX" ? "primary" : "subtle"}
-            onClick={() => setTab("INBOX")}
-            className="w-full"
-          >
-            <MessageSquare className="h-4 w-4" />
-            <span>{unreadTotal > 0 ? `Chat (${unreadTotal})` : "Chat"}</span>
-          </Button>
-          <Button
-            variant={tab === "HISTORY" ? "primary" : "subtle"}
-            onClick={() => setTab("HISTORY")}
-            className="w-full"
-          >
-            <History className="h-4 w-4" />
-            <span>Lịch sử</span>
-          </Button>
-          <Button
-            variant={tab === "AI" ? "primary" : "subtle"}
-            onClick={() => setTab("AI")}
-            className="w-full"
-          >
-            <Bot className="h-4 w-4" />
-            <span>Trợ lý AI</span>
-          </Button>
-          <Button
-            variant={tab === "PROFILE" ? "primary" : "subtle"}
-            onClick={() => setTab("PROFILE")}
-            className="w-full"
-          >
-            <User className="h-4 w-4" />
-            <span>Cá nhân</span>
-          </Button>
+    <div className="space-y-5">
+      {/* Modern Pill Navigation Bar */}
+      <div className="sticky top-2 z-30 rounded-2xl border border-slate-200/80 bg-white/90 p-1.5 shadow-sm backdrop-blur-md">
+        <nav
+          aria-label="Điều hướng chính"
+          className="flex items-center gap-1 overflow-x-auto"
+        >
+          {[
+            { id: "FEED", label: "Tìm chuyến", icon: Search },
+            { id: "CREATE", label: "Đăng chuyến", icon: PlusCircle },
+            {
+              id: "INBOX",
+              label: unreadTotal > 0 ? `Chat (${unreadTotal})` : "Chat",
+              icon: MessageSquare,
+            },
+            { id: "HISTORY", label: "Lịch sử", icon: History },
+            { id: "AI", label: "Trợ lý AI", icon: Bot },
+            { id: "PROFILE", label: "Cá nhân", icon: User },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id as typeof tab)}
+                className={`inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  active
+                    ? "bg-gradient-to-r from-teal-700 to-emerald-600 text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
         </nav>
-        <p className="text-xs font-normal text-[#475569]">
-          Chuyển nhanh giữa các mục Tìm chuyến, Đăng chuyến, Hộp thư Chat 1-1, Lịch sử và Hồ sơ cá nhân.
-        </p>
-      </Card>
+      </div>
 
       {isLocked && lockReason && (
         <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
