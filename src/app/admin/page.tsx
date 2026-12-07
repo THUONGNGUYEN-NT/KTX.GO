@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
 import { AdminReportActions } from "@/components/AdminReportActions";
 import { Card } from "@/components/ui/card";
 
@@ -22,6 +23,15 @@ export default function AdminPage() {
 
   useEffect(() => {
     (async () => {
+      const localUid = getBrowserSessionUid();
+      if (localUid) {
+        const db = readBrowserDb();
+        const me = db.profiles.find((p) => p.id === localUid);
+        setAuthorized(me?.role === "ADMIN");
+        setReports([]);
+        return;
+      }
+
       const supabase = createClient();
       const {
         data: { user },
@@ -85,10 +95,13 @@ export default function AdminPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6 space-y-4">
-      <header className="rounded-xl bg-[#0f766e] p-5 text-white space-y-1">
-        <Link href="/" className="text-xs font-bold text-[#ccf1eb]">
-          Quay lại Bảng tin
-        </Link>
+      <Link
+        href="/"
+        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50"
+      >
+        ← Quay lại
+      </Link>
+      <header className="rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-600 p-5 text-white space-y-1 shadow-sm">
         <h1 className="text-2xl font-bold">Admin KTXGo</h1>
         <p className="text-xs font-normal text-[#f0fdfa]">
           Duyệt đơn khiếu nại bất khả kháng (APPEAL) và báo cáo vi phạm (NO_SHOW).

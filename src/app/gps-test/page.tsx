@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
 import {
   CHECKIN_MAX_RADIUS_METERS,
   calculateHaversineDistanceMeters,
 } from "@/lib/utils/gps";
-import { MapPin, RefreshCw } from "lucide-react";
+import { ArrowLeft, MapPin, RefreshCw } from "lucide-react";
 
 interface GpsReading {
   lat: number;
@@ -60,6 +61,13 @@ export default function GpsFieldTestPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6">
+      <Link
+        href="/"
+        className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Quay lại
+      </Link>
       <h1 className="text-lg font-bold text-slate-900">
         Đo thực địa sai số GPS (Làng ĐHQG-HCM)
       </h1>

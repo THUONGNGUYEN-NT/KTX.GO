@@ -16,6 +16,7 @@ import { PushSubscribeButton } from "@/components/PushSubscribeButton";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
+  ArrowLeft,
   Search,
   PlusCircle,
   MessageSquare,
@@ -203,6 +204,19 @@ export function KtxGoDashboard({
       {isLocked && lockReason && (
         <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
           {lockReason}
+        </div>
+      )}
+
+      {tab !== "FEED" && (
+        <div>
+          <button
+            type="button"
+            onClick={() => setTab("FEED")}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Quay lại Tìm chuyến
+          </button>
         </div>
       )}
 

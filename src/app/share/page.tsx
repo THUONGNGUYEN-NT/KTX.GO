@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Card } from "@/components/ui/card";
 
@@ -111,7 +113,14 @@ function ShareContent() {
 
   return (
     <main className="mx-auto min-h-screen max-w-2xl px-4 py-6 space-y-4">
-      <header className="rounded-xl bg-[#0f766e] p-5 text-white space-y-1">
+      <Link
+        href="/"
+        className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Quay lại KTXGo
+      </Link>
+      <header className="rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-600 p-5 text-white space-y-1 shadow-sm">
         <p className="text-xs font-bold text-[#ccf1eb]">
           CHIA SẺ HÀNH TRÌNH AN TOÀN
         </p>
