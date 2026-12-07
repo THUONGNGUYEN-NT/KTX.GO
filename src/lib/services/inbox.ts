@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
+import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
+import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
 import type { MatchStatus } from "@/types/database";
 
 export interface InboxConversation {
@@ -24,6 +26,43 @@ export async function getUserInbox(): Promise<{
   items: InboxConversation[];
   totalUnread: number;
 } | null> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const items: InboxConversation[] = db.conversations
+      .filter((c) => c.driver_id === localUid || c.passenger_id === localUid)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((c) => {
+        const isDriver = c.driver_id === localUid;
+        const other = db.profiles.find(
+          (p) => p.id === (isDriver ? c.passenger_id : c.driver_id)
+        );
+        const ride = db.rides.find((r) => r.id === c.ride_id);
+        const pickup = HOTSPOTS_SEED.find((h) => h.id === c.pickup_hotspot_id);
+        const dropoff = HOTSPOTS_SEED.find((h) => h.id === c.dropoff_hotspot_id);
+        const msgs = db.messages.filter((m) => m.conversation_id === c.id);
+        const last = msgs[msgs.length - 1];
+        return {
+          id: c.id,
+          ride_id: c.ride_id,
+          driver_id: c.driver_id,
+          passenger_id: c.passenger_id,
+          match_status: c.match_status,
+          created_at: c.created_at,
+          otherPersonName: other?.full_name || "Sinh viên",
+          otherPersonUniversity: other?.university || "",
+          roleLabel: isDriver ? "Bạn chở" : "Chủ xe",
+          pickupName: pickup?.name || "Điểm đón",
+          dropoffName: dropoff?.name || "Điểm đến",
+          departureTime: ride?.departure_time || c.created_at,
+          lastMessage: last?.content || null,
+          lastMessageAt: last?.created_at || null,
+          unreadCount: 0,
+        };
+      });
+    return { currentUserId: localUid, items, totalUnread: 0 };
+  }
+
   const supabase = createClient();
   const {
     data: { user },

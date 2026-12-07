@@ -1,5 +1,11 @@
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
+import {
+  getBrowserSessionUid,
+  newBrowserUuid,
+  readBrowserDb,
+  writeBrowserDb,
+} from "@/lib/local-browser-db";
 import type { ActionResult } from "@/lib/services/auth";
 
 export async function startOrGetConversation(
@@ -7,6 +13,43 @@ export async function startOrGetConversation(
   pickupHotspotId: number,
   dropoffHotspotId: number
 ): Promise<ActionResult<{ conversationId: string }>> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const existing = db.conversations.find(
+      (c) => c.ride_id === rideId && c.passenger_id === localUid
+    );
+    if (existing) return { ok: true, message: "OK", data: { conversationId: existing.id } };
+
+    const ride = db.rides.find((r) => r.id === rideId);
+    if (!ride || ride.status !== "OPEN") {
+      return { ok: false, message: "Chuyến đi không còn mở để ghép." };
+    }
+    if (ride.driver_id === localUid) {
+      return { ok: false, message: "Bạn không thể tự nhắn tin cho chuyến của chính mình." };
+    }
+    const id = newBrowserUuid();
+    db.conversations.push({
+      id,
+      ride_id: rideId,
+      driver_id: ride.driver_id,
+      passenger_id: localUid,
+      pickup_hotspot_id: pickupHotspotId,
+      dropoff_hotspot_id: dropoffHotspotId,
+      driver_confirmed_at: null,
+      passenger_confirmed_at: null,
+      match_status: "CHATTING",
+      driver_checkin_at: null,
+      passenger_checkin_at: null,
+      cancel_tier: null,
+      share_token: newBrowserUuid(),
+      share_token_expires_at: null,
+      created_at: new Date().toISOString(),
+    });
+    writeBrowserDb(db);
+    return { ok: true, message: "Đã mở Box Chat 1-1!", data: { conversationId: id } };
+  }
+
   const supabase = createClient();
   const {
     data: { user },

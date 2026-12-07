@@ -2,6 +2,13 @@ import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
 import { getRouteMatchPriority } from "@/lib/utils/route-match";
 import { HOTSPOTS_SEED, suggestRouteHotspotIds } from "@/lib/constants/hotspots";
+import {
+  getBrowserSessionUid,
+  hydrateBrowserRide,
+  newBrowserUuid,
+  readBrowserDb,
+  writeBrowserDb,
+} from "@/lib/local-browser-db";
 import type { ActionResult } from "@/lib/services/auth";
 import type {
   GenderFilter,
@@ -24,6 +31,49 @@ export interface CreateRideInput {
 export async function createRide(
   input: CreateRideInput
 ): Promise<ActionResult<Ride>> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const prof = db.profiles.find((p) => p.id === localUid);
+    if (!prof) return { ok: false, message: "Bạn cần đăng nhập để đăng chuyến." };
+    const lock = checkAccountLock(prof);
+    if (lock.isLocked) return { ok: false, message: lock.reason! };
+    if (!prof.license_plate || !prof.vehicle_desc || !prof.driver_safety_pledged) {
+      return {
+        ok: false,
+        message: "Bạn cần khai báo Biển số xe, Mô tả xe và cam kết GPLX + Bảo hiểm TNDS.",
+      };
+    }
+    if (input.originHotspotId === input.destHotspotId) {
+      return { ok: false, message: "Điểm đi và Điểm đến không được trùng nhau." };
+    }
+    const departure = new Date(input.departureTime);
+    if (Number.isNaN(departure.getTime()) || departure.getTime() <= Date.now()) {
+      return { ok: false, message: "Giờ xuất phát phải lớn hơn thời điểm hiện tại." };
+    }
+    const routeIds =
+      input.routeHotspotIds && input.routeHotspotIds.length >= 2
+        ? input.routeHotspotIds
+        : suggestRouteHotspotIds(input.originHotspotId, input.destHotspotId);
+    const ride: Ride = {
+      id: newBrowserUuid(),
+      driver_id: localUid,
+      origin_hotspot_id: input.originHotspotId,
+      dest_hotspot_id: input.destHotspotId,
+      route_hotspot_ids: routeIds,
+      departure_time: departure.toISOString(),
+      proposed_fee: Math.max(0, Math.round(input.proposedFee)),
+      gender_filter: input.genderFilter,
+      has_extra_helmet: input.hasExtraHelmet,
+      note: input.note?.trim() || null,
+      status: "OPEN",
+      created_at: new Date().toISOString(),
+    };
+    db.rides.push(ride);
+    writeBrowserDb(db);
+    return { ok: true, message: "Đăng chuyến thành công!", data: ride };
+  }
+
   const supabase = createClient();
   const {
     data: { user },
@@ -107,46 +157,67 @@ export interface RideFilters {
 export async function filterRides(
   filters: RideFilters = {}
 ): Promise<ActionResult<RideWithDriver[]>> {
-  const supabase = createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
+  const localUid = getBrowserSessionUid();
   let currentUserGender: string | null = null;
-  if (user) {
-    const { data: me } = await supabase
-      .from("profiles")
-      .select("gender")
-      .eq("id", user.id)
-      .maybeSingle();
+  let rawRides: RideWithDriver[] = [];
+
+  if (localUid) {
+    const db = readBrowserDb();
+    const me = db.profiles.find((p) => p.id === localUid);
     currentUserGender = me?.gender ?? null;
-  }
+    const minMs = new Date(filters.timeFrom || Date.now()).getTime();
+    const maxMs = filters.timeTo ? new Date(filters.timeTo).getTime() : null;
+    rawRides = db.rides
+      .filter((r) => {
+        if (r.status !== "OPEN") return false;
+        const t = new Date(r.departure_time).getTime();
+        if (t < minMs) return false;
+        if (maxMs && t > maxMs) return false;
+        return true;
+      })
+      .map((r) => hydrateBrowserRide(r, db))
+      .filter((r): r is RideWithDriver => r !== null);
+  } else {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-  let query = supabase
-    .from("rides")
-    .select(
+    if (user) {
+      const { data: me } = await supabase
+        .from("profiles")
+        .select("gender")
+        .eq("id", user.id)
+        .maybeSingle();
+      currentUserGender = me?.gender ?? null;
+    }
+
+    let query = supabase
+      .from("rides")
+      .select(
+        `
+        *,
+        driver:profiles!rides_driver_id_fkey (
+          id, full_name, university, dorm_zone, gender, avatar_url,
+          license_plate, vehicle_desc, trust_score, rating_avg, rating_count
+        ),
+        origin_hotspot:hotspots!rides_origin_hotspot_id_fkey (*),
+        dest_hotspot:hotspots!rides_dest_hotspot_id_fkey (*)
       `
-      *,
-      driver:profiles!rides_driver_id_fkey (
-        id, full_name, university, dorm_zone, gender, avatar_url,
-        license_plate, vehicle_desc, trust_score, rating_avg, rating_count
-      ),
-      origin_hotspot:hotspots!rides_origin_hotspot_id_fkey (*),
-      dest_hotspot:hotspots!rides_dest_hotspot_id_fkey (*)
-    `
-    )
-    .eq("status", "OPEN")
-    .gte("departure_time", filters.timeFrom || new Date().toISOString())
-    .order("departure_time", { ascending: true });
+      )
+      .eq("status", "OPEN")
+      .gte("departure_time", filters.timeFrom || new Date().toISOString())
+      .order("departure_time", { ascending: true });
 
-  if (filters.timeTo) {
-    query = query.lte("departure_time", filters.timeTo);
+    if (filters.timeTo) {
+      query = query.lte("departure_time", filters.timeTo);
+    }
+
+    const { data, error } = await query;
+    if (error) return { ok: false, message: error.message };
+
+    rawRides = (data || []) as unknown as RideWithDriver[];
   }
-
-  const { data, error } = await query;
-  if (error) return { ok: false, message: error.message };
-
-  const rawRides = (data || []) as unknown as RideWithDriver[];
   const filtered: RideWithDriver[] = [];
 
   for (const ride of rawRides) {
@@ -230,6 +301,26 @@ export async function updateMyRide(
       ? input.routeHotspotIds
       : suggestRouteHotspotIds(input.originHotspotId, input.destHotspotId);
 
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const ride = db.rides.find((r) => r.id === rideId && r.driver_id === localUid);
+    if (!ride) return { ok: false, message: "Không tìm thấy tin đăng của bạn." };
+    if (ride.status !== "OPEN") {
+      return { ok: false, message: "Chỉ chỉnh sửa được chuyến đang mở (OPEN)." };
+    }
+    ride.origin_hotspot_id = input.originHotspotId;
+    ride.dest_hotspot_id = input.destHotspotId;
+    ride.route_hotspot_ids = routeIds;
+    ride.departure_time = departure.toISOString();
+    ride.proposed_fee = Math.round(input.proposedFee);
+    ride.gender_filter = input.genderFilter;
+    ride.has_extra_helmet = input.hasExtraHelmet;
+    ride.note = input.note?.trim() || null;
+    writeBrowserDb(db);
+    return { ok: true, message: "Đã cập nhật tin đăng!", data: ride };
+  }
+
   const supabase = createClient();
   const {
     data: { user },
@@ -261,6 +352,21 @@ export async function updateMyRide(
 }
 
 export async function deleteMyRide(rideId: string): Promise<ActionResult> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const idx = db.rides.findIndex((r) => r.id === rideId && r.driver_id === localUid);
+    if (idx < 0) return { ok: false, message: "Không tìm thấy tin đăng của bạn." };
+    if (db.rides[idx].status === "MATCHED") {
+      return {
+        ok: false,
+        message: "Chuyến này đã chốt người đi cùng. Vui lòng vào Box Chat để hủy theo quy chế.",
+      };
+    }
+    db.rides[idx].status = "CANCELLED";
+    writeBrowserDb(db);
+    return { ok: true, message: "Đã xóa tin đăng khỏi bảng tin." };
+  }
   const supabase = createClient();
   const {
     data: { user },

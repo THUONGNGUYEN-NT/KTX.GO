@@ -4,6 +4,8 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
+import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
 import { ChatRoom } from "@/components/ChatRoom";
 import { Card } from "@/components/ui/card";
 import type { MatchStatus } from "@/types/database";
@@ -43,6 +45,36 @@ function ChatContent() {
     }
 
     (async () => {
+      const localUid = getBrowserSessionUid();
+      if (localUid) {
+        const db = readBrowserDb();
+        const conv = db.conversations.find((c) => c.id === id);
+        if (!conv) {
+          setError("Không tìm thấy cuộc hội thoại.");
+          return;
+        }
+        const ride = db.rides.find((r) => r.id === conv.ride_id);
+        const pickup = HOTSPOTS_SEED.find((h) => h.id === conv.pickup_hotspot_id);
+        const dropoff = HOTSPOTS_SEED.find((h) => h.id === conv.dropoff_hotspot_id);
+        const messages = db.messages.filter((m) => m.conversation_id === id);
+        setData({
+          conversationId: conv.id,
+          currentUserId: localUid,
+          isDriver: conv.driver_id === localUid,
+          messages,
+          matchStatus: conv.match_status,
+          driverConfirmedAt: conv.driver_confirmed_at,
+          passengerConfirmedAt: conv.passenger_confirmed_at,
+          driverCheckinAt: conv.driver_checkin_at,
+          passengerCheckinAt: conv.passenger_checkin_at,
+          pickupName: pickup?.name || "Điểm đón",
+          dropoffName: dropoff?.name || "Điểm đến",
+          departureTime: ride?.departure_time || new Date().toISOString(),
+          shareToken: conv.share_token,
+        });
+        return;
+      }
+
       const supabase = createClient();
       const {
         data: { user },

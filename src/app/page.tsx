@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
 import { filterRides, getHotspots } from "@/lib/services/rides";
+import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
+import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
 import { AuthOnboarding } from "@/components/AuthOnboarding";
 import { KtxGoDashboard } from "@/components/KtxGoDashboard";
 import { Card } from "@/components/ui/card";
@@ -20,6 +22,22 @@ export default function HomePage() {
 
   const loadState = useCallback(async () => {
     setLoading(true);
+
+    const localUid = getBrowserSessionUid();
+    if (localUid) {
+      const db = readBrowserDb();
+      const localProf = db.profiles.find((p) => p.id === localUid) ?? null;
+      if (localProf) {
+        setUserEmail(localProf.student_email);
+        setProfile(localProf);
+        const ridesRes = await filterRides();
+        setHotspots(HOTSPOTS_SEED);
+        setRides(ridesRes.data ?? []);
+        setLoading(false);
+        return;
+      }
+    }
+
     const supabase = createClient();
     const {
       data: { user },

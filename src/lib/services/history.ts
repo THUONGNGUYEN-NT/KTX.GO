@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
+import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
+import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
 import type { Hotspot, MatchStatus, RideStatus } from "@/types/database";
 
 export interface DriverRideLog {
@@ -36,6 +38,51 @@ export interface ActivityHistoryData {
 }
 
 export async function getUserActivityHistory(): Promise<ActivityHistoryData | null> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const driverRides: DriverRideLog[] = db.rides
+      .filter((r) => r.driver_id === localUid)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((r) => ({
+        id: r.id,
+        departure_time: r.departure_time,
+        proposed_fee: r.proposed_fee,
+        status: r.status,
+        created_at: r.created_at,
+        origin_hotspot:
+          HOTSPOTS_SEED.find((h) => h.id === r.origin_hotspot_id) || HOTSPOTS_SEED[0],
+        dest_hotspot:
+          HOTSPOTS_SEED.find((h) => h.id === r.dest_hotspot_id) || HOTSPOTS_SEED[0],
+      }));
+
+    const conversations: ConversationActivityLog[] = db.conversations
+      .filter((c) => c.driver_id === localUid || c.passenger_id === localUid)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((c) => {
+        const ride = db.rides.find((r) => r.id === c.ride_id);
+        return {
+          id: c.id,
+          ride_id: c.ride_id,
+          driver_id: c.driver_id,
+          passenger_id: c.passenger_id,
+          match_status: c.match_status,
+          cancel_tier: c.cancel_tier,
+          driver_checkin_at: c.driver_checkin_at,
+          passenger_checkin_at: c.passenger_checkin_at,
+          created_at: c.created_at,
+          pickup: HOTSPOTS_SEED.find((h) => h.id === c.pickup_hotspot_id) || HOTSPOTS_SEED[0],
+          dropoff: HOTSPOTS_SEED.find((h) => h.id === c.dropoff_hotspot_id) || HOTSPOTS_SEED[0],
+          ride: {
+            departure_time: ride?.departure_time || c.created_at,
+            proposed_fee: ride?.proposed_fee ?? 0,
+          },
+        };
+      });
+
+    return { currentUserId: localUid, driverRides, conversations };
+  }
+
   const supabase = createClient();
   const {
     data: { user },
