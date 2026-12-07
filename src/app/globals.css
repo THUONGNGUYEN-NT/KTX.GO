@@ -1,32 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  /* Modern Campus Mobility — Core Palette */
+  /* Bảng màu KTXGo đề xuất */
   --ktx-primary: #008f78;
   --ktx-primary-dark: #087f72;
   --ktx-mint: #ddf5ef;
-  --ktx-bg: #f0f5f9;
+  --ktx-bg: #f2f6fa;
   --ktx-surface: #ffffff;
-  --ktx-text: #182b43;
+  --ktx-navy: #182b43;
   --ktx-text-muted: #60758a;
-  --ktx-border: #dce5ee;
-
-  /* Semantic */
-  --ktx-warning-bg: #fef3c7;
-  --ktx-warning-text: #92400e;
-  --ktx-danger-bg: #fee2e2;
-  --ktx-danger-text: #b91c1c;
-
-  /* Radii & Elevation */
-  --ktx-radius-card: 16px;
-  --ktx-radius-control: 10px;
-  --ktx-shadow-sm: 0 1px 3px rgba(24, 43, 67, 0.06), 0 1px 2px rgba(24, 43, 67, 0.04);
-  --ktx-shadow-md: 0 4px 12px rgba(24, 43, 67, 0.08);
+  --ktx-accent: #f4b942;
+  --ktx-danger: #e76f75;
+  --ktx-border: #e2eaf2;
 }
 
 body {
   background-color: var(--ktx-bg);
-  color: var(--ktx-text);
+  color: var(--ktx-navy);
+  font-family: var(--font-be-vietnam-pro), var(--font-inter), sans-serif;
 }
 
 .no-scrollbar::-webkit-scrollbar {

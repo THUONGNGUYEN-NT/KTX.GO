@@ -27,13 +27,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 
 const COLOR_TOKENS = [
-  { name: "Primary", hex: "#008F78", role: "CTA chính, tab active, điểm nhấn chính" },
+  { name: "Primary – Xanh chủ đạo", hex: "#008F78", role: "Nút chính, thanh điều hướng, trạng thái đang chọn" },
   { name: "Primary Dark", hex: "#087F72", role: "Hover / Active button, chữ trên nền Mint" },
-  { name: "Mint", hex: "#DDF5EF", role: "Nền badge ưu tiên, highlight nhẹ, trạng thái chọn" },
-  { name: "Canvas Bg", hex: "#F0F5F9", role: "Nền tổng thể toàn ứng dụng" },
+  { name: "Mint – Xanh nhạt", hex: "#DDF5EF", role: "Nền badge, vùng thông tin an toàn" },
+  { name: "Background – Nền tổng thể", hex: "#F2F6FA", role: "Nền trang, khu vực nội dung" },
   { name: "Surface", hex: "#FFFFFF", role: "Thẻ nội dung (Card), thanh điều hướng, modal" },
-  { name: "Text Primary", hex: "#182B43", role: "Tiêu đề, tuyến đường, thông tin trọng tâm" },
+  { name: "Navy – Màu chữ", hex: "#182B43", role: "Tiêu đề, nội dung quan trọng" },
   { name: "Text Secondary", hex: "#60758A", role: "Mô tả phụ, metadata, placeholder" },
+  { name: "Accent – Vàng", hex: "#F4B942", role: "Đánh giá sao, điểm nhấn nhỏ" },
+  { name: "Danger – Đỏ san hô", hex: "#E76F75", role: "Cảnh báo, hủy chuyến, lỗi" },
 ];
 
 const SPACING_TOKENS = [

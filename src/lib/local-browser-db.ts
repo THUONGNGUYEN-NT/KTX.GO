@@ -220,7 +220,25 @@ export function readBrowserDb(): BrowserLocalDb {
       window.localStorage.setItem(DB_KEY, JSON.stringify(seed));
       return seed;
     }
-    return JSON.parse(raw) as BrowserLocalDb;
+    const parsed = JSON.parse(raw) as BrowserLocalDb;
+    // Tự động gia hạn 2 chuyến mẫu nếu đã quá giờ hiện tại để luôn có dữ liệu hiển thị khi test
+    let touched = false;
+    for (const r of parsed.rides) {
+      if (
+        (r.id === "aaaa1111-1111-4111-8111-111111111111" ||
+          r.id === "aaaa2222-2222-4222-8222-222222222222") &&
+        r.status === "OPEN" &&
+        new Date(r.departure_time).getTime() <= Date.now()
+      ) {
+        const offset = r.id.startsWith("aaaa1111") ? 3_600_000 : 2 * 3_600_000;
+        r.departure_time = new Date(Date.now() + offset).toISOString();
+        touched = true;
+      }
+    }
+    if (touched) {
+      window.localStorage.setItem(DB_KEY, JSON.stringify(parsed));
+    }
+    return parsed;
   } catch {
     return buildSeedDb();
   }
