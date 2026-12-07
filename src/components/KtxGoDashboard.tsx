@@ -38,12 +38,22 @@ import {
 import { UNIVERSITIES } from "@/lib/constants/domains";
 import type { DormZone, Gender } from "@/types/database";
 
+export type DashboardTab =
+  | "FEED"
+  | "CREATE"
+  | "INBOX"
+  | "HISTORY"
+  | "AI"
+  | "PROFILE";
+
 interface KtxGoDashboardProps {
   profile: Profile;
   hotspots: Hotspot[];
   initialRides: RideWithDriver[];
   isLocked: boolean;
   lockReason?: string;
+  activeTab?: DashboardTab;
+  onTabChange?: (tab: DashboardTab) => void;
   onRefresh?: () => void;
   onSignedOut?: () => void;
 }
@@ -54,12 +64,17 @@ export function KtxGoDashboard({
   initialRides,
   isLocked,
   lockReason,
+  activeTab,
+  onTabChange,
   onRefresh,
   onSignedOut,
 }: KtxGoDashboardProps) {
-  const [tab, setTab] = useState<
-    "FEED" | "CREATE" | "INBOX" | "HISTORY" | "AI" | "PROFILE"
-  >("FEED");
+  const [internalTab, setInternalTab] = useState<DashboardTab>("FEED");
+  const tab = activeTab ?? internalTab;
+  const setTab = (next: DashboardTab) => {
+    setInternalTab(next);
+    onTabChange?.(next);
+  };
   const [unreadTotal, setUnreadTotal] = useState<number>(0);
 
   // Profile edit state

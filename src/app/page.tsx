@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
 import { filterRides, getHotspots } from "@/lib/services/rides";
@@ -19,6 +20,9 @@ export default function HomePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [hotspots, setHotspots] = useState<Hotspot[]>([]);
   const [rides, setRides] = useState<RideWithDriver[]>([]);
+  const [activeTab, setActiveTab] = useState<
+    "FEED" | "CREATE" | "INBOX" | "HISTORY" | "AI" | "PROFILE"
+  >("FEED");
 
   const loadState = useCallback(async () => {
     setLoading(true);
@@ -138,12 +142,29 @@ export default function HomePage() {
         </div>
       ) : (
         <>
-          <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 px-6 py-4 text-white shadow-md">
-            <div className="space-y-0.5">
-              <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">KTXGo</h1>
-              <p className="text-xs font-medium text-teal-50/90">
-                Cổng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM
-              </p>
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 px-5 py-4 text-white shadow-md">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeTab !== "FEED") {
+                    setActiveTab("FEED");
+                  } else if (window.history.length > 1) {
+                    window.history.back();
+                  }
+                }}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/25 active:scale-95"
+                title="Quay lại"
+                aria-label="Quay lại"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+              <div className="space-y-0.5">
+                <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">KTXGo</h1>
+                <p className="text-xs font-medium text-teal-50/90">
+                  Cổng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-3 rounded-2xl bg-white/15 px-3.5 py-2 backdrop-blur-sm">
               {profile.avatar_url ? (
@@ -172,6 +193,8 @@ export default function HomePage() {
             initialRides={rides}
             isLocked={lockStatus.isLocked}
             lockReason={lockStatus.reason}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
             onRefresh={loadState}
             onSignedOut={loadState}
           />
