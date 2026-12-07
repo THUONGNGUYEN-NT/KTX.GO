@@ -128,6 +128,7 @@ export function ChatRoom({
 
   // Incident/Appeal state
   const [evidenceUrl, setEvidenceUrl] = useState("");
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [incidentNote, setIncidentNote] = useState("");
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -991,16 +992,54 @@ export function ChatRoom({
           {showIncidentPanel && (
             <form onSubmit={handleIncidentSubmit} className="space-y-3 rounded-lg bg-[#f1f5f9] p-3">
               <div className="space-y-1.5">
-                <Label htmlFor="evidence-url">Đường dẫn ảnh minh chứng (nếu có)</Label>
+                <Label htmlFor="evidence-file">Tải ảnh minh chứng sự cố / tai nạn lên Cloud</Label>
+                <Input
+                  id="evidence-file"
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingEvidence}
+                  className="bg-white"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadingEvidence(true);
+                    try {
+                      const url = await uploadChatImage(`appeals-${conversationId}`, file);
+                      setEvidenceUrl(url);
+                      setStatusNotice("Đã tải ảnh minh chứng lên Cloud Storage.");
+                    } catch {
+                      setStatusNotice("Không thể tải ảnh minh chứng lên.");
+                    }
+                    setUploadingEvidence(false);
+                  }}
+                />
+                <p className="text-xs font-normal text-[#475569]">
+                  {uploadingEvidence
+                    ? "Đang tải ảnh lên Supabase Cloud Storage..."
+                    : "Chọn ảnh chụp sự cố hỏng xe, xẹp lốp hoặc tai nạn; hệ thống tự tạo link lưu trữ."}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="evidence-url">Link ảnh minh chứng (tự điền sau khi tải hoặc dán link)</Label>
                 <Input
                   id="evidence-url"
                   value={evidenceUrl}
                   onChange={(e) => setEvidenceUrl(e.target.value)}
-                  placeholder="https://..."
+                  placeholder="https://jpbghbnstzogrgojgqqi.supabase.co/storage/v1/object/public/chat-images/..."
                   className="bg-white"
                 />
+                {evidenceUrl && (
+                  <a
+                    href={evidenceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block text-xs font-bold text-[#0f766e]"
+                  >
+                    Mở xem ảnh đã tải lên
+                  </a>
+                )}
                 <p className="text-xs font-normal text-[#475569]">
-                  Ảnh chụp sự cố xe hoặc màn hình trao đổi làm bằng chứng cho Admin.
+                  Link ảnh lưu trên Supabase Cloud Storage để Admin đối chiếu.
                 </p>
               </div>
               <div className="space-y-1.5">
