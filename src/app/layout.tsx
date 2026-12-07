@@ -5,7 +5,7 @@ import { PwaRegister } from "@/components/PwaRegister";
 
 const beVietnamPro = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
-  weight: ["400", "700"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f766e",
+  themeColor: "#008F78",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -37,7 +37,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi" className={beVietnamPro.className}>
-      <body className="min-h-screen bg-[#f1f5f9] text-[#0f172a] font-normal antialiased">
+      <body className="min-h-screen bg-[#F0F5F9] text-[#182B43] font-normal antialiased">
         <PwaRegister />
         {children}
       </body>

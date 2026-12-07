@@ -7,7 +7,7 @@ export const Label = React.forwardRef<HTMLLabelElement, LabelProps>(
     return (
       <label
         ref={ref}
-        className={`block text-sm font-bold text-[#0f172a] ${className}`}
+        className={`block text-[13px] font-semibold text-[#182B43] ${className}`}
         {...props}
       />
     );

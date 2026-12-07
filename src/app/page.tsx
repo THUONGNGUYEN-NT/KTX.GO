@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Bike, Star } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
 import { filterRides, getHotspots } from "@/lib/services/rides";
@@ -81,38 +81,39 @@ export default function HomePage() {
   const lockStatus = profile ? checkAccountLock(profile) : { isLocked: false };
 
   return (
-    <main className="mx-auto min-h-screen max-w-5xl space-y-5 px-4 py-5 pb-24 md:pb-8">
+    <main className="mx-auto min-h-screen max-w-5xl space-y-5 px-4 py-4 pb-24 sm:px-6 sm:py-6 md:pb-8">
       {!profile ? (
         <div className="grid grid-cols-1 gap-6 md:grid-cols-12 md:items-stretch">
-          <header className="flex flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-teal-700 via-teal-700 to-emerald-600 text-white shadow-lg md:col-span-5">
+          <header className="flex flex-col justify-between overflow-hidden rounded-[16px] border border-[#087F72] bg-[#008F78] text-[#FFFFFF] shadow-[0_1px_3px_rgba(24,43,67,0.08)] md:col-span-5">
             <div className="space-y-3 p-6">
-              <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#087F72] px-2.5 py-1 text-xs font-semibold text-[#DDF5EF]">
+                <Bike className="h-3.5 w-3.5" />
                 KTX Khu A &amp; Khu B ĐHQG-HCM
               </span>
-              <h1 className="text-2xl font-extrabold tracking-tight">KTXGo</h1>
-              <p className="text-sm leading-relaxed text-teal-50/90">
+              <h1 className="text-2xl font-bold tracking-tight">KTXGo</h1>
+              <p className="text-sm leading-relaxed text-[#DDF5EF]">
                 Cổng kết nối đi chung xe máy nội khu Làng Đại học dành cho sinh viên 24 trường hợp tác.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 bg-white/10 p-3 backdrop-blur-sm">
-              <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+            <div className="grid grid-cols-2 gap-3 bg-[#087F72] p-3">
+              <div className="overflow-hidden rounded-[12px] bg-[#FFFFFF]">
                 <img
                   src={`${BASE_PATH}/images/ktx-dhqg.jpg`}
                   alt="Trung tâm Quản lý Ký túc xá ĐHQG-HCM"
                   className="h-32 w-full object-cover"
                 />
-                <p className="px-2.5 py-2 text-[11px] font-bold text-slate-900">
+                <p className="px-2.5 py-2 text-xs font-semibold text-[#182B43]">
                   Ký túc xá ĐHQG-HCM
                 </p>
               </div>
-              <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+              <div className="overflow-hidden rounded-[12px] bg-[#FFFFFF]">
                 <img
                   src={`${BASE_PATH}/images/lang-dai-hoc.jpg`}
                   alt="Khu đô thị Đại học Quốc gia TP.HCM"
                   className="h-32 w-full object-cover"
                 />
-                <p className="px-2.5 py-2 text-[11px] font-bold text-slate-900">
+                <p className="px-2.5 py-2 text-xs font-semibold text-[#182B43]">
                   Khu đô thị ĐHQG-HCM
                 </p>
               </div>
@@ -142,7 +143,7 @@ export default function HomePage() {
         </div>
       ) : (
         <>
-          <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-gradient-to-r from-teal-700 via-teal-600 to-emerald-600 px-5 py-4 text-white shadow-md">
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#DCE5EE] bg-[#FFFFFF] px-4 py-3.5 shadow-[0_1px_3px_rgba(24,43,67,0.06)] sm:px-5">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -153,38 +154,51 @@ export default function HomePage() {
                     window.history.back();
                   }
                 }}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-sm transition hover:bg-white/25 active:scale-95"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#DCE5EE] bg-[#F0F5F9] text-[#182B43] transition-colors hover:bg-[#DDF5EF] hover:text-[#087F72] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30"
                 title="Quay lại"
                 aria-label="Quay lại"
               >
-                <ArrowLeft className="h-5 w-5" />
+                <ArrowLeft className="h-4 w-4" />
               </button>
-              <div className="space-y-0.5">
-                <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">KTXGo</h1>
-                <p className="text-xs font-medium text-teal-50/90">
-                  Cổng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM
+
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#008F78] text-[#FFFFFF]">
+                <Bike className="h-5 w-5" />
+              </div>
+
+              <div>
+                <h1 className="text-lg font-bold leading-tight tracking-tight text-[#182B43]">
+                  KTXGo
+                </h1>
+                <p className="text-xs text-[#60758A]">
+                  Đi chung xe máy nội khu Làng Đại học ĐHQG-HCM
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-3 rounded-2xl bg-white/15 px-3.5 py-2 backdrop-blur-sm">
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("PROFILE")}
+              className="flex items-center gap-2.5 rounded-[12px] border border-[#DCE5EE] bg-[#F0F5F9] px-3 py-1.5 text-left transition-colors hover:border-[#008F78]/40 hover:bg-[#DDF5EF]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30"
+            >
               {profile.avatar_url ? (
                 <img
                   src={profile.avatar_url}
                   alt={profile.full_name}
-                  className="h-9 w-9 rounded-full border border-white/60 object-cover"
+                  className="h-8 w-8 rounded-full border border-[#DCE5EE] object-cover"
                 />
               ) : (
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/25 text-sm font-extrabold">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DDF5EF] text-xs font-bold text-[#087F72]">
                   {profile.full_name.trim().charAt(0).toUpperCase()}
                 </div>
               )}
-              <div className="text-left">
-                <p className="text-xs font-bold text-white">{profile.full_name}</p>
-                <p className="text-[11px] text-teal-50">
-                  Uy tín {profile.trust_score.toFixed(1)}★ • {profile.rating_avg.toFixed(1)} sao
+              <div>
+                <p className="text-xs font-bold text-[#182B43]">{profile.full_name}</p>
+                <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[#60758A]">
+                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                  <span>{profile.trust_score.toFixed(1)} • {profile.rating_avg.toFixed(1)} sao</span>
                 </p>
               </div>
-            </div>
+            </button>
           </header>
 
           <KtxGoDashboard

@@ -175,46 +175,99 @@ export function KtxGoDashboard({
     reader.readAsDataURL(file);
   }
 
+  const navItems: {
+    id: DashboardTab;
+    label: string;
+    mobileLabel: string;
+    icon: typeof Search;
+    badge?: number;
+  }[] = [
+    { id: "FEED", label: "Tìm chuyến", mobileLabel: "Tìm", icon: Search },
+    { id: "CREATE", label: "Đăng chuyến", mobileLabel: "Đăng", icon: PlusCircle },
+    {
+      id: "INBOX",
+      label: "Chat",
+      mobileLabel: "Chat",
+      icon: MessageSquare,
+      badge: unreadTotal > 0 ? unreadTotal : undefined,
+    },
+    { id: "HISTORY", label: "Lịch sử", mobileLabel: "Lịch sử", icon: History },
+    { id: "AI", label: "Trợ lý AI", mobileLabel: "AI", icon: Bot },
+    { id: "PROFILE", label: "Cá nhân", mobileLabel: "Cá nhân", icon: User },
+  ];
+
   return (
     <div className="space-y-5">
-      {/* Modern Pill Navigation Bar */}
-      <div className="sticky top-2 z-30 rounded-2xl border border-slate-200/80 bg-white/90 p-1.5 shadow-sm backdrop-blur-md">
-        <nav
-          aria-label="Điều hướng chính"
-          className="flex items-center gap-1 overflow-x-auto"
-        >
-          {[
-            { id: "FEED", label: "Tìm chuyến", icon: Search },
-            { id: "CREATE", label: "Đăng chuyến", icon: PlusCircle },
-            {
-              id: "INBOX",
-              label: unreadTotal > 0 ? `Chat (${unreadTotal})` : "Chat",
-              icon: MessageSquare,
-            },
-            { id: "HISTORY", label: "Lịch sử", icon: History },
-            { id: "AI", label: "Trợ lý AI", icon: Bot },
-            { id: "PROFILE", label: "Cá nhân", icon: User },
-          ].map((item) => {
+      {/* Desktop Top Navigation Bar */}
+      <div className="hidden rounded-[16px] border border-[#DCE5EE] bg-[#FFFFFF] p-1.5 shadow-[0_1px_3px_rgba(24,43,67,0.06)] md:block">
+        <nav aria-label="Điều hướng chính" className="grid grid-cols-6 gap-1">
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id as typeof tab)}
-                className={`inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                onClick={() => setTab(item.id)}
+                className={`inline-flex items-center justify-center gap-2 rounded-[10px] px-3 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/35 ${
                   active
-                    ? "bg-gradient-to-r from-teal-700 to-emerald-600 text-white shadow-sm"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    ? "bg-[#008F78] text-[#FFFFFF]"
+                    : "text-[#60758A] hover:bg-[#DDF5EF] hover:text-[#087F72]"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
+                {item.badge && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      active
+                        ? "bg-[#FFFFFF] text-[#087F72]"
+                        : "bg-[#008F78] text-[#FFFFFF]"
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
       </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Điều hướng di động"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-6 border-t border-[#DCE5EE] bg-[#FFFFFF] px-1 py-1.5 shadow-[0_-2px_8px_rgba(24,43,67,0.06)] md:hidden"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-[10px] py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30 ${
+                active ? "text-[#087F72]" : "text-[#60758A]"
+              }`}
+            >
+              <span
+                className={`flex h-7 w-10 items-center justify-center rounded-[8px] transition-colors ${
+                  active ? "bg-[#DDF5EF] text-[#087F72]" : ""
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="truncate">{item.mobileLabel}</span>
+              {item.badge && (
+                <span className="absolute right-2 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#008F78] px-1 text-[9px] font-bold text-white">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
 
       {isLocked && lockReason && (
         <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
@@ -562,32 +615,28 @@ export function KtxGoDashboard({
             <div className="grid grid-cols-2 gap-2">
               <Link
                 href="/gps-test"
-                className="inline-flex items-center justify-center rounded-lg bg-[#f1f5f9] px-3 py-2 text-xs font-bold text-[#0f172a]"
+                className="inline-flex items-center justify-center rounded-[10px] border border-[#DCE5EE] bg-[#F0F5F9] px-3 py-2 text-xs font-semibold text-[#182B43] hover:bg-[#DDF5EF] hover:text-[#087F72]"
               >
                 Đo GPS thực địa
               </Link>
-              {profile.role === "ADMIN" ? (
+              <Link
+                href="/design-system"
+                className="inline-flex items-center justify-center rounded-[10px] border border-[#DCE5EE] bg-[#F0F5F9] px-3 py-2 text-xs font-semibold text-[#182B43] hover:bg-[#DDF5EF] hover:text-[#087F72]"
+              >
+                Design System
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-2">
+              {profile.role === "ADMIN" && (
                 <Link
                   href="/admin"
-                  className="inline-flex items-center justify-center rounded-lg bg-[#ccf1eb] px-3 py-2 text-xs font-bold text-[#0f766e]"
+                  className="inline-flex items-center justify-center rounded-[10px] bg-[#DDF5EF] px-3 py-2 text-xs font-bold text-[#087F72] hover:bg-[#CBECE3]"
                 >
-                  Trang Admin
+                  Mở Trang Admin
                 </Link>
-              ) : (
-                <Button
-                  variant="subtle"
-                  onClick={async () => {
-                    await signOut();
-                    onSignedOut?.();
-                  }}
-                >
-                  Đăng xuất
-                </Button>
               )}
-            </div>
-            {profile.role === "ADMIN" && (
               <Button
-                variant="subtle"
+                variant="outline"
                 className="w-full"
                 onClick={async () => {
                   await signOut();
@@ -596,7 +645,7 @@ export function KtxGoDashboard({
               >
                 Đăng xuất tài khoản
               </Button>
-            )}
+            </div>
           </Card>
         </div>
       )}
