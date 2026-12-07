@@ -203,6 +203,95 @@ export async function completeOnboarding(
   return { ok: true, message: "Tạo hồ sơ sinh viên thành công!" };
 }
 
+export async function updatePersonalProfile(input: {
+  fullName: string;
+  university: string;
+  dormZone: DormZone;
+  gender: Gender;
+  avatarUrl?: string | null;
+}): Promise<ActionResult> {
+  const cleanName = input.fullName.trim();
+  if (!cleanName) {
+    return { ok: false, message: "Họ và tên không được để trống." };
+  }
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Vui lòng đăng nhập lại." };
+
+  const payload: Record<string, unknown> = {
+    full_name: cleanName,
+    university: input.university.trim(),
+    dorm_zone: input.dormZone,
+    gender: input.gender,
+  };
+  if (input.avatarUrl !== undefined) {
+    payload.avatar_url = input.avatarUrl;
+  }
+
+  const { error } = await supabase
+    .from("profiles")
+    .update(payload)
+    .eq("id", user.id);
+
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã cập nhật thông tin cá nhân & ảnh đại diện!" };
+}
+
+export async function updateDriverVehicle(input: {
+  licensePlate: string;
+  vehicleDesc: string;
+  driverSafetyPledged: boolean;
+}): Promise<ActionResult> {
+  if (!input.licensePlate.trim() || !input.vehicleDesc.trim()) {
+    return { ok: false, message: "Vui lòng nhập đầy đủ biển số xe và dòng xe/màu xe." };
+  }
+  if (!input.driverSafetyPledged) {
+    return {
+      ok: false,
+      message: "Bạn bắt buộc tích cam kết có GPLX hợp lệ và Bảo hiểm TNDS còn hiệu lực.",
+    };
+  }
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Vui lòng đăng nhập lại." };
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      license_plate: input.licensePlate.trim().toUpperCase(),
+      vehicle_desc: input.vehicleDesc.trim(),
+      driver_safety_pledged: true,
+    })
+    .eq("id", user.id);
+
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã cập nhật thông tin xe & cam kết an toàn!" };
+}
+
+export async function changePersonalPassword(input: {
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<ActionResult> {
+  const newPass = input.newPassword.trim();
+  if (newPass.length < 5) {
+    return { ok: false, message: "Mật khẩu mới phải có ít nhất 5 ký tự." };
+  }
+  if (newPass !== input.confirmPassword.trim()) {
+    return { ok: false, message: "Xác nhận mật khẩu mới không khớp." };
+  }
+
+  const supabase = createClient();
+  const { error } = await supabase.auth.updateUser({ password: newPass });
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã cập nhật mật khẩu mới thành công!" };
+}
+
 export async function signOut() {
   const supabase = createClient();
   await supabase.auth.signOut();

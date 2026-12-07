@@ -22,7 +22,20 @@ import {
   History,
   Bot,
   User,
+  Camera,
+  Trash2,
+  UserCog,
+  Bike,
+  KeyRound,
+  Star,
 } from "lucide-react";
+import {
+  changePersonalPassword,
+  updateDriverVehicle,
+  updatePersonalProfile,
+} from "@/lib/services/auth";
+import { UNIVERSITIES } from "@/lib/constants/domains";
+import type { DormZone, Gender } from "@/types/database";
 
 interface KtxGoDashboardProps {
   profile: Profile;
@@ -47,6 +60,34 @@ export function KtxGoDashboard({
     "FEED" | "CREATE" | "INBOX" | "HISTORY" | "AI" | "PROFILE"
   >("FEED");
   const [unreadTotal, setUnreadTotal] = useState<number>(0);
+
+  // Profile edit state
+  const [fullName, setFullName] = useState(profile.full_name);
+  const [university, setUniversity] = useState(
+    UNIVERSITIES.includes(profile.university as (typeof UNIVERSITIES)[number])
+      ? profile.university
+      : UNIVERSITIES[0]
+  );
+  const [dormZone, setDormZone] = useState<DormZone>(
+    profile.dorm_zone === "KHU_A" ? "KHU_A" : "KHU_B"
+  );
+  const [gender, setGender] = useState<Gender>(profile.gender);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatar_url ?? null);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
+  // Vehicle edit state
+  const [licensePlate, setLicensePlate] = useState(profile.license_plate || "");
+  const [vehicleDesc, setVehicleDesc] = useState(profile.vehicle_desc || "");
+  const [pledged, setPledged] = useState(profile.driver_safety_pledged);
+  const [savingVehicle, setSavingVehicle] = useState(false);
+  const [vehicleNotice, setVehicleNotice] = useState<string | null>(null);
+
+  // Password change state
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPass, setSavingPass] = useState(false);
+  const [passNotice, setPassNotice] = useState<string | null>(null);
 
   const refreshUnread = useCallback(async () => {
     const res = await getUserInbox();
@@ -97,12 +138,26 @@ export function KtxGoDashboard({
         profile.driver_safety_pledged
     );
 
-  const dormLabel =
-    profile.dorm_zone === "KHU_B"
-      ? "KTX Khu B"
-      : profile.dorm_zone === "KHU_A"
-      ? "KTX Khu A"
-      : "Khu A Mở rộng";
+  const dormLabel = dormZone === "KHU_B" ? "KTX Khu B" : "KTX Khu A";
+
+  function handleAvatarFile(file: File) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(256 / img.width, 256 / img.height, 1);
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setAvatarUrl(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  }
 
   return (
     <div className="space-y-6">
@@ -170,7 +225,12 @@ export function KtxGoDashboard({
       )}
 
       {tab === "FEED" && (
-        <RideFeed initialRides={initialRides} hotspots={hotspots} />
+        <RideFeed
+          initialRides={initialRides}
+          hotspots={hotspots}
+          currentUserId={profile.id}
+          onRideMutated={onRefresh}
+        />
       )}
 
       {tab === "CREATE" && (
@@ -194,54 +254,300 @@ export function KtxGoDashboard({
       {tab === "AI" && <KtxAiAssistant />}
 
       {tab === "PROFILE" && (
-        <div className="mx-auto max-w-2xl">
+        <div className="mx-auto max-w-2xl space-y-4">
+          {/* Header + Avatar */}
           <Card className="space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-lg font-bold text-[#0f172a]">
-                {profile.full_name}
-              </h2>
-              <p className="text-xs font-normal text-[#475569]">
-                {profile.university} • {dormLabel} • {profile.student_email}
-              </p>
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <label className="relative cursor-pointer">
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt={fullName}
+                      className="h-14 w-14 rounded-full border-2 border-[#0f766e]/30 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#ccf1eb] text-xl font-bold text-[#0f766e]">
+                      {(fullName || profile.full_name).trim().charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#0f766e] text-white shadow">
+                    <Camera className="h-3 w-3" />
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleAvatarFile(f);
+                    }}
+                  />
+                </label>
+                <div>
+                  <h2 className="text-lg font-bold text-[#0f172a]">
+                    {fullName || profile.full_name}
+                  </h2>
+                  <p className="text-xs font-normal text-[#475569]">
+                    {university} • {dormLabel} • {profile.student_email}
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#f0fdfa] px-3 py-2 text-center">
+                <p className="inline-flex items-center gap-1 text-sm font-bold text-[#0f766e]">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                  {profile.trust_score.toFixed(1)}
+                </p>
+                <p className="text-[11px] text-[#475569]">Uy tín</p>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-lg bg-[#f0fdfa] p-3 space-y-0.5">
-                <p className="text-lg font-bold text-[#0f766e]">
-                  {profile.trust_score.toFixed(1)}
-                </p>
-                <p className="text-xs font-normal text-[#475569]">
-                  Điểm Uy Tín hệ thống
-                </p>
-              </div>
-              <div className="rounded-lg bg-[#f1f5f9] p-3 space-y-0.5">
-                <p className="text-lg font-bold text-[#0f172a]">
+              <div className="rounded-xl bg-[#f0fdfa] p-3">
+                <p className="text-base font-bold text-[#0f766e]">
                   {profile.rating_avg.toFixed(1)} sao
                 </p>
-                <p className="text-xs font-normal text-[#475569]">
+                <p className="text-xs text-[#475569]">
                   Đánh giá ({profile.rating_count} lượt)
                 </p>
               </div>
-            </div>
-
-            {profile.license_plate && (
-              <div className="rounded-lg bg-[#f1f5f9] p-3 space-y-1">
-                <p className="text-sm font-bold text-[#0f172a]">
-                  Phương tiện: {profile.vehicle_desc} ({profile.license_plate})
+              <div className="rounded-xl bg-[#f1f5f9] p-3">
+                <p className="text-base font-bold text-[#0f172a]">
+                  {profile.no_show_count} lần
                 </p>
-                <p className="text-xs font-normal text-[#475569]">
-                  Đã xác nhận cam kết GPLX và Bảo hiểm TNDS bắt buộc.
-                </p>
+                <p className="text-xs text-[#475569]">Lỗi bỏ hẹn (No-Show)</p>
               </div>
-            )}
-
-            <div className="space-y-1">
-              <PushSubscribeButton />
-              <p className="text-xs font-normal text-[#475569]">
-                Nhận thông báo trình duyệt nếu tin nhắn đầu tiên chưa đọc sau 3 phút.
-              </p>
             </div>
 
+            {/* Đưa Lịch sử & Quản lý tin đã đăng lên đầu trang Hồ sơ */}
+            <Button
+              variant="secondary"
+              onClick={() => setTab("HISTORY")}
+              className="w-full"
+            >
+              <History className="h-4 w-4" />
+              <span>Lịch sử &amp; Quản lý tin đã đăng</span>
+            </Button>
+          </Card>
+
+          {/* Chỉnh sửa thông tin cá nhân & Avatar */}
+          <Card>
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingProfile(true);
+                setProfileNotice(null);
+                const res = await updatePersonalProfile({
+                  fullName,
+                  university,
+                  dormZone,
+                  gender,
+                  avatarUrl,
+                });
+                setSavingProfile(false);
+                setProfileNotice(res.message);
+                if (res.ok) onRefresh?.();
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#0f172a]">
+                  <UserCog className="h-4 w-4 text-[#0f766e]" />
+                  Chỉnh sửa thông tin cá nhân &amp; Ảnh đại diện
+                </h3>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarUrl(null)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:underline"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Xóa ảnh
+                  </button>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">Họ và tên</label>
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">Giới tính</label>
+                  <select
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value as Gender)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  >
+                    <option value="NAM">Nam</option>
+                    <option value="NU">Nữ</option>
+                    <option value="KHAC">Khác</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">Trường</label>
+                  <select
+                    value={university}
+                    onChange={(e) => setUniversity(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  >
+                    {UNIVERSITIES.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">Khu KTX</label>
+                  <select
+                    value={dormZone}
+                    onChange={(e) => setDormZone(e.target.value as DormZone)}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  >
+                    <option value="KHU_B">KTX Khu B</option>
+                    <option value="KHU_A">KTX Khu A</option>
+                  </select>
+                </div>
+              </div>
+
+              {profileNotice && (
+                <p className="rounded-lg bg-[#ccf1eb] p-2.5 text-xs font-bold text-[#0f766e]">
+                  {profileNotice}
+                </p>
+              )}
+
+              <Button type="submit" disabled={savingProfile} className="w-full">
+                {savingProfile ? "Đang lưu..." : "Lưu thông tin cá nhân & ảnh đại diện"}
+              </Button>
+            </form>
+          </Card>
+
+          {/* Cập nhật thông tin xe */}
+          <Card>
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingVehicle(true);
+                setVehicleNotice(null);
+                const res = await updateDriverVehicle({
+                  licensePlate,
+                  vehicleDesc,
+                  driverSafetyPledged: pledged,
+                });
+                setSavingVehicle(false);
+                setVehicleNotice(res.message);
+                if (res.ok) onRefresh?.();
+              }}
+            >
+              <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#0f172a]">
+                <Bike className="h-4 w-4 text-[#0f766e]" />
+                Thông tin Xe máy (Dành cho Chủ xe)
+              </h3>
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={licensePlate}
+                  onChange={(e) => setLicensePlate(e.target.value)}
+                  placeholder="Biển số (VD: 59X1-123.45)"
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm uppercase focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={vehicleDesc}
+                  onChange={(e) => setVehicleDesc(e.target.value)}
+                  placeholder="Dòng xe & màu"
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#f0fdfa] p-2.5 text-xs text-[#0f172a]">
+                <input
+                  type="checkbox"
+                  checked={pledged}
+                  onChange={(e) => setPledged(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#0f766e]"
+                />
+                <span>Cam kết có GPLX (A/A1), Đăng ký xe &amp; Bảo hiểm TNDS còn hiệu lực.</span>
+              </label>
+              {vehicleNotice && (
+                <p className="rounded-lg bg-[#ccf1eb] p-2.5 text-xs font-bold text-[#0f766e]">
+                  {vehicleNotice}
+                </p>
+              )}
+              <Button type="submit" variant="subtle" disabled={savingVehicle} className="w-full">
+                {savingVehicle ? "Đang lưu..." : "Lưu thông tin xe"}
+              </Button>
+            </form>
+          </Card>
+
+          {/* Đổi mật khẩu cá nhân */}
+          <Card>
+            <form
+              className="space-y-3"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingPass(true);
+                setPassNotice(null);
+                const res = await changePersonalPassword({
+                  newPassword,
+                  confirmPassword,
+                });
+                setSavingPass(false);
+                setPassNotice(res.message);
+                if (res.ok) {
+                  setNewPassword("");
+                  setConfirmPassword("");
+                }
+              }}
+            >
+              <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#0f172a]">
+                <KeyRound className="h-4 w-4 text-[#0f766e]" />
+                Đổi mật khẩu cá nhân
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  type="password"
+                  required
+                  minLength={5}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Mật khẩu mới (≥ 5 ký tự)"
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={5}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại mật khẩu mới"
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                />
+              </div>
+              {passNotice && (
+                <p className="rounded-lg bg-[#ccf1eb] p-2.5 text-xs font-bold text-[#0f766e]">
+                  {passNotice}
+                </p>
+              )}
+              <Button type="submit" variant="subtle" disabled={savingPass} className="w-full">
+                {savingPass ? "Đang cập nhật..." : "Cập nhật mật khẩu"}
+              </Button>
+            </form>
+          </Card>
+
+          {/* Tiện ích & Đăng xuất */}
+          <Card className="space-y-3">
+            <PushSubscribeButton />
             <div className="grid grid-cols-2 gap-2">
               <Link
                 href="/gps-test"
@@ -268,23 +574,17 @@ export function KtxGoDashboard({
                 </Button>
               )}
             </div>
-
             {profile.role === "ADMIN" && (
-              <div className="space-y-1">
-                <Button
-                  variant="subtle"
-                  className="w-full"
-                  onClick={async () => {
-                    await signOut();
-                    onSignedOut?.();
-                  }}
-                >
-                  Đăng xuất tài khoản
-                </Button>
-                <p className="text-xs font-normal text-[#475569]">
-                  Thoát phiên đăng nhập trên trình duyệt này.
-                </p>
-              </div>
+              <Button
+                variant="subtle"
+                className="w-full"
+                onClick={async () => {
+                  await signOut();
+                  onSignedOut?.();
+                }}
+              >
+                Đăng xuất tài khoản
+              </Button>
             )}
           </Card>
         </div>

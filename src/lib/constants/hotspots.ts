@@ -4,7 +4,6 @@ export const HOTSPOTS_SEED: Hotspot[] = [
   { id: 1, name: "Cổng chính KTX Khu B (Trạm xe buýt)", zone_group: "KTX Khu B", lat: 10.88235, lng: 106.78245 },
   { id: 2, name: "Cụm tòa C - D KTX Khu B (Cổng sau hướng QL1K)", zone_group: "KTX Khu B", lat: 10.8842, lng: 106.7801 },
   { id: 3, name: "Cổng chính KTX Khu A (Đường Tạ Quang Bửu)", zone_group: "KTX Khu A", lat: 10.87815, lng: 106.8065 },
-  { id: 4, name: "Cụm Khu A Mở Rộng (Cổng AH / AG)", zone_group: "KTX Khu A", lat: 10.8764, lng: 106.8091 },
   { id: 5, name: "ĐH Bách Khoa (BK) - Cổng chính / Nhà xe", zone_group: "Trường Thành viên ĐHQG", lat: 10.88055, lng: 106.8054 },
   { id: 6, name: "ĐH Khoa học Tự nhiên (HCMUS) - Giảng đường E/F", zone_group: "Trường Thành viên ĐHQG", lat: 10.8758, lng: 106.7992 },
   { id: 7, name: "ĐH Công nghệ Thông tin (UIT) - Cổng chính", zone_group: "Trường Thành viên ĐHQG", lat: 10.87005, lng: 106.80305 },
@@ -27,11 +26,11 @@ export const HOTSPOTS_SEED: Hotspot[] = [
  */
 const STANDARD_CORRIDORS: number[][] = [
   // Tuyến trục chính Khu B -> Khu Quân sự -> Nhà điều hành -> Thư viện -> Nhà VH SV -> KTX Khu A / BK
-  [2, 1, 12, 15, 14, 18, 13, 6, 16, 5, 3, 4],
+  [2, 1, 12, 15, 14, 18, 13, 6, 16, 5, 3],
   // Tuyến Khu B -> Khu Quân sự -> UHS -> Ngã tư Hồ Đá -> IU -> BK -> Khu A
   [1, 12, 11, 17, 9, 5, 3],
   // Tuyến Khu A -> BK -> Chợ đêm -> USSH -> UIT
-  [4, 3, 5, 16, 8, 7],
+  [3, 5, 16, 8, 7],
   // Tuyến Khu B -> UEL (QL1K / QL1A)
   [2, 1, 10],
   // Tuyến Khu A -> Thư viện -> Trạm xe buýt -> UEL

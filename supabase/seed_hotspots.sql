@@ -5,7 +5,6 @@ insert into public.hotspots (id, name, zone_group, lat, lng) values
   (1, 'Cổng chính KTX Khu B (Trạm xe buýt)', 'KTX Khu B', 10.88235, 106.78245),
   (2, 'Cụm tòa C - D KTX Khu B (Cổng sau hướng QL1K)', 'KTX Khu B', 10.88420, 106.78010),
   (3, 'Cổng chính KTX Khu A (Đường Tạ Quang Bửu)', 'KTX Khu A', 10.87815, 106.80650),
-  (4, 'Cụm Khu A Mở Rộng (Cổng AH / AG)', 'KTX Khu A', 10.87640, 106.80910),
   (5, 'ĐH Bách Khoa (BK) - Cổng chính / Nhà xe', 'Trường Thành viên ĐHQG', 10.88055, 106.80540),
   (6, 'ĐH Khoa học Tự nhiên (HCMUS) - Giảng đường E/F', 'Trường Thành viên ĐHQG', 10.87580, 106.79920),
   (7, 'ĐH Công nghệ Thông tin (UIT) - Cổng chính', 'Trường Thành viên ĐHQG', 10.87005, 106.80305),

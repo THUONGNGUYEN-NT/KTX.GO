@@ -128,7 +128,7 @@ export async function filterRides(
       `
       *,
       driver:profiles!rides_driver_id_fkey (
-        id, full_name, university, dorm_zone, gender,
+        id, full_name, university, dorm_zone, gender, avatar_url,
         license_plate, vehicle_desc, trust_score, rating_avg, rating_count
       ),
       origin_hotspot:hotspots!rides_origin_hotspot_id_fkey (*),
@@ -208,4 +208,86 @@ export async function getHotspots(): Promise<Hotspot[]> {
     // Fallback
   }
   return HOTSPOTS_SEED;
+}
+
+export async function updateMyRide(
+  rideId: string,
+  input: CreateRideInput
+): Promise<ActionResult<Ride>> {
+  if (input.originHotspotId === input.destHotspotId) {
+    return { ok: false, message: "Điểm đi và Điểm đến không được trùng nhau." };
+  }
+  const departure = new Date(input.departureTime);
+  if (Number.isNaN(departure.getTime()) || departure.getTime() <= Date.now()) {
+    return { ok: false, message: "Giờ xuất phát phải lớn hơn thời điểm hiện tại." };
+  }
+  if (input.proposedFee < 0 || !Number.isFinite(input.proposedFee)) {
+    return { ok: false, message: "Số tiền đề xuất phải >= 0đ." };
+  }
+
+  const routeIds =
+    input.routeHotspotIds && input.routeHotspotIds.length >= 2
+      ? input.routeHotspotIds
+      : suggestRouteHotspotIds(input.originHotspotId, input.destHotspotId);
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Vui lòng đăng nhập." };
+
+  const { data, error } = await supabase
+    .from("rides")
+    .update({
+      origin_hotspot_id: input.originHotspotId,
+      dest_hotspot_id: input.destHotspotId,
+      route_hotspot_ids: routeIds,
+      departure_time: departure.toISOString(),
+      proposed_fee: Math.round(input.proposedFee),
+      gender_filter: input.genderFilter,
+      has_extra_helmet: input.hasExtraHelmet,
+      note: input.note?.trim() || null,
+    })
+    .eq("id", rideId)
+    .eq("driver_id", user.id)
+    .eq("status", "OPEN")
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    return { ok: false, message: error?.message || "Không thể chỉnh sửa chuyến đi này." };
+  }
+  return { ok: true, message: "Đã cập nhật tin đăng!", data: data as Ride };
+}
+
+export async function deleteMyRide(rideId: string): Promise<ActionResult> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Vui lòng đăng nhập." };
+
+  const { data: existing } = await supabase
+    .from("rides")
+    .select("id, status")
+    .eq("id", rideId)
+    .eq("driver_id", user.id)
+    .maybeSingle();
+
+  if (!existing) return { ok: false, message: "Không tìm thấy tin đăng của bạn." };
+  if (existing.status === "MATCHED") {
+    return {
+      ok: false,
+      message: "Chuyến này đã chốt người đi cùng. Vui lòng vào Box Chat để hủy theo quy chế.",
+    };
+  }
+
+  const { error } = await supabase
+    .from("rides")
+    .update({ status: "CANCELLED" })
+    .eq("id", rideId)
+    .eq("driver_id", user.id);
+
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã xóa tin đăng khỏi bảng tin." };
 }

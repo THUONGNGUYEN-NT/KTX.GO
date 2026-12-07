@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { filterRides } from "@/lib/services/rides";
+import { Edit3, Trash2 } from "lucide-react";
+import { deleteMyRide, filterRides } from "@/lib/services/rides";
 import { startOrGetConversation } from "@/lib/services/chat";
+import { EditRideModal } from "@/components/EditRideModal";
 import type { Hotspot, RideWithDriver } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -15,6 +17,8 @@ import { Button } from "@/components/ui/button";
 interface RideFeedProps {
   initialRides: RideWithDriver[];
   hotspots: Hotspot[];
+  currentUserId?: string;
+  onRideMutated?: () => void;
 }
 
 type TimeSlotOption =
@@ -75,9 +79,15 @@ function buildTimeRange(
   };
 }
 
-export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
+export function RideFeed({
+  initialRides,
+  hotspots,
+  currentUserId,
+  onRideMutated,
+}: RideFeedProps) {
   const router = useRouter();
   const [rides, setRides] = useState<RideWithDriver[]>(initialRides);
+  const [editingRide, setEditingRide] = useState<RideWithDriver | null>(null);
   const [originFilter, setOriginFilter] = useState<string>("");
   const [destFilter, setDestFilter] = useState<string>("");
   const [timeSlot, setTimeSlot] = useState<TimeSlotOption>("");
@@ -282,6 +292,7 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {rides.map((ride) => {
             const isOnRoute = ride.match_priority === 2 || ride.match_priority === 3;
+            const isOwnRide = Boolean(currentUserId && ride.driver_id === currentUserId);
             const feeLabel =
               ride.proposed_fee === 0
                 ? "0đ (Miễn phí)"
@@ -290,15 +301,28 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
             return (
               <Card key={ride.id} className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-[#0f172a]">
-                      {ride.driver.full_name}
-                    </p>
-                    <p className="text-xs font-normal text-[#475569]">
-                      {ride.driver.university} • Uy tín {ride.driver.trust_score.toFixed(1)} • Đánh giá {ride.driver.rating_avg.toFixed(1)} sao
-                    </p>
+                  <div className="flex items-center gap-2.5">
+                    {ride.driver.avatar_url ? (
+                      <img
+                        src={ride.driver.avatar_url}
+                        alt={ride.driver.full_name}
+                        className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
+                      />
+                    ) : (
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ccf1eb] text-xs font-bold text-[#0f766e]">
+                        {ride.driver.full_name.trim().charAt(0).toUpperCase()}
+                      </div>
+                    )}
+                    <div>
+                      <p className="text-sm font-bold text-[#0f172a]">
+                        {ride.driver.full_name}
+                      </p>
+                      <p className="text-xs font-normal text-[#475569]">
+                        {ride.driver.university} • Uy tín {ride.driver.trust_score.toFixed(1)} • {ride.driver.rating_avg.toFixed(1)} sao
+                      </p>
+                    </div>
                   </div>
-                  <div className="rounded-md bg-[#ccf1eb] px-2.5 py-1 text-sm font-bold text-[#0f766e]">
+                  <div className="shrink-0 rounded-md bg-[#ccf1eb] px-2.5 py-1 text-sm font-bold text-[#0f766e]">
                     {feeLabel}
                   </div>
                 </div>
@@ -330,15 +354,51 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Button
-                    className="w-full"
-                    onClick={() => handleOpenChat(ride)}
-                  >
-                    Nhắn tin trao đổi
-                  </Button>
-                  <p className="text-xs font-normal text-[#475569]">
-                    Trao đổi trực tiếp qua Box Chat 1-1 trước khi bấm Chốt chuyến 2 chiều.
-                  </p>
+                  {isOwnRide ? (
+                    <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                      <span className="text-xs font-bold text-[#0f766e]">
+                        Chuyến do bạn đăng
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setEditingRide(ride)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Edit3 className="h-3.5 w-3.5 text-[#0f766e]" />
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!window.confirm("Xóa tin đăng này khỏi bảng tin?")) return;
+                            const res = await deleteMyRide(ride.id);
+                            setNotice(res.message);
+                            if (res.ok) {
+                              setRides((prev) => prev.filter((x) => x.id !== ride.id));
+                              onRideMutated?.();
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <Button
+                        className="w-full"
+                        onClick={() => handleOpenChat(ride)}
+                      >
+                        Nhắn tin trao đổi
+                      </Button>
+                      <p className="text-xs font-normal text-[#475569]">
+                        Trao đổi trực tiếp qua Box Chat 1-1 trước khi bấm Chốt chuyến 2 chiều.
+                      </p>
+                    </>
+                  )}
                 </div>
               </Card>
             );
@@ -346,6 +406,19 @@ export function RideFeed({ initialRides, hotspots }: RideFeedProps) {
           </div>
         )}
       </div>
+
+      {editingRide && (
+        <EditRideModal
+          ride={editingRide}
+          onClose={() => setEditingRide(null)}
+          onSaved={async () => {
+            setEditingRide(null);
+            const res = await filterRides({});
+            if (res.ok && res.data) setRides(res.data);
+            onRideMutated?.();
+          }}
+        />
+      )}
     </div>
   );
 }

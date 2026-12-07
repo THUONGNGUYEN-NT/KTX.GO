@@ -1,17 +1,47 @@
 export const ALLOWED_VNUHCM_DOMAINS = [
+  // 1. Khối ĐHQG-HCM
   "hcmut.edu.vn",
-  "gm.uit.edu.vn",
-  "uit.edu.vn",
-  "st.uel.edu.vn",
-  "uel.edu.vn",
   "hcmus.edu.vn",
   "student.hcmus.edu.vn",
+  "hcmussh.edu.vn",
+  "uel.edu.vn",
+  "st.uel.edu.vn",
   "hcmiu.edu.vn",
   "student.hcmiu.edu.vn",
-  "hcmussh.edu.vn",
+  "uit.edu.vn",
+  "gm.uit.edu.vn",
   "uhsvnu.edu.vn",
   "medvnu.edu.vn",
+  "ptnk.edu.vn",
   "vnuhcm.edu.vn",
+
+  // 2. Khối các trường Đại học & Phân hiệu liên kết
+  "hcmuaf.edu.vn",
+  "st.hcmuaf.edu.vn",
+  "hutech.edu.vn",
+  "st.hutech.edu.vn",
+  "hcmute.edu.vn",
+  "student.hcmute.edu.vn",
+  "uah.edu.vn",
+  "nttu.edu.vn",
+  "hub.edu.vn",
+  "st.hub.edu.vn",
+  "buh.edu.vn",
+  "st.buh.edu.vn",
+  "ou.edu.vn",
+  "uef.edu.vn",
+  "hcmulaw.edu.vn",
+  "email.hcmulaw.edu.vn",
+  "ush.edu.vn",
+  "fpt.edu.vn",
+
+  // 3. Khối các trường Cao đẳng liên kết
+  "ispace.edu.vn",
+  "tdc.edu.vn",
+  "mail.tdc.edu.vn",
+  "caothang.edu.vn",
+  "cofer.edu.vn",
+  "hitu.edu.vn",
 ] as const;
 
 export function isAllowedStudentEmail(email: string): boolean {
@@ -25,14 +55,35 @@ export function isAllowedStudentEmail(email: string): boolean {
 }
 
 export const UNIVERSITIES = [
+  // 1. Khối ĐHQG-HCM
   "ĐH Bách Khoa (HCMUT)",
   "ĐH Khoa học Tự nhiên (HCMUS)",
-  "ĐH Công nghệ Thông tin (UIT)",
   "ĐH KHXH & Nhân văn (USSH)",
-  "ĐH Quốc tế (IU)",
   "ĐH Kinh tế - Luật (UEL)",
+  "ĐH Quốc tế (IU)",
+  "ĐH Công nghệ Thông tin (UIT)",
   "ĐH Khoa học Sức khỏe (UHS)",
-  "Đơn vị khác thuộc ĐHQG-HCM",
+  "Trường Phổ thông Năng khiếu (PTNK)",
+
+  // 2. Khối các trường Đại học & Phân hiệu liên kết
+  "ĐH Nông Lâm TP.HCM (NLU)",
+  "ĐH Công nghệ TP.HCM (HUTECH)",
+  "ĐH Công nghệ Kỹ thuật TP.HCM (SPKT)",
+  "ĐH Kiến trúc TP.HCM (UAH)",
+  "ĐH Nguyễn Tất Thành (NTTU)",
+  "ĐH Ngân hàng TP.HCM (HUB)",
+  "ĐH Mở TP.HCM (OU)",
+  "ĐH Kinh tế - Tài chính TP.HCM (UEF)",
+  "ĐH Luật TP.HCM (HCMULAW)",
+  "ĐH Thể dục thể thao TP.HCM (USH)",
+  "Phân hiệu ĐH FPT tại TP.HCM (FPTU)",
+
+  // 3. Khối các trường Cao đẳng liên kết
+  "CĐ An ninh mạng iSPACE",
+  "CĐ Công nghệ Thủ Đức (TDC)",
+  "CĐ Kỹ thuật Cao Thắng",
+  "CĐ Kinh tế Đối ngoại (COFER)",
+  "CĐ Công thương TP.HCM (HITU)",
 ] as const;
 
 export const QUICK_SHIFT_TIMES = [

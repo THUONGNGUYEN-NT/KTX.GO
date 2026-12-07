@@ -1,5 +1,5 @@
 export type UserRole = "USER" | "ADMIN";
-export type DormZone = "KHU_A" | "KHU_A_MO_RONG" | "KHU_B";
+export type DormZone = "KHU_A" | "KHU_B";
 export type Gender = "NAM" | "NU" | "KHAC";
 export type GenderFilter = "ALL" | "SAME_GENDER";
 export type RideStatus = "OPEN" | "MATCHED" | "COMPLETED" | "CANCELLED";
@@ -21,6 +21,7 @@ export interface Profile {
   gender: Gender;
   role: UserRole;
   is_verified_student: boolean;
+  avatar_url?: string | null;
   license_plate: string | null;
   vehicle_desc: string | null;
   driver_safety_pledged: boolean;
@@ -66,6 +67,7 @@ export interface RideWithDriver extends Ride {
     | "university"
     | "dorm_zone"
     | "gender"
+    | "avatar_url"
     | "license_plate"
     | "vehicle_desc"
     | "trust_score"

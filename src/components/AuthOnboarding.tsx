@@ -130,7 +130,7 @@ export function AuthOnboarding({
               Đăng nhập bằng Email sinh viên
             </h2>
             <p className="mt-1 text-xs font-normal text-[#475569]">
-              Chỉ chấp nhận email .edu.vn thuộc hệ thống ĐHQG-HCM để đảm bảo an toàn nội bộ.
+              Chỉ chấp nhận email .edu.vn thuộc danh sách 24 trường hợp tác với KTX ĐHQG-HCM để đảm bảo an toàn nội bộ.
             </p>
           </div>
 
@@ -318,7 +318,7 @@ export function AuthOnboarding({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="university">Trường thành viên ĐHQG-HCM</Label>
+            <Label htmlFor="university">Trường đang theo học</Label>
             <Select
               id="university"
               value={university}
@@ -345,7 +345,6 @@ export function AuthOnboarding({
               >
                 <option value="KHU_B">KTX Khu B</option>
                 <option value="KHU_A">KTX Khu A</option>
-                <option value="KHU_A_MO_RONG">Khu A Mở rộng</option>
               </Select>
               <p className="text-xs font-normal text-[#475569]">
                 Nơi bạn đang lưu trú.
