@@ -99,30 +99,11 @@ export async function signInWithPassword(
   });
 
   if (error || !data.user) {
-    // Fallback sang chế độ Local Browser DB giống localhost nếu tài khoản chưa có trên Supabase Cloud
-    const db = readBrowserDb();
-    const expectedPass = db.passwords[cleanEmail] ?? "12345";
-    if (password.trim() !== expectedPass) {
-      return {
-        ok: false,
-        message: "Mật khẩu không đúng (mật khẩu mặc định tài khoản mẫu: 12345).",
-      };
-    }
-
-    const existing = db.profiles.find(
-      (p) => p.student_email.toLowerCase() === cleanEmail
-    );
-    const uid = existing ? existing.id : newBrowserUuid();
-    if (!db.passwords[cleanEmail]) {
-      db.passwords[cleanEmail] = expectedPass;
-      writeBrowserDb(db);
-    }
-    setBrowserSessionUid(uid);
-
     return {
-      ok: true,
-      message: "Đăng nhập thành công!",
-      data: { needsOnboarding: !existing },
+      ok: false,
+      message:
+        error?.message ||
+        "Email hoặc mật khẩu không đúng (tài khoản mẫu dùng mật khẩu 123456). Vui lòng kiểm tra lại để đồng bộ dữ liệu trên Supabase Cloud.",
     };
   }
 
