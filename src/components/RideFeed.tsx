@@ -133,6 +133,7 @@ export function RideFeed({
 
   const handleFilter = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (loading) return;
     setErrorMsg(null);
     setInfoMsg(null);
 
@@ -142,27 +143,35 @@ export function RideFeed({
     }
 
     setLoading(true);
-    const { timeFrom, timeTo } = buildTimeRange(timeSlot, customTimeFrom);
+    try {
+      const { timeFrom, timeTo } = buildTimeRange(timeSlot, customTimeFrom);
 
-    const res = await filterRides({
-      originHotspotId: originFilter ? Number(originFilter) : undefined,
-      destHotspotId: destFilter ? Number(destFilter) : undefined,
-      timeFrom,
-      timeTo,
-      onlySameGender,
-    });
+      const res = await filterRides({
+        originHotspotId: originFilter ? Number(originFilter) : undefined,
+        destHotspotId: destFilter ? Number(destFilter) : undefined,
+        timeFrom,
+        timeTo,
+        onlySameGender,
+      });
 
-    if (res.ok && res.data) {
-      setRides(res.data);
-      setInfoMsg(
-        res.data.length > 0
-          ? `Đã tìm thấy ${res.data.length} chuyến phù hợp.`
-          : "Đã tìm xong: chưa có chuyến nào khớp bộ lọc (kiểm tra lại điểm đi/đến, khung giờ hoặc bộ lọc cùng giới)."
-      );
-    } else {
-      setErrorMsg(res.message || "Không thể tải danh sách chuyến đi.");
+      if (res.ok && res.data) {
+        setRides(res.data);
+        setInfoMsg(
+          res.data.length > 0
+            ? `Đã tìm thấy ${res.data.length} chuyến phù hợp.`
+            : "Đã tìm xong: chưa có chuyến nào khớp bộ lọc (kiểm tra lại điểm đi/đến, khung giờ hoặc bộ lọc cùng giới)."
+        );
+      } else {
+        setErrorMsg(res.message || "Không thể tải danh sách chuyến đi.");
+      }
+
+      // Đợi trình duyệt render xong danh sách kết quả rồi mới mở lại nút
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => resolve());
+      });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleReset = async () => {
@@ -373,7 +382,12 @@ export function RideFeed({
             <Button
               type="submit"
               disabled={loading}
-              className="h-11 w-full rounded-[12px] text-[15px] font-semibold"
+              aria-busy={loading}
+              className={`h-11 w-full rounded-[12px] text-[15px] font-semibold ${
+                loading
+                  ? "pointer-events-none cursor-not-allowed bg-[#9BDAC9] text-[#087F72] opacity-80"
+                  : ""
+              }`}
             >
               <Search className="h-4 w-4" />
               {loading ? "Đang tìm chuyến..." : "Tìm chuyến"}
