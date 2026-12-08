@@ -47,6 +47,9 @@ import {
   Minimize2,
   Maximize2,
   User,
+  ThumbsUp,
+  Copy,
+  RotateCcw,
 } from "lucide-react";
 
 interface ChatMessage {
@@ -97,6 +100,14 @@ function formatCountdown(ms: number): string {
   return `${String(min).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
 }
 
+function formatCallDurationText(ms: number): string {
+  const totalSec = Math.max(1, Math.floor(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  if (min === 0) return `${sec} giây`;
+  return `${min} phút ${String(sec).padStart(2, "0")} giây`;
+}
+
 export function ChatRoom({
   conversationId,
   currentUserId,
@@ -130,6 +141,9 @@ export function ChatRoom({
   const [isMuted, setIsMuted] = useState(false);
   const [callMinimized, setCallMinimized] = useState(false);
   const [callStartedAt, setCallStartedAt] = useState<number | null>(null);
+  const [peerTyping, setPeerTyping] = useState(false);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const peerTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Panels: Cancel Warning, SOS, Incident/Appeal, Review
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -371,6 +385,22 @@ export function ChatRoom({
           }
         }
       )
+      .on(
+        "broadcast",
+        { event: "typing" },
+        ({ payload }) => {
+          if (!payload || payload.from === currentUserId) return;
+          setPeerTyping(Boolean(payload.isTyping));
+          if (peerTypingTimeoutRef.current) {
+            clearTimeout(peerTypingTimeoutRef.current);
+          }
+          if (payload.isTyping) {
+            peerTypingTimeoutRef.current = setTimeout(() => {
+              setPeerTyping(false);
+            }, 3000);
+          }
+        }
+      )
       .subscribe();
     msgChannelRef.current = msgChannel;
 
@@ -503,6 +533,17 @@ export function ChatRoom({
     e.target.value = "";
   };
 
+  const postCallLogMessage = async (text: string) => {
+    const res = await sendMessage(conversationId, text);
+    if (res.ok && res.data) {
+      const sent = res.data;
+      seenIdsRef.current.add(sent.id);
+      setMessages((prev) =>
+        prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]
+      );
+    }
+  };
+
   const handleToggleMute = () => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
@@ -513,6 +554,8 @@ export function ChatRoom({
 
   const handleStartCall = async () => {
     if (callState !== "IDLE") {
+      const prevState = callState;
+      const started = callStartedAt;
       callChannelRef.current?.send({
         type: "broadcast",
         event: "webrtc-signal",
@@ -520,6 +563,13 @@ export function ChatRoom({
       });
       cleanupCall();
       setStatusNotice("Đã kết thúc cuộc gọi thoại.");
+      if (prevState === "CONNECTED" && started) {
+        await postCallLogMessage(
+          `📞 Cuộc gọi thoại đã kết thúc • Thời lượng: ${formatCallDurationText(Date.now() - started)}`
+        );
+      } else if (prevState === "CALLING") {
+        await postCallLogMessage("📞 Cuộc gọi thoại đã hủy (không có phản hồi)");
+      }
       return;
     }
 
@@ -562,6 +612,7 @@ export function ChatRoom({
       localStreamRef.current = stream;
       createPeerConnection();
       setCallState("CONNECTED");
+      setCallStartedAt((prev) => prev ?? Date.now());
       setStatusNotice("Đã nghe máy, đang kết nối âm thanh...");
       callChannelRef.current?.send({
         type: "broadcast",
@@ -574,7 +625,7 @@ export function ChatRoom({
     }
   };
 
-  const handleRejectIncomingCall = () => {
+  const handleRejectIncomingCall = async () => {
     callChannelRef.current?.send({
       type: "broadcast",
       event: "webrtc-signal",
@@ -582,6 +633,7 @@ export function ChatRoom({
     });
     cleanupCall();
     setStatusNotice("Đã từ chối cuộc gọi.");
+    await postCallLogMessage("📞 Đã từ chối cuộc gọi thoại");
   };
 
   const handleConfirmMatch = async () => {
@@ -973,140 +1025,275 @@ export function ChatRoom({
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-        {/* Box Chat 1-1 Realtime (Left / Main on Web) */}
-        <Card className="space-y-3 lg:col-span-7">
-          <div className="flex items-start justify-between gap-2">
-            <div className="space-y-0.5">
-              <h2 className="text-lg font-bold text-[#0f172a]">Box Chat 1-1</h2>
-              <p className="text-xs font-normal text-[#475569]">
-                Tin nhắn và hình ảnh đồng bộ trực tiếp giữa 2 bạn, có chuông báo khi có tin mới.
-              </p>
+        {/* Box Chat 1-1 Realtime - Messenger Style (Left / Main on Web) */}
+        <Card className="overflow-hidden p-0 lg:col-span-7">
+          {/* Messenger-like Top Chat Bar */}
+          <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#0f766e] text-white">
+                <User className="h-5 w-5" />
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-[#0f172a]">
+                  {isDriver ? "Bạn đi nhờ KTXGo" : "Chủ xe KTXGo"}
+                </h2>
+                <p className="text-[11px] font-medium text-emerald-600">
+                  {peerTyping ? "Đang nhập tin nhắn..." : "Đang hoạt động • Realtime"}
+                </p>
+              </div>
             </div>
-            {messages.length > 0 && (
-              <Button
-                variant="subtle"
-                onClick={handleClearChat}
-                className="shrink-0 px-2.5 py-1.5 text-xs"
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleStartCall}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0fdfa] text-[#0f766e] transition hover:bg-[#ccf1eb]"
+                title="Gọi thoại"
+                aria-label="Gọi thoại"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                Xóa đoạn chat
-              </Button>
-            )}
+                <Phone className="h-4 w-4" />
+              </button>
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearChat}
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-rose-50 hover:text-rose-600"
+                  title="Xóa đoạn chat"
+                  aria-label="Xóa đoạn chat"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="h-96 space-y-2.5 overflow-y-auto rounded-lg bg-[#f1f5f9] p-3">
+          {/* Message Stream */}
+          <div className="h-96 space-y-2.5 overflow-y-auto bg-[#f8fafc] px-4 py-3">
             {messages.length === 0 ? (
-              <p className="text-xs font-normal text-[#475569]">
-                Chưa có tin nhắn nào. Hãy dùng Quick Replies hoặc gửi ảnh bên dưới để bắt đầu trao đổi.
-              </p>
+              <div className="flex h-full flex-col items-center justify-center text-center text-xs text-[#475569]">
+                <p className="font-semibold text-[#0f172a]">
+                  Bắt đầu cuộc trò chuyện
+                </p>
+                <p className="mt-1 max-w-xs">
+                  Chọn câu trả lời nhanh, gửi ảnh điểm đón hoặc bấm biểu tượng điện thoại để gọi miễn phí.
+                </p>
+              </div>
             ) : (
               messages.map((m) => {
                 const isMe = m.sender_id === currentUserId;
+                const timeStr = new Date(m.created_at).toLocaleTimeString("vi-VN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                });
+
+                if (m.content?.startsWith("📞 ")) {
+                  const isEnded = m.content.includes("đã kết thúc");
+                  return (
+                    <div key={m.id} className="flex justify-center py-1">
+                      <div className="flex items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-2 shadow-sm">
+                        <div
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                            isEnded
+                              ? "bg-[#ccf1eb] text-[#0f766e]"
+                              : "bg-rose-100 text-rose-600"
+                          }`}
+                        >
+                          {isEnded ? (
+                            <Phone className="h-4 w-4" />
+                          ) : (
+                            <PhoneOff className="h-4 w-4" />
+                          )}
+                        </div>
+                        <div className="text-left">
+                          <p className="text-xs font-bold text-[#0f172a]">
+                            {m.content.replace("📞 ", "")}
+                          </p>
+                          <p className="text-[11px] text-[#64748b]">{timeStr}</p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
                   <div
                     key={m.id}
-                    className={`flex ${isMe ? "justify-end" : "justify-start"}`}
+                    className={`group flex items-end gap-2 ${
+                      isMe ? "justify-end" : "justify-start"
+                    }`}
                   >
+                    {!isMe && (
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
+                        <User className="h-3.5 w-3.5" />
+                      </div>
+                    )}
                     <div
-                      className={`max-w-[78%] space-y-1.5 rounded-lg px-3 py-2 text-sm font-normal ${
-                        isMe
-                          ? "bg-[#0f766e] text-white"
-                          : "bg-white text-[#0f172a]"
-                      }`}
+                      className={`max-w-[75%] space-y-1 ${
+                        isMe ? "items-end" : "items-start"
+                      } flex flex-col`}
                     >
-                      {m.image_url && (
-                        <a
-                          href={m.image_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block overflow-hidden rounded-lg"
-                        >
-                          <img
-                            src={m.image_url}
-                            alt="Ảnh gửi trong Box Chat"
-                            className="max-h-56 w-auto rounded-lg object-cover"
-                          />
-                        </a>
-                      )}
-                      {m.content && <p>{m.content}</p>}
-                      {isMe && (
-                        <div className="flex justify-end pt-0.5">
+                      <div
+                        className={`space-y-1.5 rounded-2xl px-3.5 py-2 text-sm shadow-sm ${
+                          isMe
+                            ? "rounded-br-sm bg-[#0f766e] text-white"
+                            : "rounded-bl-sm bg-white text-[#0f172a] border border-slate-100"
+                        }`}
+                      >
+                        {m.image_url && (
+                          <a
+                            href={m.image_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block overflow-hidden rounded-xl"
+                          >
+                            <img
+                              src={m.image_url}
+                              alt="Ảnh gửi trong Box Chat"
+                              className="max-h-56 w-auto rounded-xl object-cover"
+                            />
+                          </a>
+                        )}
+                        {m.content && (
+                          <p className="whitespace-pre-wrap break-words leading-relaxed">
+                            {m.content}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 px-1 text-[11px] text-[#64748b]">
+                        <span>{timeStr}</span>
+                        {m.content && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(m.content || "");
+                              setStatusNotice("Đã sao chép tin nhắn.");
+                            }}
+                            className="inline-flex items-center gap-0.5 hover:text-[#0f766e]"
+                            title="Sao chép"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </button>
+                        )}
+                        {isMe && (
                           <button
                             type="button"
                             onClick={() => handleDeleteMessage(m.id)}
-                            className="text-xs font-normal text-[#ccf1eb] underline"
+                            className="inline-flex items-center gap-0.5 text-rose-600 hover:underline"
                           >
+                            <RotateCcw className="h-3 w-3" />
                             Thu hồi
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
               })
             )}
+            {peerTyping && (
+              <div className="flex items-end gap-2">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
+                  <User className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex items-center gap-1 rounded-2xl rounded-bl-sm border border-slate-100 bg-white px-3.5 py-2.5 shadow-sm">
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:150ms]" />
+                  <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400 [animation-delay:300ms]" />
+                </div>
+              </div>
+            )}
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick Replies */}
-          <div className="space-y-1.5">
+          {/* Quick Replies + Messenger Input Bar */}
+          <div className="space-y-2.5 border-t border-slate-200 bg-white px-4 py-3">
             <div className="flex flex-wrap gap-1.5">
               {QUICK_REPLIES.map((q) => (
-                <Button
+                <button
                   key={q}
-                  variant="subtle"
+                  type="button"
                   onClick={() => handleSend(q)}
-                  className="px-2.5 py-1.5 text-xs font-normal"
+                  className="rounded-full bg-[#f1f5f9] px-3 py-1 text-xs font-medium text-[#0f172a] transition hover:bg-[#ccf1eb] hover:text-[#0f766e]"
                 >
                   {q}
-                </Button>
+                </button>
               ))}
             </div>
-            <p className="text-xs font-normal text-[#475569]">
-              Chọn nhanh câu hỏi phổ biến để tiết kiệm thời gian giờ cao điểm.
-            </p>
-          </div>
 
-          {/* Nhập tin nhắn + Gửi ảnh */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-            className="space-y-1.5"
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleImagePick}
-              className="hidden"
-            />
-            <div className="flex items-center gap-2">
-              <Button
-                variant="subtle"
-                disabled={uploadingImage}
-                onClick={() => fileInputRef.current?.click()}
-                aria-label="Tải ảnh lên"
-                className="shrink-0 px-3"
-              >
-                <ImageIcon className="h-4 w-4" />
-              </Button>
-              <Input
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder="Nhập tin nhắn trao đổi..."
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (inputText.trim()) {
+                  msgChannelRef.current?.send({
+                    type: "broadcast",
+                    event: "typing",
+                    payload: { from: currentUserId, isTyping: false },
+                  });
+                  handleSend();
+                } else {
+                  handleSend("👍");
+                }
+              }}
+              className="space-y-1.5"
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImagePick}
+                className="hidden"
               />
-              <Button type="submit" aria-label="Gửi tin nhắn" className="shrink-0">
-                <Send className="h-4 w-4" />
-              </Button>
-            </div>
-            <p className="text-xs font-normal text-[#475569]">
-              {uploadingImage
-                ? "Đang nén và tải ảnh lên..."
-                : "Bấm biểu tượng ảnh để gửi ảnh vị trí đứng, xe máy hoặc thẻ sinh viên."}
-            </p>
-          </form>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={uploadingImage}
+                  onClick={() => fileInputRef.current?.click()}
+                  aria-label="Tải ảnh lên"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f1f5f9] text-[#0f766e] transition hover:bg-[#ccf1eb] disabled:opacity-50"
+                >
+                  <ImageIcon className="h-5 w-5" />
+                </button>
+                <Input
+                  value={inputText}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setInputText(val);
+                    msgChannelRef.current?.send({
+                      type: "broadcast",
+                      event: "typing",
+                      payload: { from: currentUserId, isTyping: Boolean(val.trim()) },
+                    });
+                    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+                    typingTimeoutRef.current = setTimeout(() => {
+                      msgChannelRef.current?.send({
+                        type: "broadcast",
+                        event: "typing",
+                        payload: { from: currentUserId, isTyping: false },
+                      });
+                    }, 2000);
+                  }}
+                  placeholder="Aa • Nhập tin nhắn..."
+                  className="rounded-full bg-[#f1f5f9] px-4"
+                />
+                <button
+                  type="submit"
+                  aria-label={inputText.trim() ? "Gửi tin nhắn" : "Gửi lượt thích"}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0f766e] text-white transition hover:bg-[#0d5e58]"
+                >
+                  {inputText.trim() ? (
+                    <Send className="h-4 w-4" />
+                  ) : (
+                    <ThumbsUp className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              {uploadingImage && (
+                <p className="text-xs font-normal text-[#475569]">
+                  Đang nén và tải ảnh lên...
+                </p>
+              )}
+            </form>
+          </div>
         </Card>
 
         {/* Action Panel (Right on Web) */}
