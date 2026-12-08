@@ -101,10 +101,9 @@ function formatCountdown(ms: number): string {
 }
 
 function formatCallDurationText(ms: number): string {
-  const totalSec = Math.max(1, Math.floor(ms / 1000));
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
   const min = Math.floor(totalSec / 60);
   const sec = totalSec % 60;
-  if (min === 0) return `${sec} giây`;
   return `${min} phút ${String(sec).padStart(2, "0")} giây`;
 }
 
@@ -144,6 +143,16 @@ export function ChatRoom({
   const [peerTyping, setPeerTyping] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peerTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const callStateRef = useRef<CallState>("IDLE");
+  const callStartedAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    callStateRef.current = callState;
+  }, [callState]);
+
+  useEffect(() => {
+    callStartedAtRef.current = callStartedAt;
+  }, [callStartedAt]);
 
   // Panels: Cancel Warning, SOS, Incident/Appeal, Review
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -199,7 +208,9 @@ export function ChatRoom({
     localStreamRef.current = null;
     setIsMuted(false);
     setCallMinimized(false);
+    callStartedAtRef.current = null;
     setCallStartedAt(null);
+    callStateRef.current = "IDLE";
     setCallState("IDLE");
   };
 
@@ -412,6 +423,8 @@ export function ChatRoom({
         if (!payload || payload.from === currentUserId) return;
 
         if (payload.type === "call-ring") {
+          if (callStateRef.current !== "IDLE") return;
+          callStateRef.current = "RINGING";
           setCallState("RINGING");
           startRingtone();
           setStatusNotice("Có cuộc gọi thoại đến! Bấm Nghe máy để trả lời.");
@@ -420,55 +433,83 @@ export function ChatRoom({
 
         if (payload.type === "call-accept") {
           stopRingtone();
-          const pc = pcRef.current || createPeerConnection();
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          callChannel.send({
-            type: "broadcast",
-            event: "webrtc-signal",
-            payload: { type: "offer", from: currentUserId, offer },
-          });
+          const startedNow = callStartedAtRef.current ?? Date.now();
+          callStartedAtRef.current = startedNow;
+          callStateRef.current = "CONNECTED";
+          setCallStartedAt(startedNow);
           setCallState("CONNECTED");
-          setCallStartedAt((prev) => prev ?? Date.now());
           setStatusNotice("Cuộc gọi thoại đã kết nối.");
+          try {
+            const pc = pcRef.current || createPeerConnection();
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            callChannel.send({
+              type: "broadcast",
+              event: "webrtc-signal",
+              payload: { type: "offer", from: currentUserId, offer },
+            });
+          } catch {
+            // Keep CONNECTED state so call duration & log still work
+          }
           return;
         }
 
         if (payload.type === "offer") {
-          const pc = pcRef.current || createPeerConnection();
-          await pc.setRemoteDescription(new RTCSessionDescription(payload.offer));
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          callChannel.send({
-            type: "broadcast",
-            event: "webrtc-signal",
-            payload: { type: "answer", from: currentUserId, answer },
-          });
+          const startedNow = callStartedAtRef.current ?? Date.now();
+          callStartedAtRef.current = startedNow;
+          callStateRef.current = "CONNECTED";
+          setCallStartedAt(startedNow);
           setCallState("CONNECTED");
-          setCallStartedAt((prev) => prev ?? Date.now());
           setStatusNotice("Cuộc gọi thoại đã kết nối.");
+          try {
+            const pc = pcRef.current || createPeerConnection();
+            await pc.setRemoteDescription(new RTCSessionDescription(payload.offer));
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            callChannel.send({
+              type: "broadcast",
+              event: "webrtc-signal",
+              payload: { type: "answer", from: currentUserId, answer },
+            });
+          } catch {
+            // Keep CONNECTED state
+          }
           return;
         }
 
         if (payload.type === "answer" && pcRef.current) {
-          await pcRef.current.setRemoteDescription(
-            new RTCSessionDescription(payload.answer)
-          );
+          const startedNow = callStartedAtRef.current ?? Date.now();
+          callStartedAtRef.current = startedNow;
+          callStateRef.current = "CONNECTED";
+          setCallStartedAt(startedNow);
           setCallState("CONNECTED");
-          setCallStartedAt((prev) => prev ?? Date.now());
+          try {
+            await pcRef.current.setRemoteDescription(
+              new RTCSessionDescription(payload.answer)
+            );
+          } catch {
+            // Ignore SDP state mismatch
+          }
           return;
         }
 
         if (payload.type === "ice-candidate" && pcRef.current && payload.candidate) {
-          await pcRef.current.addIceCandidate(
-            new RTCIceCandidate(payload.candidate)
-          );
+          try {
+            await pcRef.current.addIceCandidate(
+              new RTCIceCandidate(payload.candidate)
+            );
+          } catch {
+            // Ignore late ICE candidate
+          }
           return;
         }
 
         if (payload.type === "call-end") {
           cleanupCall();
           setStatusNotice("Cuộc gọi thoại đã kết thúc.");
+          setTimeout(() => {
+            syncLatest();
+          }, 800);
         }
       })
       .subscribe();
@@ -555,9 +596,9 @@ export function ChatRoom({
   };
 
   const handleStartCall = async () => {
-    if (callState !== "IDLE") {
-      const prevState = callState;
-      const started = callStartedAt;
+    if (callStateRef.current !== "IDLE") {
+      const prevState = callStateRef.current;
+      const started = callStartedAtRef.current;
       callChannelRef.current?.send({
         type: "broadcast",
         event: "webrtc-signal",
@@ -565,9 +606,10 @@ export function ChatRoom({
       });
       cleanupCall();
       setStatusNotice("Đã kết thúc cuộc gọi thoại.");
-      if (prevState === "CONNECTED" && started) {
+      if (prevState === "CONNECTED") {
+        const durationMs = started ? Date.now() - started : 0;
         await postCallLogMessage(
-          `📞 Cuộc gọi thoại đã kết thúc • Thời lượng: ${formatCallDurationText(Date.now() - started)}`
+          `📞 Cuộc gọi thoại đã kết thúc • Đã gọi ${formatCallDurationText(durationMs)}`
         );
       } else if (prevState === "CALLING") {
         await postCallLogMessage("📞 Cuộc gọi thoại đã hủy (không có phản hồi)");
@@ -579,6 +621,7 @@ export function ChatRoom({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       localStreamRef.current = stream;
       createPeerConnection();
+      callStateRef.current = "CALLING";
       setCallState("CALLING");
       setStatusNotice("Đang gọi thoại qua ID tài khoản... Chờ đối phương nghe máy.");
 
@@ -613,8 +656,11 @@ export function ChatRoom({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       localStreamRef.current = stream;
       createPeerConnection();
+      const startedNow = callStartedAtRef.current ?? Date.now();
+      callStartedAtRef.current = startedNow;
+      callStateRef.current = "CONNECTED";
+      setCallStartedAt(startedNow);
       setCallState("CONNECTED");
-      setCallStartedAt((prev) => prev ?? Date.now());
       setStatusNotice("Đã nghe máy, đang kết nối âm thanh...");
       callChannelRef.current?.send({
         type: "broadcast",
