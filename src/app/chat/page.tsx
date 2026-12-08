@@ -13,6 +13,7 @@ import type { MatchStatus } from "@/types/database";
 interface LoadedChat {
   conversationId: string;
   currentUserId: string;
+  peerId: string;
   isDriver: boolean;
   messages: {
     id: string;
@@ -60,6 +61,7 @@ function ChatContent() {
         setData({
           conversationId: conv.id,
           currentUserId: localUid,
+          peerId: conv.driver_id === localUid ? conv.passenger_id : conv.driver_id,
           isDriver: conv.driver_id === localUid,
           messages,
           matchStatus: conv.match_status,
@@ -119,6 +121,7 @@ function ChatContent() {
       setData({
         conversationId: conv.id,
         currentUserId: user.id,
+        peerId: conv.driver_id === user.id ? conv.passenger_id : conv.driver_id,
         isDriver: conv.driver_id === user.id,
         messages: messages || [],
         matchStatus: conv.match_status as MatchStatus,
@@ -164,6 +167,7 @@ function ChatContent() {
     <ChatRoom
       conversationId={data.conversationId}
       currentUserId={data.currentUserId}
+      peerId={data.peerId}
       isDriver={data.isDriver}
       initialMessages={data.messages}
       initialMatchStatus={data.matchStatus}

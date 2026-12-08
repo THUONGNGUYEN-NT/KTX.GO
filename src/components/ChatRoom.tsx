@@ -49,6 +49,7 @@ interface ChatMessage {
 interface ChatRoomProps {
   conversationId: string;
   currentUserId: string;
+  peerId: string;
   isDriver: boolean;
   initialMessages: ChatMessage[];
   initialMatchStatus: MatchStatus;
@@ -88,6 +89,7 @@ function formatCountdown(ms: number): string {
 export function ChatRoom({
   conversationId,
   currentUserId,
+  peerId,
   isDriver,
   initialMessages,
   initialMatchStatus,
@@ -449,6 +451,20 @@ export function ChatRoom({
         event: "webrtc-signal",
         payload: { type: "call-ring", from: currentUserId },
       });
+
+      // Gửi tín hiệu đổ chuông trực tiếp tới kênh ID tài khoản của đối phương (nhận được ở mọi trang)
+      const supabase = createClient();
+      const userChannel = supabase.channel(`user-call-${peerId}`);
+      userChannel.subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          userChannel.send({
+            type: "broadcast",
+            event: "incoming-call",
+            payload: { conversationId, from: currentUserId },
+          });
+          setTimeout(() => supabase.removeChannel(userChannel), 1500);
+        }
+      });
     } catch {
       cleanupCall();
       setStatusNotice("Không thể truy cập micro. Hãy cấp quyền Micro trên trình duyệt.");
@@ -585,7 +601,13 @@ export function ChatRoom({
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-4 py-6 space-y-4">
-      <audio ref={remoteAudioRef} autoPlay className="hidden" />
+      <audio
+        ref={remoteAudioRef}
+        autoPlay
+        playsInline
+        controls={callState === "CONNECTED"}
+        className={callState === "CONNECTED" ? "w-full rounded-lg" : "hidden"}
+      />
 
       {/* Header */}
       <header className="rounded-xl bg-[#0f766e] p-4 text-white space-y-2">

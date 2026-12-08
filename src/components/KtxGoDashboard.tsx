@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/lib/services/auth";
 import { getUserInbox } from "@/lib/services/inbox";
-import { playMessageSound } from "@/lib/utils/sound";
+import { playMessageSound, startRingtone, stopRingtone } from "@/lib/utils/sound";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
@@ -69,6 +70,7 @@ export function KtxGoDashboard({
   onRefresh,
   onSignedOut,
 }: KtxGoDashboardProps) {
+  const router = useRouter();
   const [internalTab, setInternalTab] = useState<DashboardTab>("FEED");
   const tab = activeTab ?? internalTab;
   const setTab = (next: DashboardTab) => {
@@ -76,6 +78,7 @@ export function KtxGoDashboard({
     onTabChange?.(next);
   };
   const [unreadTotal, setUnreadTotal] = useState<number>(0);
+  const [incomingCallConvId, setIncomingCallConvId] = useState<string | null>(null);
 
   // Profile edit state
   const [fullName, setFullName] = useState(profile.full_name);
@@ -139,10 +142,22 @@ export function KtxGoDashboard({
       )
       .subscribe();
 
+    const callChannel = supabase
+      .channel(`user-call-${profile.id}`)
+      .on("broadcast", { event: "incoming-call" }, ({ payload }) => {
+        if (payload?.conversationId && payload.from !== profile.id) {
+          setIncomingCallConvId(payload.conversationId);
+          startRingtone();
+        }
+      })
+      .subscribe();
+
     const poll = setInterval(refreshUnread, 6000);
     return () => {
       clearInterval(poll);
+      stopRingtone();
       supabase.removeChannel(channel);
+      supabase.removeChannel(callChannel);
     };
   }, [profile.id, refreshUnread]);
 
@@ -364,7 +379,41 @@ export function KtxGoDashboard({
 
         {/* MAIN CONTENT CONTAINER */}
         <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-5 sm:px-6">
-          {isLocked && lockReason && (
+          {incomingCallConvId && (
+        <Card className="space-y-3 bg-[#ccf1eb]">
+          <div className="space-y-0.5">
+            <p className="text-lg font-bold text-[#0f766e]">
+              Có cuộc gọi thoại đến
+            </p>
+            <p className="text-xs font-normal text-[#0f172a]">
+              Bạn đồng hành đang gọi qua ID tài khoản của bạn. Mở Box Chat để nghe máy.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              onClick={() => {
+                stopRingtone();
+                const id = incomingCallConvId;
+                setIncomingCallConvId(null);
+                router.push(`/chat?id=${id}`);
+              }}
+            >
+              Mở Box Chat &amp; Nghe
+            </Button>
+            <Button
+              variant="subtle"
+              onClick={() => {
+                stopRingtone();
+                setIncomingCallConvId(null);
+              }}
+            >
+              Bỏ qua
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {isLocked && lockReason && (
             <div className="rounded-[12px] border border-[#E76F75]/40 bg-[#E76F75]/15 p-3.5 text-sm font-semibold text-[#C8434A]">
               {lockReason}
             </div>
