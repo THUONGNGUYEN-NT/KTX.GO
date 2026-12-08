@@ -263,3 +263,38 @@ export async function authorizeVoiceCall(
     data: { channelName: `webrtc-call-${conversationId}`, peerId },
   };
 }
+
+export async function deleteMessage(messageId: string): Promise<ActionResult> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
+
+  const { error } = await supabase
+    .from("messages")
+    .delete()
+    .eq("id", messageId)
+    .eq("sender_id", user.id);
+
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã thu hồi tin nhắn." };
+}
+
+export async function clearConversationMessages(
+  conversationId: string
+): Promise<ActionResult> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
+
+  const { error } = await supabase
+    .from("messages")
+    .delete()
+    .eq("conversation_id", conversationId);
+
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã xóa toàn bộ nội dung đoạn chat." };
+}

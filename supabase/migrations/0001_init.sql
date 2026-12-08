@@ -237,6 +237,17 @@ create policy "Participants can send messages"
     )
   );
 
+drop policy if exists "Participants can delete messages" on public.messages;
+create policy "Participants can delete messages"
+  on public.messages for delete to authenticated
+  using (
+    exists (
+      select 1 from public.conversations c
+      where c.id = conversation_id
+        and (c.driver_id = auth.uid() or c.passenger_id = auth.uid())
+    )
+  );
+
 -- Incident reports: reporter or admin can read; participants can insert (even when locked for 2h appeal)
 drop policy if exists "Reporter or admin can read incident reports" on public.incident_reports;
 create policy "Reporter or admin can read incident reports"

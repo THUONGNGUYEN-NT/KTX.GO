@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { confirmTwoWayMatch, sendMessage } from "@/lib/services/chat";
+import {
+  clearConversationMessages,
+  confirmTwoWayMatch,
+  deleteMessage,
+  sendMessage,
+} from "@/lib/services/chat";
 import {
   cancelConfirmedTrip,
   checkInAtPickup,
@@ -36,6 +41,7 @@ import {
   ShieldAlert,
   Star,
   ImageIcon,
+  Trash2,
 } from "lucide-react";
 
 interface ChatMessage {
@@ -274,6 +280,21 @@ export function ChatRoom({
           setMessages((prev) =>
             prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]
           );
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const deletedId = (payload.old as { id?: string })?.id;
+          if (deletedId) {
+            setMessages((prev) => prev.filter((m) => m.id !== deletedId));
+          }
         }
       )
       .on(
@@ -558,6 +579,28 @@ export function ChatRoom({
     }
   };
 
+  const handleDeleteMessage = async (messageId: string) => {
+    const res = await deleteMessage(messageId);
+    if (res.ok) {
+      setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    } else {
+      setStatusNotice(res.message);
+    }
+  };
+
+  const handleClearChat = async () => {
+    if (!window.confirm("Bạn chắc chắn muốn xóa toàn bộ nội dung đoạn chat này?")) {
+      return;
+    }
+    const res = await clearConversationMessages(conversationId);
+    if (res.ok) {
+      setMessages([]);
+      setStatusNotice(res.message);
+    } else {
+      setStatusNotice(res.message);
+    }
+  };
+
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await submitReview(conversationId, rating, reviewComment);
@@ -711,11 +754,23 @@ export function ChatRoom({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
         {/* Box Chat 1-1 Realtime (Left / Main on Web) */}
         <Card className="space-y-3 lg:col-span-7">
-          <div className="space-y-0.5">
-            <h2 className="text-lg font-bold text-[#0f172a]">Box Chat 1-1</h2>
-            <p className="text-xs font-normal text-[#475569]">
-              Tin nhắn và hình ảnh đồng bộ trực tiếp giữa 2 bạn, có chuông báo khi có tin mới.
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <h2 className="text-lg font-bold text-[#0f172a]">Box Chat 1-1</h2>
+              <p className="text-xs font-normal text-[#475569]">
+                Tin nhắn và hình ảnh đồng bộ trực tiếp giữa 2 bạn, có chuông báo khi có tin mới.
+              </p>
+            </div>
+            {messages.length > 0 && (
+              <Button
+                variant="subtle"
+                onClick={handleClearChat}
+                className="shrink-0 px-2.5 py-1.5 text-xs"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Xóa đoạn chat
+              </Button>
+            )}
           </div>
 
           <div className="h-96 space-y-2.5 overflow-y-auto rounded-lg bg-[#f1f5f9] p-3">
@@ -753,6 +808,17 @@ export function ChatRoom({
                         </a>
                       )}
                       {m.content && <p>{m.content}</p>}
+                      {isMe && (
+                        <div className="flex justify-end pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMessage(m.id)}
+                            className="text-xs font-normal text-[#ccf1eb] underline"
+                          >
+                            Thu hồi
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
