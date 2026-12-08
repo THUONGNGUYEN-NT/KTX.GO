@@ -144,6 +144,7 @@ export function ChatRoom({
   const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const callChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const msgChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set(initialMessages.map((m) => m.id)));
 
@@ -336,7 +337,19 @@ export function ChatRoom({
           setPassengerCheckinAt(updated.passenger_checkin_at);
         }
       )
+      .on(
+        "broadcast",
+        { event: "message-deleted" },
+        ({ payload }) => {
+          if (payload?.clearAll) {
+            setMessages([]);
+          } else if (payload?.messageId) {
+            setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
+          }
+        }
+      )
       .subscribe();
+    msgChannelRef.current = msgChannel;
 
     const callChannel = supabase.channel(`webrtc-call-${conversationId}`);
     callChannelRef.current = callChannel;
@@ -402,7 +415,19 @@ export function ChatRoom({
           setStatusNotice("Cuộc gọi thoại đã kết thúc.");
         }
       })
+      .on(
+        "broadcast",
+        { event: "message-deleted" },
+        ({ payload }) => {
+          if (payload?.clearAll) {
+            setMessages([]);
+          } else if (payload?.messageId) {
+            setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
+          }
+        }
+      )
       .subscribe();
+    msgChannelRef.current = msgChannel;
 
     const poll = setInterval(syncLatest, 3000);
 
@@ -599,6 +624,11 @@ export function ChatRoom({
     const res = await deleteMessage(messageId);
     if (res.ok) {
       setMessages((prev) => prev.filter((m) => m.id !== messageId));
+      msgChannelRef.current?.send({
+        type: "broadcast",
+        event: "message-deleted",
+        payload: { messageId },
+      });
     } else {
       setStatusNotice(res.message);
     }
@@ -615,6 +645,11 @@ export function ChatRoom({
     const res = await clearConversationMessages(conversationId);
     if (res.ok) {
       setMessages([]);
+      msgChannelRef.current?.send({
+        type: "broadcast",
+        event: "message-deleted",
+        payload: { clearAll: true },
+      });
       setStatusNotice(res.message);
     } else {
       setStatusNotice(res.message);

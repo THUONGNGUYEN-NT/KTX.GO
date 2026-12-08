@@ -267,6 +267,19 @@ export async function authorizeVoiceCall(
 const MESSAGE_RETENTION_DAYS = 30;
 
 export async function deleteMessage(messageId: string): Promise<ActionResult> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    db.messages = db.messages.filter(
+      (m) => !(m.id === messageId && m.sender_id === localUid)
+    );
+    writeBrowserDb(db);
+    return {
+      ok: true,
+      message: "Đã thu hồi tin nhắn khỏi giao diện hai bên.",
+    };
+  }
+
   const supabase = createClient();
   const {
     data: { user },
@@ -279,14 +292,22 @@ export async function deleteMessage(messageId: string): Promise<ActionResult> {
     now + MESSAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
   ).toISOString();
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("messages")
     .update({ deleted_at: deletedAt, purge_after: purgeAfter })
     .eq("id", messageId)
     .eq("sender_id", user.id)
-    .is("deleted_at", null);
+    .is("deleted_at", null)
+    .select("id");
 
   if (error) return { ok: false, message: error.message };
+  if (!data || data.length === 0) {
+    return {
+      ok: false,
+      message:
+        "Không thể thu hồi tin nhắn. Vui lòng kiểm tra lại chính sách RLS UPDATE trên bảng messages.",
+    };
+  }
   return {
     ok: true,
     message: "Đã thu hồi tin nhắn khỏi giao diện hai bên.",
@@ -296,6 +317,18 @@ export async function deleteMessage(messageId: string): Promise<ActionResult> {
 export async function clearConversationMessages(
   conversationId: string
 ): Promise<ActionResult> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    db.messages = db.messages.filter((m) => m.conversation_id !== conversationId);
+    writeBrowserDb(db);
+    return {
+      ok: true,
+      message:
+        "Đã xóa nội dung đoạn chat khỏi giao diện hai bên (hệ thống lưu trữ 30 ngày để hỗ trợ xử lý báo cáo vi phạm).",
+    };
+  }
+
   const supabase = createClient();
   const {
     data: { user },
