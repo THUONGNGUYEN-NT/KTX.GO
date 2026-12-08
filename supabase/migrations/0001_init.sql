@@ -26,8 +26,11 @@ create table if not exists public.profiles (
   no_show_count integer not null default 0,
   locked_until timestamptz,
   is_permanently_banned boolean not null default false,
+  avatar_url text,
   created_at timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists avatar_url text;
 
 -- 2. HOTSPOTS (Làng Đại học ĐHQG-HCM)
 create table if not exists public.hotspots (
