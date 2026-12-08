@@ -264,8 +264,6 @@ export async function authorizeVoiceCall(
   };
 }
 
-const MESSAGE_RETENTION_DAYS = 30;
-
 export async function deleteMessage(messageId: string): Promise<ActionResult> {
   const localUid = getBrowserSessionUid();
   if (localUid) {
@@ -286,26 +284,15 @@ export async function deleteMessage(messageId: string): Promise<ActionResult> {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
-  const now = Date.now();
-  const deletedAt = new Date(now).toISOString();
-  const purgeAfter = new Date(
-    now + MESSAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
-  ).toISOString();
-
-  const { data, error } = await supabase
-    .from("messages")
-    .update({ deleted_at: deletedAt, purge_after: purgeAfter })
-    .eq("id", messageId)
-    .eq("sender_id", user.id)
-    .is("deleted_at", null)
-    .select("id");
+  const { data, error } = await supabase.rpc("recall_message", {
+    p_message_id: messageId,
+  });
 
   if (error) return { ok: false, message: error.message };
-  if (!data || data.length === 0) {
+  if (!data) {
     return {
       ok: false,
-      message:
-        "Không thể thu hồi tin nhắn. Vui lòng kiểm tra lại chính sách RLS UPDATE trên bảng messages.",
+      message: "Không thể thu hồi tin nhắn này.",
     };
   }
   return {
@@ -335,17 +322,9 @@ export async function clearConversationMessages(
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
-  const now = Date.now();
-  const deletedAt = new Date(now).toISOString();
-  const purgeAfter = new Date(
-    now + MESSAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
-  ).toISOString();
-
-  const { error } = await supabase
-    .from("messages")
-    .update({ deleted_at: deletedAt, purge_after: purgeAfter })
-    .eq("conversation_id", conversationId)
-    .is("deleted_at", null);
+  const { error } = await supabase.rpc("clear_conversation_messages", {
+    p_conversation_id: conversationId,
+  });
 
   if (error) return { ok: false, message: error.message };
   return {

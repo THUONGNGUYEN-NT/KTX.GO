@@ -275,6 +275,69 @@ create policy "Admin can delete messages"
     )
   );
 
+create or replace function public.recall_message(p_message_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated_count integer;
+begin
+  if auth.uid() is null then
+    return false;
+  end if;
+
+  update public.messages m
+  set deleted_at = now(),
+      purge_after = now() + interval '30 days'
+  from public.conversations c
+  where m.id = p_message_id
+    and m.conversation_id = c.id
+    and m.sender_id = auth.uid()
+    and m.deleted_at is null
+    and (c.driver_id = auth.uid() or c.passenger_id = auth.uid());
+
+  get diagnostics updated_count = row_count;
+  return updated_count > 0;
+end;
+$$;
+
+create or replace function public.clear_conversation_messages(p_conversation_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  updated_count integer;
+begin
+  if auth.uid() is null then
+    return 0;
+  end if;
+
+  if not exists (
+    select 1 from public.conversations c
+    where c.id = p_conversation_id
+      and (c.driver_id = auth.uid() or c.passenger_id = auth.uid())
+  ) then
+    raise exception 'Bạn không thuộc cuộc hội thoại này.';
+  end if;
+
+  update public.messages
+  set deleted_at = now(),
+      purge_after = now() + interval '30 days'
+  where conversation_id = p_conversation_id
+    and deleted_at is null;
+
+  get diagnostics updated_count = row_count;
+  return updated_count;
+end;
+$$;
+
+grant execute on function public.recall_message(uuid) to authenticated;
+grant execute on function public.clear_conversation_messages(uuid) to authenticated;
+
 create or replace function public.purge_expired_deleted_messages()
 returns integer
 language plpgsql
