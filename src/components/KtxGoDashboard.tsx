@@ -30,6 +30,8 @@ import {
   Bike,
   KeyRound,
   Star,
+  Phone,
+  PhoneOff,
 } from "lucide-react";
 import {
   changePersonalPassword,
@@ -408,37 +410,62 @@ export function KtxGoDashboard({
         {/* MAIN CONTENT CONTAINER */}
         <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-5 sm:px-6">
           {incomingCallConvId && (
-        <Card className="space-y-3 bg-[#ccf1eb]">
-          <div className="space-y-0.5">
-            <p className="text-lg font-bold text-[#0f766e]">
-              Có cuộc gọi thoại đến
-            </p>
-            <p className="text-xs font-normal text-[#0f172a]">
-              Bạn đồng hành đang gọi qua ID tài khoản của bạn. Mở Box Chat để nghe máy.
-            </p>
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-gradient-to-b from-[#0b3b36] via-[#0f172a] to-[#020617] px-6 py-12 text-white backdrop-blur-md">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#5eead4]">
+            KTXGo Voice Call
+          </p>
+
+          <div className="flex flex-col items-center space-y-5 text-center">
+            <div className="relative flex items-center justify-center">
+              <span className="absolute h-36 w-36 animate-ping rounded-full bg-[#14b8a6]/25" />
+              <span className="absolute h-32 w-32 animate-pulse rounded-full bg-[#14b8a6]/30" />
+              <div className="relative flex h-28 w-28 items-center justify-center rounded-full border-4 border-[#2dd4bf]/60 bg-[#0f766e] shadow-2xl">
+                <User className="h-14 w-14 text-white" />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-2xl font-bold tracking-tight">
+                Cuộc gọi thoại đến
+              </h2>
+              <p className="text-sm font-medium text-[#99f6e4]">
+                Bạn đồng hành đang gọi qua ID tài khoản KTXGo...
+              </p>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              onClick={() => {
-                stopRingtone();
-                const id = incomingCallConvId;
-                setIncomingCallConvId(null);
-                router.push(`/chat?id=${id}`);
-              }}
-            >
-              Mở Box Chat &amp; Nghe
-            </Button>
-            <Button
-              variant="subtle"
-              onClick={() => {
-                stopRingtone();
-                setIncomingCallConvId(null);
-              }}
-            >
-              Bỏ qua
-            </Button>
+
+          <div className="flex items-center justify-center gap-10 pb-4">
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  stopRingtone();
+                  setIncomingCallConvId(null);
+                }}
+                className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition hover:bg-rose-500 active:scale-95"
+                aria-label="Từ chối"
+              >
+                <PhoneOff className="h-7 w-7" />
+              </button>
+              <span className="text-xs font-medium text-slate-200">Từ chối</span>
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  stopRingtone();
+                  const id = incomingCallConvId;
+                  setIncomingCallConvId(null);
+                  router.push(`/chat?id=${id}`);
+                }}
+                className="flex h-16 w-16 animate-bounce items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:bg-emerald-400 active:scale-95"
+                aria-label="Mở Box Chat & Nghe"
+              >
+                <Phone className="h-7 w-7" />
+              </button>
+              <span className="text-xs font-medium text-emerald-200">Nghe máy</span>
+            </div>
           </div>
-        </Card>
+        </div>
       )}
 
       {isLocked && lockReason && (

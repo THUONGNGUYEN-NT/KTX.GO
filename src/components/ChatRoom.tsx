@@ -42,6 +42,11 @@ import {
   Star,
   ImageIcon,
   Trash2,
+  Mic,
+  MicOff,
+  Minimize2,
+  Maximize2,
+  User,
 } from "lucide-react";
 
 interface ChatMessage {
@@ -122,6 +127,9 @@ export function ChatRoom({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [callState, setCallState] = useState<CallState>("IDLE");
+  const [isMuted, setIsMuted] = useState(false);
+  const [callMinimized, setCallMinimized] = useState(false);
+  const [callStartedAt, setCallStartedAt] = useState<number | null>(null);
 
   // Panels: Cancel Warning, SOS, Incident/Appeal, Review
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
@@ -154,6 +162,18 @@ export function ChatRoom({
   }, []);
 
   useEffect(() => {
+    if (callState !== "CALLING") return;
+    const ping = setInterval(() => {
+      callChannelRef.current?.send({
+        type: "broadcast",
+        event: "webrtc-signal",
+        payload: { type: "call-ring", from: currentUserId },
+      });
+    }, 2500);
+    return () => clearInterval(ping);
+  }, [callState, currentUserId]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
   }, [messages.length]);
 
@@ -163,6 +183,9 @@ export function ChatRoom({
     pcRef.current = null;
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
+    setIsMuted(false);
+    setCallMinimized(false);
+    setCallStartedAt(null);
     setCallState("IDLE");
   };
 
@@ -376,6 +399,7 @@ export function ChatRoom({
             payload: { type: "offer", from: currentUserId, offer },
           });
           setCallState("CONNECTED");
+          setCallStartedAt((prev) => prev ?? Date.now());
           setStatusNotice("Cuộc gọi thoại đã kết nối.");
           return;
         }
@@ -391,6 +415,7 @@ export function ChatRoom({
             payload: { type: "answer", from: currentUserId, answer },
           });
           setCallState("CONNECTED");
+          setCallStartedAt((prev) => prev ?? Date.now());
           setStatusNotice("Cuộc gọi thoại đã kết nối.");
           return;
         }
@@ -400,6 +425,7 @@ export function ChatRoom({
             new RTCSessionDescription(payload.answer)
           );
           setCallState("CONNECTED");
+          setCallStartedAt((prev) => prev ?? Date.now());
           return;
         }
 
@@ -415,19 +441,7 @@ export function ChatRoom({
           setStatusNotice("Cuộc gọi thoại đã kết thúc.");
         }
       })
-      .on(
-        "broadcast",
-        { event: "message-deleted" },
-        ({ payload }) => {
-          if (payload?.clearAll) {
-            setMessages([]);
-          } else if (payload?.messageId) {
-            setMessages((prev) => prev.filter((m) => m.id !== payload.messageId));
-          }
-        }
-      )
       .subscribe();
-    msgChannelRef.current = msgChannel;
 
     const poll = setInterval(syncLatest, 3000);
 
@@ -487,6 +501,14 @@ export function ChatRoom({
     }
     setUploadingImage(false);
     e.target.value = "";
+  };
+
+  const handleToggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    localStreamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = !nextMuted;
+    });
   };
 
   const handleStartCall = async () => {
@@ -754,24 +776,168 @@ export function ChatRoom({
         </p>
       </header>
 
-      {/* Incoming Call Banner */}
-      {callState === "RINGING" && (
-        <Card className="space-y-3 bg-[#ccf1eb]">
-          <div className="space-y-0.5">
-            <p className="text-lg font-bold text-[#0f766e]">
-              Cuộc gọi thoại đến
-            </p>
-            <p className="text-xs font-normal text-[#0f172a]">
-              Bạn đồng hành đang gọi cho bạn qua KTXGo. Bấm Nghe máy để trao đổi trực tiếp.
-            </p>
+      {/* Messenger / Zalo-style Fullscreen Call Overlay */}
+      {callState !== "IDLE" && !callMinimized && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-gradient-to-b from-[#0b3b36] via-[#0f172a] to-[#020617] px-6 py-10 text-white backdrop-blur-md">
+          <div className="flex w-full max-w-md items-center justify-between">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#5eead4]">
+                KTXGo Voice Call
+              </p>
+              <p className="text-xs text-slate-300">
+                {pickupName} -&gt; {dropoffName}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCallMinimized(true)}
+              className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              Thu nhỏ
+            </button>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button onClick={handleAcceptIncomingCall}>Nghe máy</Button>
-            <Button variant="subtle" onClick={handleRejectIncomingCall}>
-              Từ chối
-            </Button>
+
+          <div className="flex flex-col items-center space-y-5 text-center">
+            <div className="relative flex items-center justify-center">
+              {(callState === "CALLING" || callState === "RINGING") && (
+                <>
+                  <span className="absolute h-36 w-36 animate-ping rounded-full bg-[#14b8a6]/25" />
+                  <span className="absolute h-32 w-32 animate-pulse rounded-full bg-[#14b8a6]/30" />
+                </>
+              )}
+              <div className="relative flex h-28 w-28 items-center justify-center rounded-full border-4 border-[#2dd4bf]/60 bg-[#0f766e] shadow-2xl">
+                <User className="h-14 w-14 text-white" />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <h2 className="text-2xl font-bold tracking-tight">
+                {isDriver ? "Bạn đi nhờ KTXGo" : "Chủ xe KTXGo"}
+              </h2>
+              <p className="text-sm font-medium text-[#99f6e4]">
+                {callState === "CALLING"
+                  ? "Đang gọi..."
+                  : callState === "RINGING"
+                  ? "Cuộc gọi thoại đến..."
+                  : callStartedAt
+                  ? `Đang trò chuyện • ${formatCountdown(nowMs - callStartedAt)}`
+                  : "Đang kết nối âm thanh..."}
+              </p>
+              {isMuted && callState !== "RINGING" && (
+                <p className="text-xs font-semibold text-amber-300">
+                  Micro của bạn đang tắt
+                </p>
+              )}
+            </div>
           </div>
-        </Card>
+
+          <div className="flex items-center justify-center gap-8 pb-4">
+            {callState === "RINGING" ? (
+              <>
+                <div className="flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleRejectIncomingCall}
+                    className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition hover:bg-rose-500 active:scale-95"
+                    aria-label="Từ chối cuộc gọi"
+                  >
+                    <PhoneOff className="h-7 w-7" />
+                  </button>
+                  <span className="text-xs font-medium text-slate-200">Từ chối</span>
+                </div>
+                <div className="flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAcceptIncomingCall}
+                    className="flex h-16 w-16 animate-bounce items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:bg-emerald-400 active:scale-95"
+                    aria-label="Nghe máy"
+                  >
+                    <Phone className="h-7 w-7" />
+                  </button>
+                  <span className="text-xs font-medium text-emerald-200">Nghe máy</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleToggleMute}
+                    className={`flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 ${
+                      isMuted
+                        ? "bg-white text-slate-900"
+                        : "bg-white/15 text-white hover:bg-white/25"
+                    }`}
+                    aria-label={isMuted ? "Bật mic" : "Tắt mic"}
+                  >
+                    {isMuted ? (
+                      <MicOff className="h-6 w-6" />
+                    ) : (
+                      <Mic className="h-6 w-6" />
+                    )}
+                  </button>
+                  <span className="text-xs font-medium text-slate-200">
+                    {isMuted ? "Bật mic" : "Tắt mic"}
+                  </span>
+                </div>
+                <div className="flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleStartCall}
+                    className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition hover:bg-rose-500 active:scale-95"
+                    aria-label="Kết thúc cuộc gọi"
+                  >
+                    <PhoneOff className="h-7 w-7" />
+                  </button>
+                  <span className="text-xs font-medium text-slate-200">
+                    {callState === "CALLING" ? "Hủy gọi" : "Kết thúc"}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Minimized Floating Call Pill */}
+      {callState !== "IDLE" && callMinimized && (
+        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-full bg-[#0f172a] px-4 py-2.5 text-white shadow-2xl ring-2 ring-[#2dd4bf]/60">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400" />
+          <span className="text-xs font-bold">
+            {callState === "CONNECTED" && callStartedAt
+              ? `Đang gọi • ${formatCountdown(nowMs - callStartedAt)}`
+              : callState === "CALLING"
+              ? "Đang gọi..."
+              : "Cuộc gọi đến"}
+          </span>
+          {callState !== "RINGING" && (
+            <button
+              type="button"
+              onClick={handleToggleMute}
+              className="rounded-full bg-white/15 p-1.5 hover:bg-white/25"
+              title={isMuted ? "Bật mic" : "Tắt mic"}
+            >
+              {isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCallMinimized(false)}
+            className="rounded-full bg-white/15 p-1.5 hover:bg-white/25"
+            title="Mở rộng giao diện gọi"
+          >
+            <Maximize2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={callState === "RINGING" ? handleRejectIncomingCall : handleStartCall}
+            className="rounded-full bg-rose-600 p-1.5 hover:bg-rose-500"
+            title="Kết thúc"
+          >
+            <PhoneOff className="h-4 w-4" />
+          </button>
+        </div>
       )}
 
       {/* SOS Làng Đại học Panel */}
