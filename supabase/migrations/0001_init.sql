@@ -102,8 +102,13 @@ create table if not exists public.messages (
   content text,
   image_url text,
   is_read boolean not null default false,
+  deleted_at timestamptz,
+  purge_after timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.messages add column if not exists deleted_at timestamptz;
+alter table public.messages add column if not exists purge_after timestamptz;
 
 create index if not exists idx_messages_conv_created on public.messages (conversation_id, created_at);
 
@@ -213,15 +218,21 @@ create policy "Conversation participants can update"
   on public.conversations for update to authenticated
   using (driver_id = auth.uid() or passenger_id = auth.uid());
 
--- Messages: strictly 2 participants in the conversation
+-- Messages: participants only see non-deleted messages; ADMIN can inspect deleted messages for 30 days
 drop policy if exists "Participants can read messages" on public.messages;
 create policy "Participants can read messages"
   on public.messages for select to authenticated
   using (
-    exists (
-      select 1 from public.conversations c
-      where c.id = conversation_id
-        and (c.driver_id = auth.uid() or c.passenger_id = auth.uid())
+    (
+      deleted_at is null
+      and exists (
+        select 1 from public.conversations c
+        where c.id = conversation_id
+          and (c.driver_id = auth.uid() or c.passenger_id = auth.uid())
+      )
+    )
+    or exists (
+      select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'
     )
   );
 
@@ -237,16 +248,48 @@ create policy "Participants can send messages"
     )
   );
 
-drop policy if exists "Participants can delete messages" on public.messages;
-create policy "Participants can delete messages"
-  on public.messages for delete to authenticated
+drop policy if exists "Participants can update messages" on public.messages;
+create policy "Participants can update messages"
+  on public.messages for update to authenticated
   using (
     exists (
       select 1 from public.conversations c
       where c.id = conversation_id
         and (c.driver_id = auth.uid() or c.passenger_id = auth.uid())
     )
+  )
+  with check (
+    exists (
+      select 1 from public.conversations c
+      where c.id = conversation_id
+        and (c.driver_id = auth.uid() or c.passenger_id = auth.uid())
+    )
   );
+
+drop policy if exists "Participants can delete messages" on public.messages;
+drop policy if exists "Admin can delete messages" on public.messages;
+create policy "Admin can delete messages"
+  on public.messages for delete to authenticated
+  using (
+    exists (
+      select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'
+    )
+  );
+
+create or replace function public.purge_expired_deleted_messages()
+returns integer
+language plpgsql
+security definer
+as $$
+declare
+  removed_count integer;
+begin
+  delete from public.messages
+  where purge_after is not null and purge_after <= now();
+  get diagnostics removed_count = row_count;
+  return removed_count;
+end;
+$$;
 
 -- Incident reports: reporter or admin can read; participants can insert (even when locked for 2h appeal)
 drop policy if exists "Reporter or admin can read incident reports" on public.incident_reports;

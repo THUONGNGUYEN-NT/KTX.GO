@@ -264,6 +264,8 @@ export async function authorizeVoiceCall(
   };
 }
 
+const MESSAGE_RETENTION_DAYS = 30;
+
 export async function deleteMessage(messageId: string): Promise<ActionResult> {
   const supabase = createClient();
   const {
@@ -271,14 +273,24 @@ export async function deleteMessage(messageId: string): Promise<ActionResult> {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
+  const now = Date.now();
+  const deletedAt = new Date(now).toISOString();
+  const purgeAfter = new Date(
+    now + MESSAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
   const { error } = await supabase
     .from("messages")
-    .delete()
+    .update({ deleted_at: deletedAt, purge_after: purgeAfter })
     .eq("id", messageId)
-    .eq("sender_id", user.id);
+    .eq("sender_id", user.id)
+    .is("deleted_at", null);
 
   if (error) return { ok: false, message: error.message };
-  return { ok: true, message: "Đã thu hồi tin nhắn." };
+  return {
+    ok: true,
+    message: "Đã thu hồi tin nhắn khỏi giao diện hai bên.",
+  };
 }
 
 export async function clearConversationMessages(
@@ -290,11 +302,22 @@ export async function clearConversationMessages(
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
+  const now = Date.now();
+  const deletedAt = new Date(now).toISOString();
+  const purgeAfter = new Date(
+    now + MESSAGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
+  ).toISOString();
+
   const { error } = await supabase
     .from("messages")
-    .delete()
-    .eq("conversation_id", conversationId);
+    .update({ deleted_at: deletedAt, purge_after: purgeAfter })
+    .eq("conversation_id", conversationId)
+    .is("deleted_at", null);
 
   if (error) return { ok: false, message: error.message };
-  return { ok: true, message: "Đã xóa toàn bộ nội dung đoạn chat." };
+  return {
+    ok: true,
+    message:
+      "Đã xóa nội dung đoạn chat khỏi giao diện hai bên (hệ thống lưu trữ 30 ngày để hỗ trợ xử lý báo cáo vi phạm).",
+  };
 }

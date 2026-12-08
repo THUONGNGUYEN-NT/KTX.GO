@@ -175,6 +175,20 @@ export async function askKtxGoAssistant(question: string): Promise<{
         "KTXGo hoàn toàn phi thương mại và không thu hoa hồng. Chủ xe tự nhập số tiền đề xuất chia sẻ xăng xe (hoặc chọn 0đ Miễn phí) và hai bạn tự thỏa thuận trực tiếp trong Box Chat.",
     };
   }
+  if (
+    lower.includes("tin nhắn") ||
+    lower.includes("thu hồi") ||
+    lower.includes("xóa") ||
+    lower.includes("30 ngày") ||
+    lower.includes("quấy rối") ||
+    lower.includes("bằng chứng")
+  ) {
+    return {
+      source: "local",
+      answer:
+        "Khi bạn thu hồi tin nhắn hoặc xóa đoạn chat, nội dung sẽ ẩn ngay khỏi màn hình của cả bạn và đối phương. Tuy nhiên, theo quy chế an toàn & NĐ 13/2023, hệ thống vẫn tạm lưu trữ bảo mật tối đa 30 ngày để Quản trị viên xác minh khi có báo cáo quấy rối, lừa đảo hoặc vi phạm, sau 30 ngày mới xóa vĩnh viễn.",
+    };
+  }
   if (lower.includes("miễn trừ") || lower.includes("trách nhiệm") || lower.includes("ktx")) {
     return {
       source: "local",

@@ -223,6 +223,7 @@ export function ChatRoom({
           .from("messages")
           .select("id, sender_id, content, image_url, created_at")
           .eq("conversation_id", conversationId)
+          .is("deleted_at", null)
           .order("created_at", { ascending: true }),
         supabase
           .from("conversations")
@@ -280,6 +281,21 @@ export function ChatRoom({
           setMessages((prev) =>
             prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]
           );
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          const updatedMsg = payload.new as { id?: string; deleted_at?: string | null };
+          if (updatedMsg.id && updatedMsg.deleted_at) {
+            setMessages((prev) => prev.filter((m) => m.id !== updatedMsg.id));
+          }
         }
       )
       .on(
@@ -589,7 +605,11 @@ export function ChatRoom({
   };
 
   const handleClearChat = async () => {
-    if (!window.confirm("Bạn chắc chắn muốn xóa toàn bộ nội dung đoạn chat này?")) {
+    if (
+      !window.confirm(
+        "Bạn chắc chắn muốn xóa toàn bộ nội dung đoạn chat này? Tin nhắn sẽ ẩn khỏi cả hai bên, nhưng hệ thống vẫn lưu tạm 30 ngày để phục vụ xác minh báo cáo vi phạm."
+      )
+    ) {
       return;
     }
     const res = await clearConversationMessages(conversationId);

@@ -493,6 +493,9 @@ export function AuthOnboarding({
             <p className="text-xs font-normal text-[#475569]">
               Trung tâm Quản lý KTX chỉ cung cấp nền tảng cầu nối thông tin giữa sinh viên, không kinh doanh vận tải và không thu phí. Hai sinh viên tự nguyện thỏa thuận và chịu trách nhiệm hoàn toàn về an toàn chuyến đi cũng như Luật Giao thông đường bộ.
             </p>
+            <p className="text-xs font-normal text-[#475569]">
+              Quy định lưu trữ dữ liệu tin nhắn (NĐ 13/2023): Khi bạn thu hồi tin nhắn hoặc xóa đoạn chat, nội dung sẽ ẩn ngay khỏi giao diện của cả hai bên; tuy nhiên hệ thống tạm lưu trữ tối đa 30 ngày trong vùng bảo mật chỉ dành cho Quản trị viên xác minh khi có báo cáo quấy rối, lừa đảo hoặc vi phạm, sau đó tự động xóa vĩnh viễn.
+            </p>
             <label className="flex items-start gap-2.5 pt-1 text-sm font-bold text-[#0f766e]">
               <Checkbox
                 checked={tosAccepted}

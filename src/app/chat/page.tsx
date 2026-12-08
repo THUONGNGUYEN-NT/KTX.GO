@@ -112,6 +112,7 @@ function ChatContent() {
         .from("messages")
         .select("id, sender_id, content, image_url, created_at")
         .eq("conversation_id", id)
+        .is("deleted_at", null)
         .order("created_at", { ascending: true });
 
       const ride = conv.ride as unknown as { departure_time: string };
