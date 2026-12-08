@@ -17,7 +17,7 @@
 body {
   background-color: var(--ktx-bg);
   color: var(--ktx-navy);
-  font-family: var(--font-be-vietnam-pro), var(--font-inter), sans-serif;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
 }
 
 .no-scrollbar::-webkit-scrollbar {
