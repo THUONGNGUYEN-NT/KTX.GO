@@ -29,6 +29,8 @@ const STANDARD_CORRIDORS: number[][] = [
   [2, 1, 12, 15, 14, 18, 13, 6, 16, 5, 3],
   // Tuyến Khu B -> Khu Quân sự -> UHS -> Ngã tư Hồ Đá -> IU -> BK -> Khu A
   [1, 12, 11, 17, 9, 5, 3],
+  // Tuyến Khu B -> Khu Quân sự -> Thư viện -> Nhà VH SV -> USSH -> UIT
+  [2, 1, 12, 14, 13, 8, 7],
   // Tuyến Khu A -> BK -> Chợ đêm -> USSH -> UIT
   [3, 5, 16, 8, 7],
   // Tuyến Khu B -> UEL (QL1K / QL1A)

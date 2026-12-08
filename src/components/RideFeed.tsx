@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
@@ -122,6 +122,10 @@ export function RideFeed({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setRides(initialRides);
+  }, [initialRides]);
+
   const handleSwapEndpoints = () => {
     setOriginFilter(destFilter);
     setDestFilter(originFilter);
@@ -150,6 +154,11 @@ export function RideFeed({
 
     if (res.ok && res.data) {
       setRides(res.data);
+      setInfoMsg(
+        res.data.length > 0
+          ? `Đã tìm thấy ${res.data.length} chuyến phù hợp.`
+          : "Đã tìm xong: chưa có chuyến nào khớp bộ lọc (kiểm tra lại điểm đi/đến, khung giờ hoặc bộ lọc cùng giới)."
+      );
     } else {
       setErrorMsg(res.message || "Không thể tải danh sách chuyến đi.");
     }

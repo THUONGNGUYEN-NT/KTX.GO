@@ -247,6 +247,26 @@ export async function filterRides(
       );
       if (!priority) continue;
       filtered.push({ ...ride, match_priority: priority });
+    } else if (filters.originHotspotId) {
+      const route = ride.route_hotspot_ids?.length
+        ? ride.route_hotspot_ids
+        : [ride.origin_hotspot_id, ride.dest_hotspot_id];
+      const idx = route.indexOf(filters.originHotspotId);
+      if (idx === -1 || idx === route.length - 1) continue;
+      filtered.push({
+        ...ride,
+        match_priority: ride.origin_hotspot_id === filters.originHotspotId ? 1 : 3,
+      });
+    } else if (filters.destHotspotId) {
+      const route = ride.route_hotspot_ids?.length
+        ? ride.route_hotspot_ids
+        : [ride.origin_hotspot_id, ride.dest_hotspot_id];
+      const idx = route.indexOf(filters.destHotspotId);
+      if (idx <= 0) continue;
+      filtered.push({
+        ...ride,
+        match_priority: ride.dest_hotspot_id === filters.destHotspotId ? 1 : 2,
+      });
     } else {
       filtered.push({ ...ride, match_priority: 1 });
     }
