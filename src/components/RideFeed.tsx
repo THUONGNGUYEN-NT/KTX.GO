@@ -1,18 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
+  ArrowUpDown,
   Bike,
+  CalendarClock,
   Clock,
   Edit3,
-  Filter,
   HardHat,
+  Leaf,
   MapPin,
   MessageSquare,
   RotateCcw,
+  Search,
   SearchX,
+  ShieldCheck,
+  SlidersHorizontal,
   Star,
   Trash2,
   Users,
@@ -27,7 +32,6 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 
 interface RideFeedProps {
   initialRides: RideWithDriver[];
@@ -44,6 +48,9 @@ type TimeSlotOption =
   | "NOON"
   | "AFTERNOON"
   | "CUSTOM";
+
+type QuickPriceFilter = "ALL" | "FREE" | "SHARED";
+type SortOption = "SOONEST" | "RATING" | "PRICE_ASC";
 
 function buildTimeRange(
   slot: TimeSlotOption,
@@ -108,10 +115,17 @@ export function RideFeed({
   const [timeSlot, setTimeSlot] = useState<TimeSlotOption>("");
   const [customTimeFrom, setCustomTimeFrom] = useState<string>("");
   const [onlySameGender, setOnlySameGender] = useState(false);
+  const [quickPriceFilter, setQuickPriceFilter] = useState<QuickPriceFilter>("ALL");
+  const [sortBy, setSortBy] = useState<SortOption>("SOONEST");
   const [loading, setLoading] = useState(false);
   const [chatBusyId, setChatBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  const handleSwapEndpoints = () => {
+    setOriginFilter(destFilter);
+    setDestFilter(originFilter);
+  };
 
   const handleFilter = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -119,7 +133,7 @@ export function RideFeed({
     setInfoMsg(null);
 
     if (originFilter && destFilter && originFilter === destFilter) {
-      setErrorMsg("Điểm đón và Điểm đến không được trùng nhau.");
+      setErrorMsg("Điểm đi và Điểm đến không được trùng nhau.");
       return;
     }
 
@@ -148,6 +162,8 @@ export function RideFeed({
     setTimeSlot("");
     setCustomTimeFrom("");
     setOnlySameGender(false);
+    setQuickPriceFilter("ALL");
+    setSortBy("SOONEST");
     setLoading(true);
     setErrorMsg(null);
     setInfoMsg(null);
@@ -176,178 +192,325 @@ export function RideFeed({
     }
   };
 
+  const displayedRides = useMemo(() => {
+    let list = [...rides];
+    if (quickPriceFilter === "FREE") {
+      list = list.filter((r) => r.proposed_fee === 0);
+    } else if (quickPriceFilter === "SHARED") {
+      list = list.filter((r) => r.proposed_fee > 0);
+    }
+
+    if (sortBy === "RATING") {
+      list.sort(
+        (a, b) =>
+          b.driver.rating_avg - a.driver.rating_avg ||
+          b.driver.trust_score - a.driver.trust_score
+      );
+    } else if (sortBy === "PRICE_ASC") {
+      list.sort(
+        (a, b) =>
+          a.proposed_fee - b.proposed_fee ||
+          new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime()
+      );
+    } else {
+      list.sort((a, b) => {
+        const pa = a.match_priority ?? 1;
+        const pb = b.match_priority ?? 1;
+        if (pa !== pb) return pa - pb;
+        return new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime();
+      });
+    }
+    return list;
+  }, [rides, quickPriceFilter, sortBy]);
+
   const hasActiveFilter = Boolean(
-    originFilter || destFilter || timeSlot || onlySameGender
+    originFilter || destFilter || timeSlot || onlySameGender || quickPriceFilter !== "ALL"
   );
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-      {/* Left Column: Filter Panel */}
-      <Card className="lg:sticky lg:top-4 lg:col-span-4">
-        <form onSubmit={handleFilter} className="space-y-4">
-          <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-3">
-            <div className="flex items-center gap-2">
-              <Filter className="h-4 w-4 text-[#008F78]" />
-              <h2 className="text-base font-bold text-[#182B43]">Tìm chuyến</h2>
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[295px_minmax(0,1fr)] lg:items-start">
+      {/* Left Column: Search Panel & Safety Info Card */}
+      <div className="min-w-0 space-y-4 lg:sticky lg:top-4">
+        <div className="overflow-hidden rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] shadow-[0_2px_10px_rgba(24,43,67,0.05)]">
+          {/* Top Mint Header Banner */}
+          <div className="bg-[#DDF5EF] px-5 py-5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[22px] font-bold leading-snug tracking-tight text-[#182B43] sm:text-[24px]">
+                  Tìm chuyến đi cùng bạn bè KTX
+                </h2>
+                <p className="mt-1.5 text-[13px] font-medium text-[#60758A]">
+                  Nhanh chóng · An toàn · Tiết kiệm
+                </p>
+              </div>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[10px] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#087F72] shadow-xs transition-colors hover:bg-[#F2F6FA]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Đặt lại
+                </button>
+              )}
             </div>
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={handleReset}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#60758A] hover:text-[#087F72]"
+          </div>
+
+          {/* Search Form */}
+          <form onSubmit={handleFilter} className="space-y-4 p-5">
+            {/* Origin & Destination with Swap Button */}
+            <div className="relative space-y-3">
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="filter-origin"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#182B43]"
+                >
+                  <MapPin className="h-3.5 w-3.5 text-[#008F78]" />
+                  Điểm đi
+                </Label>
+                <Select
+                  id="filter-origin"
+                  value={originFilter}
+                  onChange={(e) => setOriginFilter(e.target.value)}
+                  className="h-11 rounded-[12px] border-[#DCE5EE] bg-[#F2F6FA]/70 text-[14px] text-[#182B43] focus:bg-[#FFFFFF]"
+                >
+                  <option value="">Tất cả điểm đón</option>
+                  {hotspots.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="flex items-center justify-end -my-1.5 pr-1">
+                <button
+                  type="button"
+                  onClick={handleSwapEndpoints}
+                  title="Đổi điểm đi và điểm đến"
+                  aria-label="Đổi điểm đi và điểm đến"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#DCE5EE] bg-[#FFFFFF] text-[#008F78] shadow-xs transition-colors hover:border-[#008F78] hover:bg-[#DDF5EF]"
+                >
+                  <ArrowUpDown className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="filter-dest"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#182B43]"
+                >
+                  <MapPin className="h-3.5 w-3.5 text-[#E76F75]" />
+                  Điểm đến
+                </Label>
+                <Select
+                  id="filter-dest"
+                  value={destFilter}
+                  onChange={(e) => setDestFilter(e.target.value)}
+                  className="h-11 rounded-[12px] border-[#DCE5EE] bg-[#F2F6FA]/70 text-[14px] text-[#182B43] focus:bg-[#FFFFFF]"
+                >
+                  <option value="">Tất cả điểm đến</option>
+                  {hotspots.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
+            {/* Departure Time */}
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="filter-time"
+                className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#182B43]"
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Đặt lại
-              </button>
-            )}
-          </div>
+                <CalendarClock className="h-3.5 w-3.5 text-[#008F78]" />
+                Thời gian đi
+              </Label>
+              <Select
+                id="filter-time"
+                value={timeSlot}
+                onChange={(e) => setTimeSlot(e.target.value as TimeSlotOption)}
+                className="h-11 rounded-[12px] border-[#DCE5EE] bg-[#F2F6FA]/70 text-[14px] text-[#182B43] focus:bg-[#FFFFFF]"
+              >
+                <option value="">Tất cả khung giờ sắp tới</option>
+                <option value="NEXT_1H">Trong 1 giờ tới</option>
+                <option value="NEXT_2H">Trong 2 giờ tới</option>
+                <option value="MORNING">Ca sáng (06:00 – 09:30)</option>
+                <option value="NOON">Ca trưa (11:00 – 13:30)</option>
+                <option value="AFTERNOON">Ca chiều (14:00 – 18:00)</option>
+                <option value="CUSTOM">Chọn ngày &amp; giờ cụ thể...</option>
+              </Select>
+              {timeSlot === "CUSTOM" && (
+                <Input
+                  type="datetime-local"
+                  value={customTimeFrom}
+                  onChange={(e) => setCustomTimeFrom(e.target.value)}
+                  className="h-11 rounded-[12px]"
+                />
+              )}
+            </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="filter-origin">Điểm đón của bạn</Label>
-            <Select
-              id="filter-origin"
-              value={originFilter}
-              onChange={(e) => setOriginFilter(e.target.value)}
-            >
-              <option value="">Tất cả điểm đón</option>
-              {hotspots.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="filter-dest">Điểm đến của bạn</Label>
-            <Select
-              id="filter-dest"
-              value={destFilter}
-              onChange={(e) => setDestFilter(e.target.value)}
-            >
-              <option value="">Tất cả điểm đến</option>
-              {hotspots.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="filter-time">Ngày / Khung giờ khởi hành</Label>
-            <Select
-              id="filter-time"
-              value={timeSlot}
-              onChange={(e) => setTimeSlot(e.target.value as TimeSlotOption)}
-            >
-              <option value="">Tất cả khung giờ sắp tới</option>
-              <option value="NEXT_1H">Trong 1 giờ tới</option>
-              <option value="NEXT_2H">Trong 2 giờ tới</option>
-              <option value="MORNING">Ca sáng (06:00 – 09:30)</option>
-              <option value="NOON">Ca trưa (11:00 – 13:30)</option>
-              <option value="AFTERNOON">Ca chiều (14:00 – 18:00)</option>
-              <option value="CUSTOM">Chọn ngày &amp; giờ cụ thể...</option>
-            </Select>
-            {timeSlot === "CUSTOM" && (
-              <Input
-                type="datetime-local"
-                value={customTimeFrom}
-                onChange={(e) => setCustomTimeFrom(e.target.value)}
+            {/* Same Gender Toggle */}
+            <label className="flex cursor-pointer items-center justify-between rounded-[12px] border border-[#DCE5EE] bg-[#F2F6FA] px-3.5 py-2.5 text-[13px] font-semibold text-[#182B43]">
+              <span>Chỉ hiện Chủ xe cùng giới tính</span>
+              <Checkbox
+                checked={onlySameGender}
+                onChange={(e) => setOnlySameGender(e.target.checked)}
               />
-            )}
+            </label>
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="h-11 w-full rounded-[12px] text-[15px] font-semibold"
+            >
+              <Search className="h-4 w-4" />
+              {loading ? "Đang tìm chuyến..." : "Tìm chuyến"}
+            </Button>
+          </form>
+        </div>
+
+        {/* Safety Info Box */}
+        <div className="flex items-start gap-3 rounded-[16px] border border-[#C3EAE0] bg-[#DDF5EF] p-4">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FFFFFF] text-[#008F78]">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-[14px] font-bold text-[#182B43]">Kết nối an toàn</p>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-[#60758A]">
+              Chỉ dành cho sinh viên KTX và được xác thực qua email .edu.vn thuộc 24 trường hợp tác.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Column: Filter Bar & Horizontal 3-Column Ride Cards */}
+      <div className="min-w-0 space-y-4">
+        {/* Top Quick Filter Pills & Sort Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: "ALL", label: `Tất cả (${rides.length})` },
+                { id: "FREE", label: "Miễn phí" },
+                { id: "SHARED", label: "Chia sẻ xăng" },
+              ] as const
+            ).map((pill) => {
+              const active = quickPriceFilter === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setQuickPriceFilter(pill.id)}
+                  className={`rounded-full px-4 py-2 text-[13px] font-semibold transition-colors ${
+                    active
+                      ? "bg-[#008F78] text-[#FFFFFF] shadow-xs"
+                      : "border border-[#DCE5EE] bg-[#FFFFFF] text-[#60758A] hover:bg-[#DDF5EF]/60 hover:text-[#182B43]"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              );
+            })}
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-[10px] border border-[#DCE5EE] bg-[#F0F5F9] px-3 py-2.5 text-xs font-semibold text-[#182B43]">
-            <span>Chỉ hiện Chủ xe cùng giới tính</span>
-            <Checkbox
-              checked={onlySameGender}
-              onChange={(e) => setOnlySameGender(e.target.checked)}
-            />
-          </label>
-
-          <Button type="submit" disabled={loading} className="w-full">
-            {loading ? "Đang tìm chuyến..." : "Tìm chuyến phù hợp"}
-          </Button>
-        </form>
-      </Card>
-
-      {/* Right Column: Ride Results */}
-      <div className="space-y-4 lg:col-span-8">
-        {/* Section Header */}
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#182B43]">
-            Chuyến đang mở{" "}
-            <span className="font-semibold text-[#60758A]">({rides.length})</span>
-          </h2>
-          <span className="text-xs text-[#60758A]">
-            Ưu tiên khớp tuyến &amp; giờ gần nhất
-          </span>
+          <div className="flex items-center gap-2 rounded-[12px] border border-[#DCE5EE] bg-[#FFFFFF] px-3 py-1.5">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#60758A]" />
+            <span className="text-xs font-medium text-[#60758A]">Sắp xếp:</span>
+            <select
+              aria-label="Sắp xếp chuyến đi"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="bg-transparent text-xs font-semibold text-[#182B43] outline-none"
+            >
+              <option value="SOONEST">Gần nhất</option>
+              <option value="RATING">Uy tín cao</option>
+              <option value="PRICE_ASC">Giá thấp nhất</option>
+            </select>
+          </div>
         </div>
 
         {/* Info Notice */}
         {infoMsg && (
-          <div className="rounded-[12px] bg-[#DDF5EF] px-4 py-3 text-xs font-semibold text-[#087F72]">
+          <div className="rounded-[12px] border border-[#C3EAE0] bg-[#DDF5EF] px-4 py-3 text-[13px] font-semibold text-[#087F72]">
             {infoMsg}
           </div>
         )}
 
-        {/* Error State */}
+        {/* Error State (#E76F75 Coral Danger) */}
         {errorMsg && (
-          <Card className="flex flex-wrap items-center justify-between gap-3 border-[#FECACA] bg-[#FEE2E2]/60 p-4">
+          <Card className="flex flex-wrap items-center justify-between gap-3 border-[#E76F75]/40 bg-[#E76F75]/10 p-4">
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B91C1C]" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#E76F75]" />
               <div>
-                <p className="text-xs font-bold text-[#B91C1C]">Đã xảy ra lỗi</p>
-                <p className="text-xs text-[#60758A]">{errorMsg}</p>
+                <p className="text-[13px] font-bold text-[#182B43]">Đã xảy ra lỗi</p>
+                <p className="text-[13px] text-[#60758A]">{errorMsg}</p>
               </div>
             </div>
-            <Button variant="outline" onClick={() => handleFilter()} className="px-3 py-1.5 text-xs">
+            <Button
+              variant="outline"
+              onClick={() => handleFilter()}
+              className="h-9 px-3 text-xs"
+            >
               Thử lại
             </Button>
           </Card>
         )}
 
-        {/* Loading State (Skeleton Cards) */}
+        {/* Loading State (Horizontal Skeleton Cards) */}
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {[1, 2].map((n) => (
-              <Card key={n} className="animate-pulse space-y-4">
-                <div className="h-24 w-full rounded-[12px] bg-[#F0F5F9]" />
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-full bg-[#E2E8F0]" />
-                  <div className="flex-1 space-y-1.5">
-                    <div className="h-3.5 w-1/2 rounded bg-[#E2E8F0]" />
-                    <div className="h-3 w-2/3 rounded bg-[#F0F5F9]" />
+          <div className="space-y-4">
+            {[1, 2, 3].map((n) => (
+              <div
+                key={n}
+                className="animate-pulse rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-5"
+              >
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-center">
+                  <div className="flex items-center gap-3 md:col-span-3">
+                    <div className="h-12 w-12 rounded-full bg-[#E2EAF2]" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3.5 w-24 rounded bg-[#E2EAF2]" />
+                      <div className="h-3 w-16 rounded bg-[#F2F6FA]" />
+                    </div>
+                  </div>
+                  <div className="space-y-2.5 md:col-span-6">
+                    <div className="h-4 w-4/5 rounded bg-[#E2EAF2]" />
+                    <div className="h-3.5 w-1/2 rounded bg-[#F2F6FA]" />
+                    <div className="h-3 w-2/3 rounded bg-[#F2F6FA]" />
+                  </div>
+                  <div className="space-y-2 md:col-span-3">
+                    <div className="h-8 w-full rounded-[10px] bg-[#DDF5EF]" />
+                    <div className="h-10 w-full rounded-[12px] bg-[#E2EAF2]" />
                   </div>
                 </div>
-                <div className="h-10 w-full rounded-[10px] bg-[#E2E8F0]" />
-              </Card>
+              </div>
             ))}
           </div>
-        ) : rides.length === 0 ? (
+        ) : displayedRides.length === 0 ? (
           /* Empty State */
-          <Card className="flex flex-col items-center justify-center py-10 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#DDF5EF] text-[#087F72]">
+          <Card className="flex flex-col items-center justify-center rounded-[16px] border-[#E2EAF2] py-12 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#DDF5EF] text-[#008F78]">
               <SearchX className="h-6 w-6" />
             </div>
-            <p className="mt-3 text-sm font-bold text-[#182B43]">
+            <p className="mt-3 text-[16px] font-bold text-[#182B43]">
               Chưa tìm thấy chuyến phù hợp
             </p>
-            <p className="mt-1 max-w-sm text-xs text-[#60758A]">
+            <p className="mt-1 max-w-sm text-[13px] text-[#60758A]">
               Thử bỏ bớt điều kiện lọc hoặc quay lại gần khung giờ vào ca (06:45, 09:00, 12:30).
             </p>
             {hasActiveFilter && (
               <Button variant="secondary" onClick={handleReset} className="mt-4">
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-4 w-4" />
                 Đặt lại bộ lọc
               </Button>
             )}
           </Card>
         ) : (
-          /* Ride Cards List */
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {rides.map((ride) => {
+          /* Wide Horizontal 3-Column Ride Cards */
+          <div className="space-y-4">
+            {displayedRides.map((ride) => {
               const isOnRoute = ride.match_priority === 2 || ride.match_priority === 3;
               const isOwnRide = Boolean(currentUserId && ride.driver_id === currentUserId);
               const dep = new Date(ride.departure_time);
@@ -359,154 +522,176 @@ export function RideFeed({
                 day: "2-digit",
                 month: "2-digit",
               });
-              const feeLabel =
-                ride.proposed_fee === 0
-                  ? "0đ • Miễn phí"
-                  : `${ride.proposed_fee.toLocaleString("vi-VN")}đ`;
+              const dormLabel =
+                ride.driver.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A";
 
               return (
-                <Card
+                <article
                   key={ride.id}
-                  className="flex flex-col justify-between space-y-4 transition-shadow hover:shadow-[0_4px_12px_rgba(24,43,67,0.08)]"
+                  className="overflow-hidden rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-4 shadow-[0_2px_8px_rgba(24,43,67,0.04)] transition-all hover:border-[#008F78]/40 hover:shadow-[0_6px_16px_rgba(24,43,67,0.08)] sm:p-5"
                 >
-                  <div className="space-y-3.5">
-                    {/* TIER 1 (Primary Focus): Thời gian, Giá & Tuyến đường */}
-                    <div className="rounded-[12px] border border-[#DCE5EE] bg-[#F0F5F9] p-3.5">
-                      <div className="mb-2.5 flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#087F72]">
-                          <Clock className="h-3.5 w-3.5" />
-                          {timeStr} • {dateStr}
-                        </span>
-                        <Badge variant="mint" className="px-2.5 py-1 text-xs font-bold">
-                          {feeLabel}
-                        </Badge>
-                      </div>
-
-                      <div className="relative space-y-2 pl-5 text-sm font-semibold leading-snug text-[#182B43]">
-                        <span className="absolute left-1 top-1.5 h-2.5 w-2.5 rounded-full bg-[#008F78]" />
-                        <span className="absolute bottom-3.5 left-[8px] top-4 w-px border-l border-dashed border-[#94A3B8]" />
-                        <MapPin className="absolute bottom-0.5 left-0 h-4 w-4 text-[#087F72]" />
-                        <p>{ride.origin_hotspot.name}</p>
-                        <p>{ride.dest_hotspot.name}</p>
-                      </div>
-
-                      {isOnRoute && (
-                        <p className="mt-2.5 inline-block rounded-[6px] bg-[#DDF5EF] px-2 py-0.5 text-[11px] font-semibold text-[#087F72]">
-                          Đi ngang qua tuyến của bạn
-                        </p>
-                      )}
-                    </div>
-
-                    {/* TIER 2: Người đăng & Đánh giá */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,190px)_minmax(0,1fr)_minmax(0,144px)] md:items-center md:gap-4">
+                    {/* COLUMN 1: Driver Profile & Verification */}
+                    <div className="flex min-w-0 items-center justify-between gap-3 md:flex-col md:items-start">
+                      <div className="flex w-full min-w-0 items-center gap-3">
                         {ride.driver.avatar_url ? (
                           <img
                             src={ride.driver.avatar_url}
                             alt={ride.driver.full_name}
-                            className="h-9 w-9 shrink-0 rounded-full border border-[#DCE5EE] object-cover"
+                            className="h-11 w-11 shrink-0 rounded-full border border-[#DCE5EE] object-cover"
                           />
                         ) : (
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DDF5EF] text-xs font-bold text-[#087F72]">
+                          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DDF5EF] text-[15px] font-bold text-[#008F78]">
                             {ride.driver.full_name.trim().charAt(0).toUpperCase()}
                           </div>
                         )}
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-[#182B43]">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[14px] font-bold text-[#182B43]">
                             {ride.driver.full_name}
                           </p>
-                          <p className="truncate text-xs text-[#60758A]">
-                            {ride.driver.university}
+                          <div className="mt-0.5 flex items-center gap-1 text-[12px] font-semibold text-[#182B43]">
+                            <Star className="h-3.5 w-3.5 shrink-0 fill-[#F4B942] text-[#F4B942]" />
+                            <span>{ride.driver.rating_avg.toFixed(1)}</span>
+                          </div>
+                          <p
+                            title={`${dormLabel} · ${ride.driver.university}`}
+                            className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[#60758A]"
+                          >
+                            {dormLabel} · {ride.driver.university}
                           </p>
                         </div>
                       </div>
 
-                      <div className="shrink-0 text-right">
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#182B43]">
-                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                          {ride.driver.rating_avg.toFixed(1)}
-                        </span>
-                        <p className="text-[11px] text-[#60758A]">
-                          Uy tín {ride.driver.trust_score.toFixed(1)}
-                        </p>
-                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-[8px] bg-[#DDF5EF] px-2.5 py-1 text-[11px] font-semibold text-[#008F78]">
+                        <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                        Đã xác thực
+                      </span>
                     </div>
 
-                    {/* TIER 3: Compact Metadata (Số chỗ, Mũ bảo hiểm, Xe) */}
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[#E2E8F0] pt-3 text-xs text-[#60758A]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#087F72]">
-                        <Users className="h-3.5 w-3.5" />
-                        Còn 1 chỗ
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <HardHat className="h-3.5 w-3.5" />
-                        {ride.has_extra_helmet ? "Có mũ phụ" : "Tự mang mũ"}
-                      </span>
-                      {(ride.driver.vehicle_desc || ride.driver.license_plate) && (
-                        <span className="inline-flex items-center gap-1">
-                          <Bike className="h-3.5 w-3.5" />
-                          {ride.driver.vehicle_desc || "Xe máy"}
-                          {ride.driver.license_plate ? ` (${ride.driver.license_plate})` : ""}
+                    {/* COLUMN 2: Route, Departure Time, Seats, Vehicle & Helmet */}
+                    <div className="min-w-0 space-y-2.5 md:border-l md:border-[#EEF2F6] md:pl-4">
+                      {/* Clean 2-Stop Route Display */}
+                      <div className="relative space-y-1.5 pl-6 text-[14px] font-bold leading-snug text-[#182B43]">
+                        <MapPin className="absolute left-0 top-0.5 h-4 w-4 text-[#008F78]" />
+                        <span className="absolute bottom-3.5 left-[7.5px] top-5 w-px border-l border-dashed border-[#CBD5E1]" />
+                        <MapPin className="absolute bottom-0.5 left-0 h-4 w-4 text-[#E76F75]" />
+                        <p className="break-words">{ride.origin_hotspot.name}</p>
+                        <p className="break-words">{ride.dest_hotspot.name}</p>
+                      </div>
+
+                      {isOnRoute && (
+                        <span className="inline-block rounded-[8px] bg-[#DDF5EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#087F72]">
+                          Đi ngang qua tuyến của bạn
                         </span>
+                      )}
+
+                      {/* Time & Remaining Seats */}
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-[#182B43]">
+                          <Clock className="h-3.5 w-3.5 shrink-0 text-[#008F78]" />
+                          {timeStr} · {dateStr}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#087F72]">
+                          <Users className="h-3.5 w-3.5 shrink-0" />
+                          Còn 1 chỗ
+                        </span>
+                      </div>
+
+                      {/* Vehicle & Helmet Info */}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[#60758A]">
+                        {(ride.driver.vehicle_desc || ride.driver.license_plate) && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Bike className="h-3.5 w-3.5 shrink-0 text-[#60758A]" />
+                            <span className="break-words">
+                              {ride.driver.vehicle_desc || "Xe máy"}
+                              {ride.driver.license_plate
+                                ? ` (${ride.driver.license_plate})`
+                                : ""}
+                            </span>
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1.5">
+                          <HardHat className="h-3.5 w-3.5 shrink-0 text-[#60758A]" />
+                          {ride.has_extra_helmet ? "Có nón phụ" : "Tự mang nón"}
+                        </span>
+                      </div>
+
+                      {/* Driver Note */}
+                      {ride.note && (
+                        <p className="rounded-[10px] bg-[#F2F6FA] px-3 py-1.5 text-[12px] italic text-[#60758A]">
+                          “{ride.note}”
+                        </p>
                       )}
                     </div>
 
-                    {ride.note && (
-                      <p className="rounded-[10px] bg-[#F0F5F9] px-3 py-2 text-xs text-[#60758A]">
-                        “{ride.note}”
-                      </p>
-                    )}
-                  </div>
-
-                  {/* TIER 4: Primary Action */}
-                  <div className="pt-1">
-                    {isOwnRide ? (
-                      <div className="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
-                        <span className="text-xs font-semibold text-[#087F72]">
-                          Tin đăng của bạn
+                    {/* COLUMN 3: Price & Primary Action */}
+                    <div className="flex min-w-0 items-center justify-between gap-3 border-t border-[#EEF2F6] pt-3 md:flex-col md:items-stretch md:justify-center md:border-l md:border-t-0 md:pl-4 md:pt-0">
+                      {/* Price Display */}
+                      {ride.proposed_fee === 0 ? (
+                        <span className="inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#DDF5EF] px-3 py-1.5 text-[13px] font-bold text-[#008F78]">
+                          <Leaf className="h-4 w-4 shrink-0" />
+                          Miễn phí
                         </span>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            onClick={() => setEditingRide(ride)}
-                            className="px-3 py-1.5 text-xs"
-                          >
-                            <Edit3 className="h-3.5 w-3.5 text-[#008F78]" />
-                            Sửa
-                          </Button>
-                          <Button
-                            variant="danger"
-                            onClick={async () => {
-                              if (!window.confirm("Xóa tin đăng này khỏi bảng tin?")) return;
-                              const res = await deleteMyRide(ride.id);
-                              if (res.ok) {
-                                setInfoMsg(res.message);
-                                setRides((prev) => prev.filter((x) => x.id !== ride.id));
-                                onRideMutated?.();
-                              } else {
-                                setErrorMsg(res.message);
-                              }
-                            }}
-                            className="px-3 py-1.5 text-xs"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            Xóa
-                          </Button>
+                      ) : (
+                        <div className="text-left md:text-center">
+                          <span className="text-[17px] font-bold text-[#008F78]">
+                            {ride.proposed_fee.toLocaleString("vi-VN")}đ
+                          </span>
+                          <span className="text-[12px] font-medium text-[#60758A]">
+                            /lượt
+                          </span>
                         </div>
-                      </div>
-                    ) : (
-                      <Button
-                        variant="primary"
-                        disabled={chatBusyId === ride.id}
-                        onClick={() => handleOpenChat(ride)}
-                        className="w-full"
-                      >
-                        <MessageSquare className="h-4 w-4" />
-                        {chatBusyId === ride.id ? "Đang mở Chat..." : "Nhắn tin / Trao đổi"}
-                      </Button>
-                    )}
+                      )}
+
+                      {/* CTA Button or Own-Ride Controls */}
+                      {isOwnRide ? (
+                        <div className="flex flex-col items-end gap-1.5 md:items-stretch">
+                          <span className="text-center text-[11px] font-semibold text-[#087F72]">
+                            Tin đăng của bạn
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              variant="outline"
+                              onClick={() => setEditingRide(ride)}
+                              className="h-8 flex-1 px-2 text-[12px]"
+                            >
+                              <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#008F78]" />
+                              Sửa
+                            </Button>
+                            <Button
+                              variant="danger"
+                              onClick={async () => {
+                                if (!window.confirm("Xóa tin đăng này khỏi bảng tin?")) return;
+                                const res = await deleteMyRide(ride.id);
+                                if (res.ok) {
+                                  setInfoMsg(res.message);
+                                  setRides((prev) => prev.filter((x) => x.id !== ride.id));
+                                  onRideMutated?.();
+                                } else {
+                                  setErrorMsg(res.message);
+                                }
+                              }}
+                              className="h-8 flex-1 px-2 text-[12px]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                              Xóa
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          disabled={chatBusyId === ride.id}
+                          onClick={() => handleOpenChat(ride)}
+                          className="h-10 min-w-[116px] rounded-[12px] px-3 text-[14px] font-semibold md:w-full"
+                        >
+                          <MessageSquare className="h-4 w-4 shrink-0" />
+                          {chatBusyId === ride.id ? "Đang mở..." : "Nhắn tin"}
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                </Card>
+                </article>
               );
             })}
           </div>

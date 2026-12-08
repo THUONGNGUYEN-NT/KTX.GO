@@ -175,6 +175,8 @@ export function KtxGoDashboard({
     reader.readAsDataURL(file);
   }
 
+  const BASE_PATH = process.env.NODE_ENV === "production" ? "/KTX.GO" : "";
+
   const navItems: {
     id: DashboardTab;
     label: string;
@@ -196,97 +198,177 @@ export function KtxGoDashboard({
     { id: "PROFILE", label: "Cá nhân", mobileLabel: "Cá nhân", icon: User },
   ];
 
+  const handleTopBack = () => {
+    if (tab !== "FEED") {
+      setTab("FEED");
+    } else if (typeof window !== "undefined" && window.history.length > 1) {
+      window.history.back();
+    }
+  };
+
   return (
-    <div className="space-y-5">
-      {/* Desktop Top Navigation Bar */}
-      <div className="hidden rounded-[16px] border border-[#DCE5EE] bg-[#FFFFFF] p-1.5 shadow-[0_1px_3px_rgba(24,43,67,0.06)] md:block">
-        <nav aria-label="Điều hướng chính" className="grid grid-cols-6 gap-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
+    <div className="flex min-h-screen bg-[#F2F6FA] text-[#182B43]">
+      {/* LEFT SIDEBAR (Desktop lg+) */}
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[236px] lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#E2EAF2] lg:bg-[#FFFFFF]">
+        <div className="p-5">
+          {/* Brand Logo */}
+          <div className="flex items-center gap-2.5 pb-6">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#008F78] text-[#FFFFFF]">
+              <Bike className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold leading-none tracking-tight text-[#008F78]">
+                KTXGo
+              </h1>
+              <p className="mt-1 text-[11px] leading-tight text-[#60758A]">
+                Cùng đi xa hơn trong Làng Đại học
+              </p>
+            </div>
+          </div>
+
+          {/* Vertical Nav */}
+          <nav aria-label="Điều hướng bên trái" className="space-y-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`flex w-full items-center justify-between rounded-[12px] px-3.5 py-2.5 text-[14px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30 ${
+                    active
+                      ? "bg-[#DDF5EF] text-[#008F78]"
+                      : "text-[#60758A] hover:bg-[#F2F6FA] hover:text-[#182B43]"
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge && (
+                    <span className="rounded-full bg-[#008F78] px-2 py-0.5 text-[11px] font-bold text-[#FFFFFF]">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Campus Photo Card */}
+        <div className="p-4">
+          <div className="overflow-hidden rounded-[14px] border border-[#E2EAF2] bg-[#F2F6FA]">
+            <img
+              src={`${BASE_PATH}/images/ktx-dhqg.jpg`}
+              alt="Ký túc xá ĐHQG-HCM"
+              className="h-28 w-full object-cover"
+            />
+            <div className="px-3 py-2">
+              <p className="text-[11px] font-semibold text-[#182B43]">
+                KTX Khu A &amp; Khu B
+              </p>
+              <p className="text-[10px] text-[#60758A]">
+                Nội khu ĐHQG TP.HCM
+              </p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* RIGHT MAIN CANVAS */}
+      <div className="flex min-w-0 flex-1 flex-col pb-20 lg:pb-8">
+        {/* TOP HEADER BAR */}
+        <header className="sticky top-0 z-30 border-b border-[#E2EAF2] bg-[#F2F6FA]/95 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
+            {/* Left: Back Arrow + Mobile Brand */}
+            <div className="flex items-center gap-2.5">
               <button
-                key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center justify-center gap-2 rounded-[10px] px-3 py-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/35 ${
-                  active
-                    ? "bg-[#008F78] text-[#FFFFFF]"
-                    : "text-[#60758A] hover:bg-[#DDF5EF] hover:text-[#087F72]"
-                }`}
+                onClick={handleTopBack}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E2EAF2] bg-[#FFFFFF] text-[#182B43] shadow-[0_1px_2px_rgba(24,43,67,0.04)] transition-colors hover:bg-[#DDF5EF] hover:text-[#008F78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30"
+                title="Quay lại"
+                aria-label="Quay lại"
               >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-                {item.badge && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <div className="flex items-center gap-2 lg:hidden">
+                <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#008F78] text-[#FFFFFF]">
+                  <Bike className="h-4 w-4" />
+                </div>
+                <span className="text-base font-bold text-[#182B43]">KTXGo</span>
+              </div>
+            </div>
+
+            {/* Center: Desktop Top Tabs (like reference mockup) */}
+            <nav
+              aria-label="Điều hướng trên cùng"
+              className="hidden items-center gap-1 rounded-full border border-[#E2EAF2] bg-[#FFFFFF] p-1 shadow-[0_1px_3px_rgba(24,43,67,0.05)] md:flex"
+            >
+              {navItems.slice(0, 5).map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
+                    className={`relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
                       active
-                        ? "bg-[#FFFFFF] text-[#087F72]"
-                        : "bg-[#008F78] text-[#FFFFFF]"
+                        ? "bg-[#DDF5EF] text-[#008F78]"
+                        : "text-[#60758A] hover:bg-[#F2F6FA] hover:text-[#182B43]"
                     }`}
                   >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{item.label}</span>
+                    {item.badge && (
+                      <span className="rounded-full bg-[#008F78] px-1.5 py-0.5 text-[10px] font-bold text-[#FFFFFF]">
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Điều hướng di động"
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-6 border-t border-[#DCE5EE] bg-[#FFFFFF] px-1 py-1.5 shadow-[0_-2px_8px_rgba(24,43,67,0.06)] md:hidden"
-      >
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
+            {/* Right: User Account Pill */}
             <button
-              key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-[10px] py-1 text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30 ${
-                active ? "text-[#087F72]" : "text-[#60758A]"
-              }`}
+              onClick={() => setTab("PROFILE")}
+              className="flex items-center gap-2.5 rounded-full border border-[#E2EAF2] bg-[#FFFFFF] py-1 pl-1.5 pr-3.5 shadow-[0_1px_3px_rgba(24,43,67,0.05)] transition-colors hover:border-[#008F78]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30"
             >
-              <span
-                className={`flex h-7 w-10 items-center justify-center rounded-[8px] transition-colors ${
-                  active ? "bg-[#DDF5EF] text-[#087F72]" : ""
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-              </span>
-              <span className="truncate">{item.mobileLabel}</span>
-              {item.badge && (
-                <span className="absolute right-2 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#008F78] px-1 text-[9px] font-bold text-white">
-                  {item.badge}
-                </span>
+              {profile.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt={profile.full_name}
+                  className="h-8 w-8 rounded-full border border-[#E2EAF2] object-cover"
+                />
+              ) : (
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DDF5EF] text-xs font-bold text-[#008F78]">
+                  {profile.full_name.trim().charAt(0).toUpperCase()}
+                </div>
               )}
+              <div className="text-left">
+                <p className="max-w-[110px] truncate text-xs font-bold text-[#182B43]">
+                  {profile.full_name}
+                </p>
+                <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#182B43]">
+                  <Star className="h-3 w-3 fill-[#F4B942] text-[#F4B942]" />
+                  <span>{profile.rating_avg.toFixed(1)}</span>
+                </p>
+              </div>
             </button>
-          );
-        })}
-      </nav>
+          </div>
+        </header>
 
-      {isLocked && lockReason && (
-        <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
-          {lockReason}
-        </div>
-      )}
-
-      {tab !== "FEED" && (
-        <div>
-          <button
-            type="button"
-            onClick={() => setTab("FEED")}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-sm ring-1 ring-slate-200 transition hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Quay lại Tìm chuyến
-          </button>
-        </div>
-      )}
+        {/* MAIN CONTENT CONTAINER */}
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-5 sm:px-6">
+          {isLocked && lockReason && (
+            <div className="rounded-[12px] border border-[#E76F75]/40 bg-[#E76F75]/15 p-3.5 text-sm font-semibold text-[#C8434A]">
+              {lockReason}
+            </div>
+          )}
 
       {tab === "FEED" && (
         <RideFeed
@@ -649,6 +731,43 @@ export function KtxGoDashboard({
           </Card>
         </div>
       )}
+        </main>
+      </div>
+
+      {/* MOBILE BOTTOM NAVIGATION (< md) */}
+      <nav
+        aria-label="Điều hướng di động"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-6 border-t border-[#E2EAF2] bg-[#FFFFFF] px-1 py-1.5 shadow-[0_-2px_8px_rgba(24,43,67,0.06)] md:hidden"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-[10px] py-1 text-[10px] font-semibold transition-colors ${
+                active ? "text-[#008F78]" : "text-[#60758A]"
+              }`}
+            >
+              <span
+                className={`flex h-7 w-10 items-center justify-center rounded-[8px] transition-colors ${
+                  active ? "bg-[#DDF5EF] text-[#008F78]" : ""
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="truncate">{item.mobileLabel}</span>
+              {item.badge && (
+                <span className="absolute right-2 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#008F78] px-1 text-[9px] font-bold text-[#FFFFFF]">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }
