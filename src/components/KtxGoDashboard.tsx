@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/lib/services/auth";
 import { getUserInbox } from "@/lib/services/inbox";
+import { sendMessage } from "@/lib/services/chat";
 import { playMessageSound, startRingtone, stopRingtone } from "@/lib/utils/sound";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
@@ -437,9 +438,23 @@ export function KtxGoDashboard({
             <div className="flex flex-col items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   stopRingtone();
+                  const id = incomingCallConvId;
                   setIncomingCallConvId(null);
+                  const supabase = createClient();
+                  const ch = supabase.channel(`webrtc-call-${id}`);
+                  ch.subscribe((status) => {
+                    if (status === "SUBSCRIBED") {
+                      ch.send({
+                        type: "broadcast",
+                        event: "webrtc-signal",
+                        payload: { type: "call-end", from: profile.id },
+                      });
+                      setTimeout(() => supabase.removeChannel(ch), 1200);
+                    }
+                  });
+                  await sendMessage(id, "📞 Đã từ chối cuộc gọi thoại");
                 }}
                 className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition hover:bg-rose-500 active:scale-95"
                 aria-label="Từ chối"

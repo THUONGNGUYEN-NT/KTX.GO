@@ -129,6 +129,33 @@ export async function sendMessage(
     return { ok: false, message: "Tin nhắn không được để trống." };
   }
 
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const row = {
+      id: newBrowserUuid(),
+      conversation_id: conversationId,
+      sender_id: localUid,
+      content: cleanContent || null,
+      image_url: imageUrl || null,
+      is_read: false,
+      created_at: new Date().toISOString(),
+    };
+    db.messages.push(row);
+    writeBrowserDb(db);
+    return {
+      ok: true,
+      message: "Đã gửi",
+      data: {
+        id: row.id,
+        sender_id: row.sender_id,
+        content: row.content,
+        image_url: row.image_url,
+        created_at: row.created_at,
+      },
+    };
+  }
+
   const supabase = createClient();
   const {
     data: { user },

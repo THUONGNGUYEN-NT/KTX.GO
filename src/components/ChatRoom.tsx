@@ -541,6 +541,8 @@ export function ChatRoom({
       setMessages((prev) =>
         prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]
       );
+    } else if (!res.ok) {
+      setStatusNotice(res.message);
     }
   };
 
