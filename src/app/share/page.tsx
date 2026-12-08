@@ -32,6 +32,37 @@ function ShareContent() {
 
     (async () => {
       const supabase = createClient();
+
+      // Ưu tiên gọi RPC công khai (hỗ trợ người thân không cần đăng nhập KTXGo)
+      const { data: rpcRows, error: rpcErr } = await supabase.rpc(
+        "get_shared_trip_by_token",
+        { p_token: token }
+      );
+
+      if (!rpcErr && Array.isArray(rpcRows) && rpcRows.length > 0) {
+        const row = rpcRows[0] as {
+          match_status: string;
+          driver_name: string;
+          university: string;
+          vehicle_desc: string | null;
+          license_plate: string | null;
+          pickup_name: string;
+          dropoff_name: string;
+          departure_time: string;
+        };
+        setInfo({
+          match_status: row.match_status,
+          driverName: row.driver_name,
+          university: row.university,
+          vehicleDesc: row.vehicle_desc,
+          licensePlate: row.license_plate,
+          pickupName: row.pickup_name,
+          dropoffName: row.dropoff_name,
+          departureTime: row.departure_time,
+        });
+        return;
+      }
+
       const { data: conv } = await supabase
         .from("conversations")
         .select(

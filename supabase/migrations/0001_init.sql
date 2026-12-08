@@ -312,3 +312,41 @@ create policy "Users manage own push subscriptions"
 
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
 grant all on public.push_subscriptions to service_role;
+
+-- Public Share Trip RPC (cho phép người thân xem thông tin tối giản qua share_token còn hạn mà không mở RLS bảng conversations)
+create or replace function public.get_shared_trip_by_token(p_token uuid)
+returns table (
+  match_status text,
+  driver_name text,
+  university text,
+  vehicle_desc text,
+  license_plate text,
+  pickup_name text,
+  dropoff_name text,
+  departure_time timestamptz
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select
+    c.match_status,
+    p.full_name as driver_name,
+    p.university,
+    p.vehicle_desc,
+    p.license_plate,
+    h_pick.name as pickup_name,
+    h_drop.name as dropoff_name,
+    r.departure_time
+  from public.conversations c
+  join public.profiles p on p.id = c.driver_id
+  join public.rides r on r.id = c.ride_id
+  join public.hotspots h_pick on h_pick.id = c.pickup_hotspot_id
+  join public.hotspots h_drop on h_drop.id = c.dropoff_hotspot_id
+  where c.share_token = p_token
+    and c.share_token_expires_at is not null
+    and c.share_token_expires_at > now()
+  limit 1;
+$$;
+
+grant execute on function public.get_shared_trip_by_token(uuid) to anon, authenticated;
