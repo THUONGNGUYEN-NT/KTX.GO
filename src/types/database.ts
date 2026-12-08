@@ -33,6 +33,7 @@ export interface Profile {
   no_show_count: number;
   locked_until: string | null;
   is_permanently_banned: boolean;
+  active_session_token?: string | null;
   created_at: string;
 }
 

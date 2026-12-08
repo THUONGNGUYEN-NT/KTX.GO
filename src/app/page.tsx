@@ -5,6 +5,11 @@ import { Bike } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
 import { filterRides, getHotspots } from "@/lib/services/rides";
+import {
+  getLocalSessionToken,
+  issueSessionTokenForUser,
+  signOut,
+} from "@/lib/services/auth";
 import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
 import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
 import { AuthOnboarding } from "@/components/AuthOnboarding";
@@ -20,6 +25,7 @@ export default function HomePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [hotspots, setHotspots] = useState<Hotspot[]>([]);
   const [rides, setRides] = useState<RideWithDriver[]>([]);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<DashboardTab>("FEED");
 
   const loadState = useCallback(async () => {
@@ -62,6 +68,28 @@ export default function HomePage() {
       .maybeSingle();
 
     const typedProf = (prof as Profile | null) ?? null;
+
+    if (typedProf) {
+      const localToken = getLocalSessionToken();
+      if (
+        typedProf.active_session_token &&
+        localToken &&
+        typedProf.active_session_token !== localToken
+      ) {
+        await signOut();
+        setSessionNotice(
+          "Tài khoản đã được đăng nhập trên thiết bị khác. Phiên hiện tại đã tự động đăng xuất."
+        );
+        setUserEmail(null);
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
+      if (!localToken) {
+        await issueSessionTokenForUser(user.id);
+      }
+    }
+
     setProfile(typedProf);
 
     if (typedProf) {
@@ -146,7 +174,20 @@ export default function HomePage() {
               </p>
             </Card>
           ) : userEmail === null ? (
-            <AuthOnboarding initialStep="LOGIN" onSuccess={loadState} />
+            <div className="space-y-3">
+              {sessionNotice && (
+                <div className="rounded-[12px] border border-[#E76F75]/40 bg-[#E76F75]/10 px-4 py-3 text-[13px] font-semibold text-[#182B43]">
+                  {sessionNotice}
+                </div>
+              )}
+              <AuthOnboarding
+                initialStep="LOGIN"
+                onSuccess={() => {
+                  setSessionNotice(null);
+                  loadState();
+                }}
+              />
+            </div>
           ) : (
             <AuthOnboarding
               initialStep="ONBOARDING"

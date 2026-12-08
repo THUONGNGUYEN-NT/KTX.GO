@@ -39,6 +39,33 @@ export async function sendStudentOtp(email: string): Promise<ActionResult> {
   };
 }
 
+const SESSION_TOKEN_KEY = "ktxgo_active_session_token";
+
+export function getLocalSessionToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(SESSION_TOKEN_KEY);
+}
+
+export function clearLocalSessionToken() {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(SESSION_TOKEN_KEY);
+}
+
+export async function issueSessionTokenForUser(userId: string): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  const token =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  window.localStorage.setItem(SESSION_TOKEN_KEY, token);
+  const supabase = createClient();
+  await supabase
+    .from("profiles")
+    .update({ active_session_token: token })
+    .eq("id", userId);
+  return token;
+}
+
 export async function verifyStudentOtp(
   email: string,
   token: string
@@ -72,6 +99,10 @@ export async function verifyStudentOtp(
     .select("id")
     .eq("id", data.user.id)
     .maybeSingle();
+
+  if (profile) {
+    await issueSessionTokenForUser(data.user.id);
+  }
 
   return {
     ok: true,
@@ -114,6 +145,10 @@ export async function signInWithPassword(
     .select("id")
     .eq("id", data.user.id)
     .maybeSingle();
+
+  if (profile) {
+    await issueSessionTokenForUser(data.user.id);
+  }
 
   return {
     ok: true,
@@ -392,6 +427,7 @@ export async function changePersonalPassword(input: {
 
 export async function signOut() {
   setBrowserSessionUid(null);
+  clearLocalSessionToken();
   const supabase = createClient();
   await supabase.auth.signOut();
 }

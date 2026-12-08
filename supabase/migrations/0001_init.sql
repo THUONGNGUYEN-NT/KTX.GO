@@ -27,10 +27,12 @@ create table if not exists public.profiles (
   locked_until timestamptz,
   is_permanently_banned boolean not null default false,
   avatar_url text,
+  active_session_token text,
   created_at timestamptz not null default now()
 );
 
 alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists active_session_token text;
 
 -- 2. HOTSPOTS (Làng Đại học ĐHQG-HCM)
 create table if not exists public.hotspots (
@@ -279,7 +281,7 @@ create policy "Participants can submit review on completed conversation"
 -- Enable Supabase Realtime for 1-1 Chat & Match Status updates (idempotent)
 do $$
 begin
-  alter publication supabase_realtime add table public.messages, public.conversations;
+  alter publication supabase_realtime add table public.messages, public.conversations, public.profiles;
 exception
   when duplicate_object then null;
 end $$;

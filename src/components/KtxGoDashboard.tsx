@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import {
   changePersonalPassword,
+  getLocalSessionToken,
   updateDriverVehicle,
   updatePersonalProfile,
 } from "@/lib/services/auth";
@@ -152,14 +153,41 @@ export function KtxGoDashboard({
       })
       .subscribe();
 
+    const sessionChannel = supabase
+      .channel(`ktxgo-single-session-${profile.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "profiles",
+          filter: `id=eq.${profile.id}`,
+        },
+        async (payload) => {
+          const nextToken = (payload.new as { active_session_token?: string | null })
+            ?.active_session_token;
+          const localToken = getLocalSessionToken();
+          if (nextToken && localToken && nextToken !== localToken) {
+            stopRingtone();
+            await signOut();
+            window.alert(
+              "Tài khoản đã được đăng nhập trên thiết bị khác. Phiên trên thiết bị này sẽ tự động đăng xuất."
+            );
+            onSignedOut?.();
+          }
+        }
+      )
+      .subscribe();
+
     const poll = setInterval(refreshUnread, 6000);
     return () => {
       clearInterval(poll);
       stopRingtone();
       supabase.removeChannel(channel);
       supabase.removeChannel(callChannel);
+      supabase.removeChannel(sessionChannel);
     };
-  }, [profile.id, refreshUnread]);
+  }, [profile.id, refreshUnread, onSignedOut]);
 
   const canPostRide =
     !isLocked &&
