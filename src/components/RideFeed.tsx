@@ -12,6 +12,7 @@ import {
   Edit3,
   HardHat,
   Leaf,
+  Map as MapIcon,
   MapPin,
   MessageSquare,
   RotateCcw,
@@ -26,6 +27,11 @@ import {
 import { deleteMyRide, filterRides } from "@/lib/services/rides";
 import { startOrGetConversation } from "@/lib/services/chat";
 import { EditRideModal } from "@/components/EditRideModal";
+import {
+  DestinationMapModal,
+  DestinationPreviewCard,
+} from "@/components/DestinationMapModal";
+import { getHotspotVisualInfo } from "@/lib/constants/hotspots";
 import type { Hotspot, RideWithDriver } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -111,6 +117,10 @@ export function RideFeed({
   const router = useRouter();
   const [rides, setRides] = useState<RideWithDriver[]>(initialRides);
   const [editingRide, setEditingRide] = useState<RideWithDriver | null>(null);
+  const [mapPreview, setMapPreview] = useState<{
+    dest: Hotspot;
+    origin?: Hotspot | null;
+  } | null>(null);
   const [originFilter, setOriginFilter] = useState<string>("");
   const [destFilter, setDestFilter] = useState<string>("");
   const [timeSlot, setTimeSlot] = useState<TimeSlotOption>("");
@@ -353,6 +363,26 @@ export function RideFeed({
                     </option>
                   ))}
                 </Select>
+                {destFilter &&
+                  (() => {
+                    const destObj = hotspots.find(
+                      (h) => h.id === Number(destFilter)
+                    );
+                    const originObj = originFilter
+                      ? hotspots.find((h) => h.id === Number(originFilter)) || null
+                      : null;
+                    if (!destObj) return null;
+                    return (
+                      <div className="pt-1">
+                        <DestinationPreviewCard
+                          hotspot={destObj}
+                          onOpenMap={() =>
+                            setMapPreview({ dest: destObj, origin: originObj })
+                          }
+                        />
+                      </div>
+                    );
+                  })()}
               </div>
 
               <div className="flex items-center justify-end -my-1.5 pr-1">
@@ -388,6 +418,26 @@ export function RideFeed({
                     </option>
                   ))}
                 </Select>
+                {destFilter &&
+                  (() => {
+                    const destObj = hotspots.find(
+                      (h) => h.id === Number(destFilter)
+                    );
+                    const originObj = originFilter
+                      ? hotspots.find((h) => h.id === Number(originFilter)) || null
+                      : null;
+                    if (!destObj) return null;
+                    return (
+                      <div className="pt-1">
+                        <DestinationPreviewCard
+                          hotspot={destObj}
+                          onOpenMap={() =>
+                            setMapPreview({ dest: destObj, origin: originObj })
+                          }
+                        />
+                      </div>
+                    );
+                  })()}
               </div>
             </div>
 
@@ -645,15 +695,53 @@ export function RideFeed({
                       </span>
                     </div>
 
-                    {/* COLUMN 2: Route, Departure Time, Seats, Vehicle & Helmet */}
+                    {/* COLUMN 2: Route, Destination Photo/Map Preview, Time, Vehicle */}
                     <div className="min-w-0 space-y-2.5 md:border-l md:border-[#EEF2F6] md:pl-4">
-                      {/* Clean 2-Stop Route Display */}
-                      <div className="relative space-y-1.5 pl-6 text-[14px] font-bold leading-snug text-[#182B43]">
-                        <MapPin className="absolute left-0 top-0.5 h-4 w-4 text-[#008F78]" />
-                        <span className="absolute bottom-3.5 left-[7.5px] top-5 w-px border-l border-dashed border-[#CBD5E1]" />
-                        <MapPin className="absolute bottom-0.5 left-0 h-4 w-4 text-[#E76F75]" />
-                        <p className="break-words">{ride.origin_hotspot.name}</p>
-                        <p className="break-words">{ride.dest_hotspot.name}</p>
+                      {/* Clean 2-Stop Route + Destination Thumbnail & Map Button */}
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="relative min-w-0 flex-1 space-y-1.5 pl-6 text-[14px] font-bold leading-snug text-[#182B43]">
+                          <MapPin className="absolute left-0 top-0.5 h-4 w-4 text-[#008F78]" />
+                          <span className="absolute bottom-3.5 left-[7.5px] top-5 w-px border-l border-dashed border-[#CBD5E1]" />
+                          <MapPin className="absolute bottom-0.5 left-0 h-4 w-4 text-[#E76F75]" />
+                          <p className="break-words">{ride.origin_hotspot.name}</p>
+                          <p className="break-words">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMapPreview({
+                                  dest: ride.dest_hotspot,
+                                  origin: ride.origin_hotspot,
+                                })
+                              }
+                              className="text-left transition-colors hover:text-[#008F78] hover:underline"
+                              title="Bấm để xem hình ảnh & bản đồ điểm đến"
+                            >
+                              {ride.dest_hotspot.name}
+                            </button>
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMapPreview({
+                              dest: ride.dest_hotspot,
+                              origin: ride.origin_hotspot,
+                            })
+                          }
+                          title="Xem hình ảnh thực tế & Google Maps điểm đến"
+                          className="group relative h-12 w-16 shrink-0 overflow-hidden rounded-[10px] border border-[#DCE5EE] bg-[#F2F6FA] shadow-xs transition-all hover:border-[#008F78]"
+                        >
+                          <img
+                            src={getHotspotVisualInfo(ride.dest_hotspot).imageUrl}
+                            alt={ride.dest_hotspot.name}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          />
+                          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 bg-[#182B43]/75 py-0.5 text-[9.5px] font-bold text-white">
+                            <MapIcon className="h-2.5 w-2.5" />
+                            Map
+                          </span>
+                        </button>
                       </div>
 
                       {isOnRoute && (
@@ -785,6 +873,14 @@ export function RideFeed({
             if (res.ok && res.data) setRides(res.data);
             onRideMutated?.();
           }}
+        />
+      )}
+
+      {mapPreview && (
+        <DestinationMapModal
+          destination={mapPreview.dest}
+          origin={mapPreview.origin}
+          onClose={() => setMapPreview(null)}
         />
       )}
     </div>

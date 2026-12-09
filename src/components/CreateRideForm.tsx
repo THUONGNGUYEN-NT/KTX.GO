@@ -4,6 +4,10 @@ import { useMemo, useState } from "react";
 import { createRide } from "@/lib/services/rides";
 import { QUICK_SHIFT_TIMES } from "@/lib/constants/domains";
 import { suggestRouteHotspotIds } from "@/lib/constants/hotspots";
+import {
+  DestinationMapModal,
+  DestinationPreviewCard,
+} from "@/components/DestinationMapModal";
 import type { GenderFilter, Hotspot } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -50,6 +54,16 @@ export function CreateRideForm({
   const [note, setNote] = useState<string>("");
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showDestMap, setShowDestMap] = useState(false);
+
+  const selectedOrigin = useMemo(
+    () => hotspots.find((h) => h.id === originId) || null,
+    [hotspots, originId]
+  );
+  const selectedDest = useMemo(
+    () => hotspots.find((h) => h.id === destId) || null,
+    [hotspots, destId]
+  );
 
   const routeHotspotIds = useMemo(
     () => suggestRouteHotspotIds(originId, destId),
@@ -136,6 +150,15 @@ export function CreateRideForm({
               </option>
             ))}
           </Select>
+          {selectedDest && (
+            <div className="pt-1">
+              <DestinationPreviewCard
+                hotspot={selectedDest}
+                label="Hình ảnh & bản đồ điểm đến"
+                onOpenMap={() => setShowDestMap(true)}
+              />
+            </div>
+          )}
           <p className="text-xs italic text-[#60758A]">
             *Lộ trình dự kiến: {routeNames}
           </p>
@@ -254,6 +277,14 @@ export function CreateRideForm({
           </div>
         )}
       </form>
+
+      {showDestMap && selectedDest && (
+        <DestinationMapModal
+          destination={selectedDest}
+          origin={selectedOrigin}
+          onClose={() => setShowDestMap(false)}
+        />
+      )}
     </Card>
   );
 }
