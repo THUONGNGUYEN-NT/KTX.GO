@@ -251,7 +251,12 @@ export function writeBrowserDb(db: BrowserLocalDb): void {
 
 export function getBrowserSessionUid(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(UID_KEY);
+  // Luôn xóa phiên Local Browser DB cũ (nếu còn sót trong localStorage) để ép đồng bộ 100% qua Supabase Cloud
+  if (window.localStorage.getItem(UID_KEY)) {
+    window.localStorage.removeItem(UID_KEY);
+    window.localStorage.removeItem(DB_KEY);
+  }
+  return null;
 }
 
 export function setBrowserSessionUid(uid: string | null): void {

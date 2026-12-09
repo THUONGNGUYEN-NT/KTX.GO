@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import {
   AlertCircle,
   ArrowUpDown,
@@ -125,6 +126,59 @@ export function RideFeed({
   useEffect(() => {
     setRides(initialRides);
   }, [initialRides]);
+
+  const filterParamsRef = useRef({
+    originFilter,
+    destFilter,
+    timeSlot,
+    customTimeFrom,
+    onlySameGender,
+  });
+
+  useEffect(() => {
+    filterParamsRef.current = {
+      originFilter,
+      destFilter,
+      timeSlot,
+      customTimeFrom,
+      onlySameGender,
+    };
+  }, [originFilter, destFilter, timeSlot, customTimeFrom, onlySameGender]);
+
+  // Tự động đồng bộ bảng tin khi tài khoản khác đăng/sửa/xóa chuyến trên Supabase Cloud
+  useEffect(() => {
+    const supabase = createClient();
+    const reloadSilently = async () => {
+      const f = filterParamsRef.current;
+      if (f.originFilter && f.destFilter && f.originFilter === f.destFilter) return;
+      const { timeFrom, timeTo } = buildTimeRange(f.timeSlot, f.customTimeFrom);
+      const res = await filterRides({
+        originHotspotId: f.originFilter ? Number(f.originFilter) : undefined,
+        destHotspotId: f.destFilter ? Number(f.destFilter) : undefined,
+        timeFrom,
+        timeTo,
+        onlySameGender: f.onlySameGender,
+      });
+      if (res.ok && res.data) {
+        setRides(res.data);
+      }
+    };
+
+    const channel = supabase
+      .channel("ktxgo-rides-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "rides" },
+        () => {
+          void reloadSilently();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   const handleSwapEndpoints = () => {
     setOriginFilter(destFilter);
