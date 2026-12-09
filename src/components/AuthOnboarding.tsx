@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, MailCheck, ShieldCheck, UserPlus, LogIn } from "lucide-react";
 import {
@@ -51,6 +51,7 @@ export function AuthOnboarding({
   const [regPassword, setRegPassword] = useState("");
   const [regConfirmPassword, setRegConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
+  const [otpCooldown, setOtpCooldown] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -66,6 +67,12 @@ export function AuthOnboarding({
   const [licensePlate, setLicensePlate] = useState("");
   const [vehicleDesc, setVehicleDesc] = useState("");
   const [driverSafetyPledged, setDriverSafetyPledged] = useState(false);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpCooldown]);
 
   const switchEntryTab = (target: "SIGN_IN" | "REGISTER") => {
     setEntryTab(target);
@@ -102,7 +109,10 @@ export function AuthOnboarding({
     const res = await sendStudentOtp(email);
     setIsError(!res.ok);
     setNotice(res.message);
-    if (res.ok) setStep("OTP");
+    if (res.ok) {
+      setOtpCooldown(60);
+      setStep("OTP");
+    }
     setLoading(false);
   };
 
@@ -112,10 +122,10 @@ export function AuthOnboarding({
     setIsError(false);
 
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail.endsWith(".edu.vn") || !isAllowedStudentEmail(cleanEmail)) {
+    if (!isAllowedStudentEmail(cleanEmail)) {
       setIsError(true);
       setNotice(
-        "Đăng ký bắt buộc sử dụng email sinh viên đuôi .edu.vn thuộc 24 trường hợp tác với KTX ĐHQG-HCM."
+        "Chỉ chấp nhận email có đuôi .edu sau @ (VD: @gm.uit.edu.vn, @hcmut.edu.vn, @...edu)."
       );
       return;
     }
@@ -141,8 +151,21 @@ export function AuthOnboarding({
         : res.message
     );
     if (res.ok) {
+      setOtpCooldown(60);
       setStep("OTP");
     }
+    setLoading(false);
+  };
+
+  const handleResendOtp = async () => {
+    if (otpCooldown > 0 || loading) return;
+    setLoading(true);
+    setNotice(null);
+    setIsError(false);
+    const res = await sendStudentOtp(email);
+    setIsError(!res.ok);
+    setNotice(res.message);
+    if (res.ok) setOtpCooldown(60);
     setLoading(false);
   };
 
@@ -232,7 +255,7 @@ export function AuthOnboarding({
               Đăng nhập bằng Email sinh viên
             </h2>
             <p className="mt-1 text-xs font-normal text-[#60758A]">
-              Chỉ chấp nhận email .edu.vn thuộc danh sách 24 trường hợp tác với KTX ĐHQG-HCM để đảm bảo an toàn nội bộ.
+              Chỉ chấp nhận email có đuôi <strong>.edu</strong> sau @ (VD: @gm.uit.edu.vn, @hcmut.edu.vn, @...edu) để đảm bảo an toàn nội bộ.
             </p>
           </div>
 
@@ -277,7 +300,7 @@ export function AuthOnboarding({
                 ))}
               </div>
             )}
-            <Label htmlFor="student-email">Email sinh viên (.edu.vn)</Label>
+            <Label htmlFor="student-email">Email sinh viên (.edu)</Label>
             <Input
               id="student-email"
               type="email"
@@ -325,12 +348,12 @@ export function AuthOnboarding({
               Đăng ký tài khoản Sinh viên mới
             </h2>
             <p className="mt-1 text-xs font-normal text-[#60758A]">
-              Bắt buộc dùng email đuôi <strong>.edu.vn</strong> thuộc 24 trường hợp tác. Hệ thống sẽ tự động gửi mã OTP xác thực email trước khi điền thông tin cá nhân và gửi Cán bộ duyệt.
+              Bắt buộc dùng email có đuôi <strong>.edu</strong> sau @ (VD: @gm.uit.edu.vn, @...edu). Hệ thống sẽ gửi mã OTP 6 số xác thực email trước khi điền thông tin cá nhân và gửi Cán bộ duyệt.
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="register-email">Email sinh viên (.edu.vn) *</Label>
+            <Label htmlFor="register-email">Email sinh viên (.edu) *</Label>
             <Input
               id="register-email"
               type="email"
@@ -393,12 +416,13 @@ export function AuthOnboarding({
               id="otp-code"
               type="text"
               inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={8}
               required
               value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/[^\d]/g, ""))}
-              placeholder="VD: 482915"
-              className="text-center text-lg font-bold tracking-[0.3em]"
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+              placeholder="000000"
+              className="text-center font-mono text-lg tracking-[0.35em]"
             />
           </div>
 
@@ -406,38 +430,28 @@ export function AuthOnboarding({
             {loading ? "Đang xác thực..." : "Xác nhận mã OTP & Tiếp tục"}
           </Button>
 
-          <div className="grid grid-cols-2 gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={loading}
-              onClick={async () => {
-                setLoading(true);
-                setNotice(null);
-                setIsError(false);
-                const res = await sendStudentOtp(email);
-                setIsError(!res.ok);
-                setNotice(
-                  res.ok
-                    ? `Đã gửi lại mã OTP 6 số mới tới ${email}.`
-                    : res.message
-                );
-                setLoading(false);
-              }}
-            >
-              Gửi lại mã OTP
-            </Button>
-            <Button
-              type="button"
-              variant="subtle"
-              disabled={loading}
-              onClick={() =>
-                setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN")
-              }
-            >
-              Đổi Email khác
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={otpCooldown > 0 || loading}
+            onClick={handleResendOtp}
+            className="w-full"
+          >
+            {otpCooldown > 0
+              ? `Gửi lại mã OTP sau ${otpCooldown}s`
+              : "Gửi lại mã OTP mới"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="subtle"
+            className="w-full"
+            onClick={() =>
+              setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN")
+            }
+          >
+            Quay lại đổi địa chỉ Email khác
+          </Button>
         </form>
       )}
 

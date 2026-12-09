@@ -47,11 +47,10 @@ export const ALLOWED_VNUHCM_DOMAINS = [
 export function isAllowedStudentEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
   const parts = normalized.split("@");
-  if (parts.length !== 2 || !parts[0]) return false;
+  if (parts.length !== 2 || !parts[0] || /\s/.test(normalized)) return false;
   const domain = parts[1];
-  return ALLOWED_VNUHCM_DOMAINS.some(
-    (allowed) => domain === allowed || domain.endsWith(`.${allowed}`)
-  );
+  // Chỉ chấp nhận email có đuôi .edu sau @ (VD: .edu, .edu.vn, .edu.au...)
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.edu(\.[a-z]{2,})?$/.test(domain);
 }
 
 export const UNIVERSITIES = [
