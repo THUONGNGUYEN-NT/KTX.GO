@@ -14,6 +14,7 @@ import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
 import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
 import { AuthOnboarding } from "@/components/AuthOnboarding";
 import { KtxGoDashboard, type DashboardTab } from "@/components/KtxGoDashboard";
+import { AdminDashboard } from "@/components/AdminDashboard";
 import { Card } from "@/components/ui/card";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 
@@ -92,7 +93,7 @@ export default function HomePage() {
 
     setProfile(typedProf);
 
-    if (typedProf) {
+    if (typedProf && typedProf.role !== "ADMIN") {
       const [hs, ridesRes] = await Promise.all([getHotspots(), filterRides()]);
       setHotspots(hs);
       setRides(ridesRes.data ?? []);
@@ -107,6 +108,9 @@ export default function HomePage() {
   const lockStatus = profile ? checkAccountLock(profile) : { isLocked: false };
 
   if (profile) {
+    if (profile.role === "ADMIN") {
+      return <AdminDashboard profile={profile} onSignedOut={loadState} />;
+    }
     return (
       <KtxGoDashboard
         profile={profile}

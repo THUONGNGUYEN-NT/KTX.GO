@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import type { ActionResult } from "@/lib/services/auth";
-import type { MatchStatus } from "@/types/database";
+import type { DormZone, MatchStatus } from "@/types/database";
 
 export interface AdminOverviewStats {
   totalRidesPosted: number;
@@ -17,10 +17,12 @@ export interface AdminOverviewStats {
   pendingReports: number;
   resolvedReports: number;
   totalUsers: number;
+  khuAUsers: number;
+  khuBUsers: number;
   lockedOrBannedUsers: number;
 }
 
-export interface AdminRecentTrip {
+export interface AdminTripItem {
   id: string;
   match_status: MatchStatus;
   created_at: string;
@@ -29,6 +31,20 @@ export interface AdminRecentTrip {
   passenger_name: string;
   origin_name: string;
   dest_name: string;
+}
+
+export interface AdminManagedUser {
+  id: string;
+  full_name: string;
+  student_email: string;
+  university: string;
+  dorm_zone: DormZone;
+  trust_score: number;
+  yellow_cancel_count_month: number;
+  no_show_count: number;
+  locked_until: string | null;
+  is_permanently_banned: boolean;
+  role: "USER" | "ADMIN";
 }
 
 export interface AdminIncidentReport {
@@ -48,8 +64,9 @@ export interface AdminIncidentReport {
 
 export interface AdminDashboardData {
   stats: AdminOverviewStats;
-  recentTrips: AdminRecentTrip[];
+  trips: AdminTripItem[];
   reports: AdminIncidentReport[];
+  users: AdminManagedUser[];
   rlsWarning?: string;
 }
 
@@ -58,40 +75,36 @@ export async function fetchAdminDashboardData(): Promise<
 > {
   const supabase = createClient();
 
-  const [
-    ridesRes,
-    convsRes,
-    reportsRes,
-    profilesRes,
-    hotspotsRes,
-  ] = await Promise.all([
-    supabase
-      .from("rides")
-      .select("id, status, created_at")
-      .order("created_at", { ascending: false })
-      .limit(500),
-    supabase
-      .from("conversations")
-      .select(
-        "id, driver_id, passenger_id, pickup_hotspot_id, dropoff_hotspot_id, match_status, cancel_reason, created_at"
-      )
-      .order("created_at", { ascending: false })
-      .limit(500),
-    supabase
-      .from("incident_reports")
-      .select(
-        "id, conversation_id, reporter_id, reason, evidence_image_url, admin_resolution, created_at"
-      )
-      .order("created_at", { ascending: false })
-      .limit(100),
-    supabase
-      .from("profiles")
-      .select(
-        "id, full_name, student_email, university, is_permanently_banned, locked_until"
-      )
-      .limit(500),
-    supabase.from("hotspots").select("id, name"),
-  ]);
+  const [ridesRes, convsRes, reportsRes, profilesRes, hotspotsRes] =
+    await Promise.all([
+      supabase
+        .from("rides")
+        .select("id, status, created_at")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabase
+        .from("conversations")
+        .select(
+          "id, driver_id, passenger_id, pickup_hotspot_id, dropoff_hotspot_id, match_status, cancel_reason, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabase
+        .from("incident_reports")
+        .select(
+          "id, conversation_id, reporter_id, reason, evidence_image_url, admin_resolution, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(100),
+      supabase
+        .from("profiles")
+        .select(
+          "id, full_name, student_email, university, dorm_zone, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role"
+        )
+        .order("created_at", { ascending: false })
+        .limit(500),
+      supabase.from("hotspots").select("id, name"),
+    ]);
 
   const rides = (ridesRes.data || []) as Array<{
     id: string;
@@ -117,14 +130,7 @@ export async function fetchAdminDashboardData(): Promise<
     admin_resolution: string | null;
     created_at: string;
   }>;
-  const profiles = (profilesRes.data || []) as Array<{
-    id: string;
-    full_name: string;
-    student_email: string;
-    university: string;
-    is_permanently_banned: boolean;
-    locked_until: string | null;
-  }>;
+  const profiles = (profilesRes.data || []) as AdminManagedUser[];
   const hotspots = (hotspotsRes.data || []) as Array<{
     id: number;
     name: string;
@@ -149,14 +155,15 @@ export async function fetchAdminDashboardData(): Promise<
   const pendingReports = rawReports.filter((r) => !r.admin_resolution).length;
   const resolvedReports = rawReports.length - pendingReports;
 
+  const studentProfiles = profiles.filter((p) => p.role !== "ADMIN");
   const nowMs = Date.now();
-  const lockedOrBannedUsers = profiles.filter(
+  const lockedOrBannedUsers = studentProfiles.filter(
     (p) =>
       p.is_permanently_banned ||
       (p.locked_until && new Date(p.locked_until).getTime() > nowMs)
   ).length;
 
-  const recentTrips: AdminRecentTrip[] = convs.slice(0, 8).map((c) => ({
+  const trips: AdminTripItem[] = convs.map((c) => ({
     id: c.id,
     match_status: c.match_status,
     created_at: c.created_at,
@@ -207,7 +214,9 @@ export async function fetchAdminDashboardData(): Promise<
     totalReports: rawReports.length,
     pendingReports,
     resolvedReports,
-    totalUsers: profiles.length,
+    totalUsers: studentProfiles.length,
+    khuAUsers: studentProfiles.filter((p) => p.dorm_zone === "KHU_A").length,
+    khuBUsers: studentProfiles.filter((p) => p.dorm_zone === "KHU_B").length,
     lockedOrBannedUsers,
   };
 
@@ -220,7 +229,7 @@ export async function fetchAdminDashboardData(): Promise<
   return {
     ok: true,
     message: "OK",
-    data: { stats, recentTrips, reports, rlsWarning },
+    data: { stats, trips, reports, users: studentProfiles, rlsWarning },
   };
 }
 
@@ -275,5 +284,39 @@ export async function banUserPermanently(
       .eq("id", targetUserId);
   }
 
-  return { ok: true, message: "Đã ghi nhận quyết định khóa vĩnh viễn tài khoản vi phạm." };
+  return {
+    ok: true,
+    message: "Đã ghi nhận quyết định khóa vĩnh viễn tài khoản vi phạm.",
+  };
+}
+
+export async function unlockOrUnbanUser(userId: string): Promise<ActionResult> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      is_permanently_banned: false,
+      locked_until: null,
+    })
+    .eq("id", userId);
+
+  if (error) return { ok: false, message: error.message };
+  return {
+    ok: true,
+    message: "Đã gỡ khóa và khôi phục quyền hoạt động cho tài khoản sinh viên.",
+  };
+}
+
+export async function banUserDirectly(userId: string): Promise<ActionResult> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({ is_permanently_banned: true })
+    .eq("id", userId);
+
+  if (error) return { ok: false, message: error.message };
+  return {
+    ok: true,
+    message: "Đã khóa vĩnh viễn tài khoản sinh viên vi phạm.",
+  };
 }
