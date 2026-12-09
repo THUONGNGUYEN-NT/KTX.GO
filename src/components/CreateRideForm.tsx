@@ -103,12 +103,9 @@ export function CreateRideForm({
     <Card>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <h2 className="text-lg font-bold text-[#0f172a]">
+          <h2 className="text-lg font-bold text-[#182B43]">
             Đăng chuyến mới (Chủ xe)
           </h2>
-          <p className="mt-1 text-xs font-normal text-[#475569]">
-            Không giới hạn số lượt đăng chuyến mỗi ngày trong nội khu Làng Đại học.
-          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -124,9 +121,6 @@ export function CreateRideForm({
               </option>
             ))}
           </Select>
-          <p className="text-xs font-normal text-[#475569]">
-            Điểm hẹn có bán kính Check-in GPS 200m quanh cổng.
-          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -142,8 +136,8 @@ export function CreateRideForm({
               </option>
             ))}
           </Select>
-          <p className="text-xs font-normal text-[#475569]">
-            Lộ trình dự kiến: {routeNames}
+          <p className="text-xs italic text-[#60758A]">
+            *Lộ trình dự kiến: {routeNames}
           </p>
         </div>
 
@@ -177,8 +171,8 @@ export function CreateRideForm({
             value={departureLocal}
             onChange={(e) => setDepartureLocal(e.target.value)}
           />
-          <p className="text-xs font-normal text-[#60758A]">
-            Khung giờ đang chọn sẽ được tô sáng màu xanh để dễ đối chiếu.
+          <p className="text-xs italic text-[#60758A]">
+            *Khung giờ đang chọn sẽ được tô sáng màu xanh để dễ đối chiếu
           </p>
         </div>
 
@@ -197,6 +191,7 @@ export function CreateRideForm({
               onChange={(e) => setProposedFee(e.target.value)}
             />
             <Button
+              type="button"
               variant="secondary"
               onClick={() => setProposedFee("0")}
               className="shrink-0"
@@ -204,8 +199,8 @@ export function CreateRideForm({
               0đ Miễn phí
             </Button>
           </div>
-          <p className="text-xs font-normal text-[#475569]">
-            Chủ xe tự nhập số tiền đề xuất chia sẻ xăng xe hoặc bấm 0đ Miễn phí.
+          <p className="text-xs italic text-[#60758A]">
+            *Chủ xe tự nhập số tiền đề xuất chia sẻ xăng xe hoặc bấm 0đ Miễn phí
           </p>
         </div>
 
@@ -219,22 +214,19 @@ export function CreateRideForm({
             <option value="ALL">Tất cả sinh viên</option>
             <option value="SAME_GENDER">Chỉ bạn cùng giới</option>
           </Select>
-          <p className="text-xs font-normal text-[#475569]">
-            Chuyến gắn cờ Chỉ cùng giới sẽ tự động ẩn với tài khoản khác giới.
+          <p className="text-xs italic text-[#60758A]">
+            *Chuyến gắn cờ Chỉ cùng giới sẽ tự động ẩn với tài khoản khác giới
           </p>
         </div>
 
-        <div className="space-y-1">
-          <label className="flex items-start gap-2.5 text-sm font-bold text-[#0f172a]">
+        <div>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm font-bold text-[#182B43]">
             <Checkbox
               checked={hasExtraHelmet}
               onChange={(e) => setHasExtraHelmet(e.target.checked)}
             />
             <span>Có sẵn mũ bảo hiểm phụ cho bạn đi nhờ</span>
           </label>
-          <p className="text-xs font-normal text-[#475569]">
-            Giúp bạn đi nhờ chuẩn bị trước nếu chưa có mũ cá nhân.
-          </p>
         </div>
 
         <div className="space-y-1.5">
@@ -245,8 +237,8 @@ export function CreateRideForm({
             onChange={(e) => setNote(e.target.value)}
             placeholder="Đợi ở trạm xe buýt cổng chính..."
           />
-          <p className="text-xs font-normal text-[#475569]">
-            Mô tả ngắn vị trí đứng hoặc lưu ý giờ giấc cho bạn đồng hành.
+          <p className="text-xs italic text-[#60758A]">
+            *Mô tả ngắn vị trí đứng hoặc lưu ý giờ giấc cho bạn đồng hành
           </p>
         </div>
 
@@ -254,13 +246,13 @@ export function CreateRideForm({
           <Button type="submit" disabled={loading} className="w-full">
             {loading ? "Đang đăng chuyến..." : "Đăng chuyến ngay"}
           </Button>
-          <p className="text-xs font-normal text-[#475569]">
-            Chuyến đi sẽ hiển thị ngay trên Bảng tin tìm chuyến nội khu.
+          <p className="text-xs italic text-[#60758A]">
+            *Chuyến đi sẽ hiển thị ngay trên Bảng tin tìm chuyến nội khu
           </p>
         </div>
 
         {notice && (
-          <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
+          <div className="rounded-[12px] bg-[#DDF5EF] p-3 text-xs font-bold text-[#087F72]">
             {notice}
           </div>
         )}
