@@ -91,7 +91,7 @@ export async function fetchAdminDashboardData(): Promise<
       supabase
         .from("conversations")
         .select(
-          "id, driver_id, passenger_id, pickup_hotspot_id, dropoff_hotspot_id, match_status, cancel_reason, created_at"
+          "id, driver_id, passenger_id, pickup_hotspot_id, dropoff_hotspot_id, match_status, cancel_tier, created_at"
         )
         .order("created_at", { ascending: false })
         .limit(500),
@@ -124,7 +124,7 @@ export async function fetchAdminDashboardData(): Promise<
     pickup_hotspot_id: number;
     dropoff_hotspot_id: number;
     match_status: MatchStatus;
-    cancel_reason: string | null;
+    cancel_tier: string | null;
     created_at: string;
   }>;
   const rawReports = (reportsRes.data || []) as Array<{
@@ -177,7 +177,7 @@ export async function fetchAdminDashboardData(): Promise<
     id: c.id,
     match_status: c.match_status,
     created_at: c.created_at,
-    cancel_reason: c.cancel_reason,
+    cancel_reason: c.cancel_tier ? `Mức hủy: ${c.cancel_tier}` : null,
     driver_name: profileMap.get(c.driver_id)?.full_name || "Chủ xe",
     passenger_name: profileMap.get(c.passenger_id)?.full_name || "Người đi cùng",
     origin_name: hotspotMap.get(c.pickup_hotspot_id) || `Điểm #${c.pickup_hotspot_id}`,
@@ -237,8 +237,9 @@ export async function fetchAdminDashboardData(): Promise<
 
   let rlsWarning: string | undefined;
   if (convsRes.error || reportsRes.error) {
+    const errDetail = convsRes.error?.message || reportsRes.error?.message || "";
     rlsWarning =
-      "Một số bảng chưa cấp quyền đọc toàn bộ cho ADMIN trên Supabase. Bấm nút 'Sao chép SQL cấp quyền' bên phải và chạy trong Supabase SQL Editor.";
+      `Một số bảng chưa cấp quyền đọc toàn bộ cho ADMIN trên Supabase (${errDetail}). Bấm nút 'Sao chép SQL cấp quyền' bên phải và chạy trong Supabase SQL Editor.`;
   }
 
   return {

@@ -80,6 +80,13 @@ drop policy if exists "Admin can read all conversations" on public.conversations
 create policy "Admin can read all conversations" on public.conversations for select to authenticated
   using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'));
 
+drop policy if exists "Reporter or admin can read incident reports" on public.incident_reports;
+create policy "Reporter or admin can read incident reports" on public.incident_reports for select to authenticated
+  using (
+    reporter_id = auth.uid()
+    or exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN')
+  );
+
 drop policy if exists "Admin can update incident reports" on public.incident_reports;
 create policy "Admin can update incident reports" on public.incident_reports for update to authenticated
   using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'))
