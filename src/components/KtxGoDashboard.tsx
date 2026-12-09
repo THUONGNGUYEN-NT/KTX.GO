@@ -318,20 +318,12 @@ export function KtxGoDashboard({
 
         {/* Bottom Campus Photo Card & Student Logout Button */}
         <div className="space-y-3 border-t border-[#EEF2F6] p-4">
-          <div className="overflow-hidden rounded-[14px] border border-[#E2EAF2] bg-[#F2F6FA]">
+          <div className="overflow-hidden rounded-[14px] border border-[#E2EAF2]">
             <img
               src={`${BASE_PATH}/images/ktx-sidebar.jpg`}
               alt="Ký túc xá ĐHQG-HCM"
-              className="h-24 w-full object-cover"
+              className="h-28 w-full object-cover"
             />
-            <div className="px-3 py-2">
-              <p className="text-[11px] font-semibold text-[#182B43]">
-                KTX Khu A &amp; Khu B
-              </p>
-              <p className="text-[10px] text-[#60758A]">
-                Nội khu ĐHQG TP.HCM
-              </p>
-            </div>
           </div>
 
           <button
