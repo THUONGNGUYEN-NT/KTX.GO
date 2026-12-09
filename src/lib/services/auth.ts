@@ -22,20 +22,32 @@ export async function sendStudentOtp(email: string): Promise<ActionResult> {
     return {
       ok: false,
       message:
-        "Vui lòng sử dụng Email sinh viên thuộc hệ thống ĐHQG-HCM (VD: @hcmut.edu.vn, @gm.uit.edu.vn, @st.uel.edu.vn, @hcmus.edu.vn, @hcmiu.edu.vn, @hcmussh.edu.vn...).",
+        "Chỉ chấp nhận email có đuôi .edu sau @ (VD: @gm.uit.edu.vn, @hcmut.edu.vn, @...edu).",
     };
   }
 
   const supabase = createClient();
-  const { error } = await supabase.auth.signInWithOtp({
-    email: cleanEmail,
-    options: { shouldCreateUser: true },
+  const { data, error } = await supabase.functions.invoke("email-otp", {
+    body: { action: "send", email: cleanEmail },
   });
 
-  if (error) return { ok: false, message: error.message };
+  if (error) {
+    return {
+      ok: false,
+      message: error.message || "Không thể kết nối dịch vụ gửi OTP.",
+    };
+  }
+  if (!data?.ok) {
+    return {
+      ok: false,
+      message: data?.message || "Không thể gửi mã OTP.",
+    };
+  }
   return {
     ok: true,
-    message: "Đã gửi mã OTP 6 số tới Email sinh viên của bạn.",
+    message:
+      data.message ||
+      "Đã gửi mã OTP 6 số tới Email .edu của bạn (hiệu lực 5 phút).",
   };
 }
 
@@ -71,20 +83,36 @@ export async function verifyStudentOtp(
   token: string
 ): Promise<ActionResult<{ needsOnboarding: boolean }>> {
   const cleanEmail = email.trim().toLowerCase();
-  const cleanToken = token.trim();
+  const cleanToken = token.replace(/\s+/g, "").trim();
 
   if (!isAllowedStudentEmail(cleanEmail)) {
-    return { ok: false, message: "Email không thuộc danh sách tên miền ĐHQG-HCM." };
+    return { ok: false, message: "Chỉ chấp nhận email có đuôi .edu sau @." };
   }
   if (!cleanToken) {
     return { ok: false, message: "Vui lòng nhập mã OTP." };
   }
 
   const supabase = createClient();
+  const { data: fnData, error: fnErr } = await supabase.functions.invoke(
+    "email-otp",
+    {
+      body: { action: "verify", email: cleanEmail, otp: cleanToken },
+    }
+  );
+
+  if (fnErr || !fnData?.ok || !fnData?.tokenHash) {
+    return {
+      ok: false,
+      message:
+        fnErr?.message ||
+        fnData?.message ||
+        "Mã OTP không hợp lệ hoặc đã hết hạn.",
+    };
+  }
+
   const { data, error } = await supabase.auth.verifyOtp({
-    email: cleanEmail,
-    token: cleanToken,
-    type: "email",
+    token_hash: fnData.tokenHash,
+    type: "magiclink",
   });
 
   if (error || !data.user) {
@@ -93,6 +121,8 @@ export async function verifyStudentOtp(
       message: error?.message || "Mã OTP không hợp lệ hoặc đã hết hạn.",
     };
   }
+
+  setBrowserSessionUid(null);
 
   const { data: profile } = await supabase
     .from("profiles")
@@ -119,7 +149,7 @@ export async function signInWithPassword(
   if (!isAllowedStudentEmail(cleanEmail)) {
     return {
       ok: false,
-      message: "Vui lòng dùng Email thuộc hệ thống ĐHQG-HCM (.edu.vn).",
+      message: "Chỉ chấp nhận email có đuôi .edu sau @.",
     };
   }
 
