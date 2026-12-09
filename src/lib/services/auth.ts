@@ -88,8 +88,8 @@ export async function verifyStudentOtp(
   if (!isAllowedStudentEmail(cleanEmail)) {
     return { ok: false, message: "Chỉ chấp nhận email có đuôi .edu sau @." };
   }
-  if (!cleanToken) {
-    return { ok: false, message: "Vui lòng nhập mã OTP." };
+  if (!/^\d{6,8}$/.test(cleanToken)) {
+    return { ok: false, message: "Vui lòng nhập đúng mã OTP gồm 6 chữ số trong Email." };
   }
 
   const supabase = createClient();
@@ -122,21 +122,23 @@ export async function verifyStudentOtp(
     };
   }
 
+  const verifiedUser = data.user;
+
   setBrowserSessionUid(null);
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("id")
-    .eq("id", data.user.id)
+    .eq("id", verifiedUser.id)
     .maybeSingle();
 
   if (profile) {
-    await issueSessionTokenForUser(data.user.id);
+    await issueSessionTokenForUser(verifiedUser.id);
   }
 
   return {
     ok: true,
-    message: "Xác thực thành công!",
+    message: "Xác thực mã OTP thành công!",
     data: { needsOnboarding: !profile },
   };
 }
