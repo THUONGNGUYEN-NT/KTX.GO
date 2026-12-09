@@ -248,8 +248,8 @@ export default function HomePage() {
           <div className="grid grid-cols-2 gap-3 bg-[#087F72] p-3">
             <div className="overflow-hidden rounded-[12px] bg-[#FFFFFF]">
               <img
-                src={`${BASE_PATH}/images/ktx-dhqg.jpg?v=2`}
-                alt="Sinh viên Ký túc xá ĐHQG-HCM"
+                src={`${BASE_PATH}/images/ktx-dhqg.jpg?v=3`}
+                alt="Trung tâm Quản lý Ký túc xá ĐHQG-HCM"
                 className="h-32 w-full object-cover"
               />
               <p className="px-2.5 py-2 text-xs font-semibold text-[#182B43]">
@@ -258,8 +258,8 @@ export default function HomePage() {
             </div>
             <div className="overflow-hidden rounded-[12px] bg-[#FFFFFF]">
               <img
-                src={`${BASE_PATH}/images/lang-dai-hoc.jpg?v=2`}
-                alt="Đại học Quốc gia TP.HCM"
+                src={`${BASE_PATH}/images/lang-dai-hoc.jpg?v=3`}
+                alt="Khu đô thị Đại học Quốc gia TP.HCM"
                 className="h-32 w-full object-cover"
               />
               <p className="px-2.5 py-2 text-xs font-semibold text-[#182B43]">

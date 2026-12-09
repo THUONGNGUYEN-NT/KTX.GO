@@ -320,7 +320,7 @@ export function KtxGoDashboard({
         <div className="space-y-3 border-t border-[#EEF2F6] p-4">
           <div className="overflow-hidden rounded-[14px] border border-[#E2EAF2] bg-[#F2F6FA]">
             <img
-              src={`${BASE_PATH}/images/ktx-dhqg.jpg?v=2`}
+              src={`${BASE_PATH}/images/ktx-sidebar.jpg`}
               alt="Ký túc xá ĐHQG-HCM"
               className="h-24 w-full object-cover"
             />
