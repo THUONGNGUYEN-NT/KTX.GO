@@ -34,6 +34,7 @@ import {
   Phone,
   PhoneOff,
   ShieldCheck,
+  LogOut,
 } from "lucide-react";
 import {
   changePersonalPassword,
@@ -315,13 +316,13 @@ export function KtxGoDashboard({
           </nav>
         </div>
 
-        {/* Bottom Campus Photo Card */}
-        <div className="p-4">
+        {/* Bottom Campus Photo Card & Student Logout Button */}
+        <div className="space-y-3 border-t border-[#EEF2F6] p-4">
           <div className="overflow-hidden rounded-[14px] border border-[#E2EAF2] bg-[#F2F6FA]">
             <img
               src={`${BASE_PATH}/images/ktx-dhqg.jpg`}
               alt="Ký túc xá ĐHQG-HCM"
-              className="h-28 w-full object-cover"
+              className="h-24 w-full object-cover"
             />
             <div className="px-3 py-2">
               <p className="text-[11px] font-semibold text-[#182B43]">
@@ -332,6 +333,18 @@ export function KtxGoDashboard({
               </p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              await signOut();
+              onSignedOut?.();
+            }}
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-[12px] border border-[#E76F75]/35 bg-[#FFFFFF] px-3.5 text-[13.5px] font-semibold text-[#C8434A] transition-colors hover:bg-[#E76F75]/10"
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span>Đăng xuất</span>
+          </button>
         </div>
       </aside>
 

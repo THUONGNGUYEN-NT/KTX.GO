@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import type { ActionResult } from "@/lib/services/auth";
-import type { DormZone, MatchStatus } from "@/types/database";
+import type { DormZone, Gender, MatchStatus } from "@/types/database";
 
 export interface AdminOverviewStats {
   totalRidesPosted: number;
@@ -17,6 +17,7 @@ export interface AdminOverviewStats {
   pendingReports: number;
   resolvedReports: number;
   totalUsers: number;
+  pendingRegistrations: number;
   khuAUsers: number;
   khuBUsers: number;
   lockedOrBannedUsers: number;
@@ -39,12 +40,17 @@ export interface AdminManagedUser {
   student_email: string;
   university: string;
   dorm_zone: DormZone;
+  gender: Gender;
+  is_verified_student: boolean;
+  license_plate: string | null;
+  vehicle_desc: string | null;
   trust_score: number;
   yellow_cancel_count_month: number;
   no_show_count: number;
   locked_until: string | null;
   is_permanently_banned: boolean;
   role: "USER" | "ADMIN";
+  created_at: string;
 }
 
 export interface AdminIncidentReport {
@@ -99,7 +105,7 @@ export async function fetchAdminDashboardData(): Promise<
       supabase
         .from("profiles")
         .select(
-          "id, full_name, student_email, university, dorm_zone, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role"
+          "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
         )
         .order("created_at", { ascending: false })
         .limit(500),
@@ -156,6 +162,10 @@ export async function fetchAdminDashboardData(): Promise<
   const resolvedReports = rawReports.length - pendingReports;
 
   const studentProfiles = profiles.filter((p) => p.role !== "ADMIN");
+  const pendingRegistrations = studentProfiles.filter(
+    (p) => !p.is_verified_student && !p.is_permanently_banned
+  ).length;
+
   const nowMs = Date.now();
   const lockedOrBannedUsers = studentProfiles.filter(
     (p) =>
@@ -215,21 +225,65 @@ export async function fetchAdminDashboardData(): Promise<
     pendingReports,
     resolvedReports,
     totalUsers: studentProfiles.length,
-    khuAUsers: studentProfiles.filter((p) => p.dorm_zone === "KHU_A").length,
-    khuBUsers: studentProfiles.filter((p) => p.dorm_zone === "KHU_B").length,
+    pendingRegistrations,
+    khuAUsers: studentProfiles.filter(
+      (p) => p.dorm_zone === "KHU_A" && p.is_verified_student
+    ).length,
+    khuBUsers: studentProfiles.filter(
+      (p) => p.dorm_zone === "KHU_B" && p.is_verified_student
+    ).length,
     lockedOrBannedUsers,
   };
 
   let rlsWarning: string | undefined;
   if (convsRes.error || reportsRes.error) {
     rlsWarning =
-      "Một số bảng chưa cấp quyền đọc toàn bộ cho ADMIN trên Supabase. Hãy chạy file supabase/migrations/0002_admin_dashboard_rls.sql trong Supabase SQL Editor.";
+      "Một số bảng chưa cấp quyền đọc toàn bộ cho ADMIN trên Supabase. Bấm nút 'Sao chép SQL cấp quyền' bên phải và chạy trong Supabase SQL Editor.";
   }
 
   return {
     ok: true,
     message: "OK",
     data: { stats, trips, reports, users: studentProfiles, rlsWarning },
+  };
+}
+
+export async function approveStudentRegistration(
+  userId: string
+): Promise<ActionResult> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      is_verified_student: true,
+      is_permanently_banned: false,
+      locked_until: null,
+    })
+    .eq("id", userId);
+
+  if (error) return { ok: false, message: error.message };
+  return {
+    ok: true,
+    message: "Đã phê duyệt đăng ký! Tài khoản sinh viên đã được kích hoạt.",
+  };
+}
+
+export async function rejectStudentRegistration(
+  userId: string
+): Promise<ActionResult> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      is_verified_student: false,
+      is_permanently_banned: true,
+    })
+    .eq("id", userId);
+
+  if (error) return { ok: false, message: error.message };
+  return {
+    ok: true,
+    message: "Đã từ chối và khóa hồ sơ đăng ký này.",
   };
 }
 

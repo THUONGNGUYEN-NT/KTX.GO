@@ -150,16 +150,25 @@ export function CreateRideForm({
         <div className="space-y-2">
           <Label htmlFor="departure-time">Giờ xuất phát</Label>
           <div className="grid grid-cols-3 gap-2">
-            {QUICK_SHIFT_TIMES.map((time) => (
-              <Button
-                key={time}
-                variant="subtle"
-                onClick={() => setDepartureLocal(getDefaultDateTimeLocal(time))}
-                className="py-2"
-              >
-                {time}
-              </Button>
-            ))}
+            {QUICK_SHIFT_TIMES.map((time) => {
+              const currentClock = departureLocal.split("T")[1]?.slice(0, 5);
+              const isSelected = currentClock === time;
+              return (
+                <button
+                  key={time}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setDepartureLocal(getDefaultDateTimeLocal(time))}
+                  className={`inline-flex h-10 items-center justify-center rounded-[12px] border text-[14px] font-bold transition-all ${
+                    isSelected
+                      ? "border-[#008F78] bg-[#008F78] text-[#FFFFFF] shadow-[0_2px_8px_rgba(0,143,120,0.28)] ring-2 ring-[#008F78]/30"
+                      : "border-[#DCE5EE] bg-[#F2F6FA] text-[#182B43] hover:border-[#008F78]/50 hover:bg-[#DDF5EF]/60"
+                  }`}
+                >
+                  {time}
+                </button>
+              );
+            })}
           </div>
           <Input
             id="departure-time"
@@ -168,8 +177,8 @@ export function CreateRideForm({
             value={departureLocal}
             onChange={(e) => setDepartureLocal(e.target.value)}
           />
-          <p className="text-xs font-normal text-[#475569]">
-            Chọn nhanh theo ca học phổ biến hoặc tự chỉnh giờ chính xác.
+          <p className="text-xs font-normal text-[#60758A]">
+            Khung giờ đang chọn sẽ được tô sáng màu xanh để dễ đối chiếu.
           </p>
         </div>
 

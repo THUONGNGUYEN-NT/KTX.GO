@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Clock, MailCheck, ShieldCheck, UserPlus, LogIn } from "lucide-react";
 import {
   completeOnboarding,
   sendStudentOtp,
@@ -9,7 +10,7 @@ import {
   verifyStudentOtp,
 } from "@/lib/services/auth";
 import { extractInfoFromImage } from "@/lib/services/ai";
-import { UNIVERSITIES } from "@/lib/constants/domains";
+import { isAllowedStudentEmail, UNIVERSITIES } from "@/lib/constants/domains";
 import type { DormZone, Gender } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -38,15 +39,23 @@ export function AuthOnboarding({
   onSuccess,
 }: AuthOnboardingProps) {
   const router = useRouter();
-  const [step, setStep] = useState<"LOGIN" | "OTP" | "ONBOARDING">(initialStep);
+  const [entryTab, setEntryTab] = useState<"SIGN_IN" | "REGISTER">(
+    initialStep === "ONBOARDING" ? "REGISTER" : "SIGN_IN"
+  );
+  const [step, setStep] = useState<
+    "LOGIN" | "REGISTER_EMAIL" | "OTP" | "ONBOARDING" | "PENDING_APPROVAL"
+  >(initialStep);
   const [authMode, setAuthMode] = useState<"PASSWORD" | "OTP">("PASSWORD");
   const [email, setEmail] = useState(userEmail);
   const [password, setPassword] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [regConfirmPassword, setRegConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Onboarding state
+  // Onboarding / Registration personal details
   const [fullName, setFullName] = useState("");
   const [studentId, setStudentId] = useState("");
   const [university, setUniversity] = useState<string>(UNIVERSITIES[0]);
@@ -58,15 +67,27 @@ export function AuthOnboarding({
   const [vehicleDesc, setVehicleDesc] = useState("");
   const [driverSafetyPledged, setDriverSafetyPledged] = useState(false);
 
-  const handleSendOtp = async (e: React.FormEvent) => {
+  const switchEntryTab = (target: "SIGN_IN" | "REGISTER") => {
+    setEntryTab(target);
+    setNotice(null);
+    setIsError(false);
+    setOtp("");
+    setStep(target === "SIGN_IN" ? "LOGIN" : "REGISTER_EMAIL");
+  };
+
+  const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setNotice(null);
+    setIsError(false);
+
     if (authMode === "PASSWORD") {
       const res = await signInWithPassword(email, password);
+      setIsError(!res.ok);
       setNotice(res.message);
       if (res.ok) {
         if (res.data?.needsOnboarding) {
+          setEntryTab("REGISTER");
           setStep("ONBOARDING");
         } else if (onSuccess) {
           onSuccess();
@@ -79,8 +100,49 @@ export function AuthOnboarding({
     }
 
     const res = await sendStudentOtp(email);
+    setIsError(!res.ok);
     setNotice(res.message);
     if (res.ok) setStep("OTP");
+    setLoading(false);
+  };
+
+  const handleRegisterSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    setIsError(false);
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.endsWith(".edu.vn") || !isAllowedStudentEmail(cleanEmail)) {
+      setIsError(true);
+      setNotice(
+        "Đăng ký bắt buộc sử dụng email sinh viên đuôi .edu.vn thuộc 24 trường hợp tác với KTX ĐHQG-HCM."
+      );
+      return;
+    }
+
+    if (regPassword.trim().length < 6) {
+      setIsError(true);
+      setNotice("Mật khẩu đăng ký phải có ít nhất 6 ký tự.");
+      return;
+    }
+
+    if (regPassword.trim() !== regConfirmPassword.trim()) {
+      setIsError(true);
+      setNotice("Xác nhận mật khẩu không khớp.");
+      return;
+    }
+
+    setLoading(true);
+    const res = await sendStudentOtp(cleanEmail);
+    setIsError(!res.ok);
+    setNotice(
+      res.ok
+        ? `Hệ thống đã tự động gửi mã OTP 6 số tới ${cleanEmail}. Vui lòng nhập mã để tiếp tục điền hồ sơ.`
+        : res.message
+    );
+    if (res.ok) {
+      setStep("OTP");
+    }
     setLoading(false);
   };
 
@@ -88,7 +150,9 @@ export function AuthOnboarding({
     e.preventDefault();
     setLoading(true);
     setNotice(null);
+    setIsError(false);
     const res = await verifyStudentOtp(email, otp);
+    setIsError(!res.ok);
     setNotice(res.message);
     if (res.ok) {
       if (res.data?.needsOnboarding) {
@@ -106,6 +170,7 @@ export function AuthOnboarding({
     e.preventDefault();
     setLoading(true);
     setNotice(null);
+    setIsError(false);
     const res = await completeOnboarding({
       fullName,
       studentId,
@@ -117,27 +182,56 @@ export function AuthOnboarding({
       licensePlate,
       vehicleDesc,
       driverSafetyPledged,
+      password: regPassword.trim() || undefined,
     });
+    setIsError(!res.ok);
     setNotice(res.message);
     if (res.ok) {
-      if (onSuccess) {
-        onSuccess();
-      } else {
-        router.refresh();
-      }
+      setStep("PENDING_APPROVAL");
     }
     setLoading(false);
   };
 
   return (
     <Card className="space-y-4">
+      {/* Top Switcher: Đăng nhập vs Đăng ký */}
+      {(step === "LOGIN" || step === "REGISTER_EMAIL") && (
+        <div className="grid grid-cols-2 gap-1.5 rounded-[12px] bg-[#F2F6FA] p-1">
+          <button
+            type="button"
+            onClick={() => switchEntryTab("SIGN_IN")}
+            className={`inline-flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold transition-all ${
+              entryTab === "SIGN_IN"
+                ? "bg-[#FFFFFF] text-[#008F78] shadow-xs"
+                : "text-[#60758A] hover:text-[#182B43]"
+            }`}
+          >
+            <LogIn className="h-4 w-4" />
+            Đăng nhập
+          </button>
+          <button
+            type="button"
+            onClick={() => switchEntryTab("REGISTER")}
+            className={`inline-flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold transition-all ${
+              entryTab === "REGISTER"
+                ? "bg-[#FFFFFF] text-[#008F78] shadow-xs"
+                : "text-[#60758A] hover:text-[#182B43]"
+            }`}
+          >
+            <UserPlus className="h-4 w-4" />
+            Đăng ký
+          </button>
+        </div>
+      )}
+
+      {/* ==================== TAB 1: ĐĂNG NHẬP ==================== */}
       {step === "LOGIN" && (
-        <form onSubmit={handleSendOtp} className="space-y-4">
+        <form onSubmit={handleSignInSubmit} className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-[#0f172a]">
+            <h2 className="text-lg font-bold text-[#182B43]">
               Đăng nhập bằng Email sinh viên
             </h2>
-            <p className="mt-1 text-xs font-normal text-[#475569]">
+            <p className="mt-1 text-xs font-normal text-[#60758A]">
               Chỉ chấp nhận email .edu.vn thuộc danh sách 24 trường hợp tác với KTX ĐHQG-HCM để đảm bảo an toàn nội bộ.
             </p>
           </div>
@@ -145,21 +239,20 @@ export function AuthOnboarding({
           <div className="space-y-1.5">
             <div className="grid grid-cols-2 gap-2">
               <Button
+                type="button"
                 variant={authMode === "PASSWORD" ? "primary" : "subtle"}
                 onClick={() => setAuthMode("PASSWORD")}
               >
-                Mật khẩu (Test)
+                Mật khẩu
               </Button>
               <Button
+                type="button"
                 variant={authMode === "OTP" ? "primary" : "subtle"}
                 onClick={() => setAuthMode("OTP")}
               >
                 Mã OTP Email
               </Button>
             </div>
-            <p className="text-xs font-normal text-[#475569]">
-              Chọn Mật khẩu (Test) để thử nhanh bằng tài khoản mẫu, hoặc Mã OTP Email để xác thực thật.
-            </p>
           </div>
 
           <div className="space-y-1.5">
@@ -171,12 +264,12 @@ export function AuthOnboarding({
                     type="button"
                     onClick={() => {
                       setEmail(acc.email);
-                      setPassword("12345");
+                      setPassword("123456");
                     }}
                     className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                       email === acc.email
-                        ? "bg-[#0f766e] text-white"
-                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                        ? "bg-[#008F78] text-white"
+                        : "border border-[#DCE5EE] bg-[#F2F6FA] text-[#182B43] hover:bg-[#DDF5EF]"
                     }`}
                   >
                     {acc.label}
@@ -193,11 +286,11 @@ export function AuthOnboarding({
               onChange={(e) => setEmail(e.target.value)}
               placeholder="minhanh@st.uel.edu.vn"
             />
-            <p className="text-xs font-normal text-[#475569]">
-              {authMode === "PASSWORD"
-                ? "Chọn nhanh 1 trong 5 tài khoản mẫu ở trên (mật khẩu: 12345)."
-                : "Hệ thống sẽ gửi mã OTP 6 số tới hộp thư sinh viên của bạn."}
-            </p>
+            {authMode === "OTP" && (
+              <p className="text-xs font-normal text-[#60758A]">
+                Hệ thống sẽ gửi mã OTP 6 số tới hộp thư sinh viên của bạn.
+              </p>
+            )}
           </div>
 
           {authMode === "PASSWORD" && (
@@ -209,37 +302,88 @@ export function AuthOnboarding({
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="12345"
+                placeholder="Nhập mật khẩu của bạn"
               />
-              <p className="text-xs font-normal text-[#475569]">
-                Mật khẩu mặc định cho toàn bộ 5 tài khoản mẫu là 12345.
-              </p>
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <Button type="submit" disabled={loading} className="w-full">
-              {loading
-                ? "Đang xử lý..."
-                : authMode === "PASSWORD"
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading
+              ? "Đang xử lý..."
+              : authMode === "PASSWORD"
                 ? "Đăng nhập ngay"
                 : "Nhận mã OTP qua Email"}
-            </Button>
-            <p className="text-xs font-normal text-[#475569]">
-              Miễn phí 100% cho sinh viên KTX Khu A và Khu B.
-            </p>
-          </div>
+          </Button>
         </form>
       )}
 
+      {/* ==================== TAB 2: ĐĂNG KÝ TÀI KHOẢN MỚI ==================== */}
+      {step === "REGISTER_EMAIL" && (
+        <form onSubmit={handleRegisterSendOtp} className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-[#182B43]">
+              Đăng ký tài khoản Sinh viên mới
+            </h2>
+            <p className="mt-1 text-xs font-normal text-[#60758A]">
+              Bắt buộc dùng email đuôi <strong>.edu.vn</strong> thuộc 24 trường hợp tác. Hệ thống sẽ tự động gửi mã OTP xác thực email trước khi điền thông tin cá nhân và gửi Cán bộ duyệt.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="register-email">Email sinh viên (.edu.vn) *</Label>
+            <Input
+              id="register-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="mssv@gm.uit.edu.vn / ten@hcmut.edu.vn..."
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="register-pass">Tạo mật khẩu *</Label>
+              <Input
+                id="register-pass"
+                type="password"
+                required
+                minLength={6}
+                value={regPassword}
+                onChange={(e) => setRegPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="register-pass-confirm">Nhập lại mật khẩu *</Label>
+              <Input
+                id="register-pass-confirm"
+                type="password"
+                required
+                minLength={6}
+                value={regConfirmPassword}
+                onChange={(e) => setRegConfirmPassword(e.target.value)}
+                placeholder="Xác nhận mật khẩu"
+              />
+            </div>
+          </div>
+
+          <Button type="submit" disabled={loading} className="w-full">
+            <MailCheck className="h-4 w-4" />
+            {loading ? "Đang gửi mã OTP..." : "Tiếp tục & Nhận mã OTP xác thực"}
+          </Button>
+        </form>
+      )}
+
+      {/* ==================== BƯỚC NHẬP OTP ==================== */}
       {step === "OTP" && (
         <form onSubmit={handleVerifyOtp} className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-[#0f172a]">
+            <h2 className="text-lg font-bold text-[#182B43]">
               Nhập mã xác thực OTP
             </h2>
-            <p className="mt-1 text-xs font-normal text-[#475569]">
-              Mã 6 số đã được gửi tới {email}. Kiểm tra cả mục Spam nếu chưa thấy.
+            <p className="mt-1 text-xs font-normal text-[#60758A]">
+              Mã xác thực đã được tự động gửi tới <strong>{email}</strong>. Kiểm tra cả hộp thư Quảng cáo / Spam nếu chưa thấy.
             </p>
           </div>
 
@@ -252,50 +396,47 @@ export function AuthOnboarding({
               required
               value={otp}
               onChange={(e) => setOtp(e.target.value)}
-              placeholder="123456"
+              placeholder="Nhập mã 6 chữ số"
             />
-            <p className="text-xs font-normal text-[#475569]">
-              Mã OTP có hiệu lực trong vòng 60 phút kể từ lúc nhận.
-            </p>
           </div>
 
-          <div className="space-y-1.5">
-            <Button type="submit" disabled={loading} className="w-full">
-              {loading ? "Đang xác thực..." : "Xác nhận mã OTP"}
-            </Button>
-            <p className="text-xs font-normal text-[#475569]">
-              Sau khi xác thực, tài khoản mới sẽ chuyển sang bước khai báo hồ sơ KTX.
-            </p>
-          </div>
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? "Đang xác thực..." : "Xác nhận mã OTP & Tiếp tục"}
+          </Button>
 
-          <div className="space-y-1">
-            <Button
-              variant="subtle"
-              className="w-full"
-              onClick={() => setStep("LOGIN")}
-            >
-              Đổi địa chỉ Email khác
-            </Button>
-            <p className="text-xs font-normal text-[#475569]">
-              Quay lại bước nhập email nếu bạn gõ nhầm địa chỉ.
-            </p>
-          </div>
+          <Button
+            type="button"
+            variant="subtle"
+            className="w-full"
+            onClick={() =>
+              setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN")
+            }
+          >
+            Quay lại đổi địa chỉ Email khác
+          </Button>
         </form>
       )}
 
+      {/* ==================== BƯỚC ĐIỀN HỒ SƠ ĐĂNG KÝ ==================== */}
       {step === "ONBOARDING" && (
         <form onSubmit={handleCompleteOnboarding} className="space-y-4">
           <div>
-            <h2 className="text-lg font-bold text-[#0f172a]">
-              Hoàn tất hồ sơ Sinh viên KTX
+            <span className="inline-flex items-center gap-1 rounded-[8px] bg-[#DDF5EF] px-2.5 py-1 text-[11px] font-bold text-[#008F78]">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Đã xác thực OTP Email {email}
+            </span>
+            <h2 className="mt-2 text-lg font-bold text-[#182B43]">
+              Điền thông tin cá nhân người đăng ký
             </h2>
-            <p className="mt-1 text-xs font-normal text-[#475569]">
-              Thông tin giúp bạn đồng hành nhận diện chính xác khi gặp nhau tại điểm hẹn.
+            <p className="mt-1 text-xs font-normal text-[#60758A]">
+              Sau khi hoàn tất thông tin, hồ sơ sẽ được chuyển tới Cán bộ quản lý KTX để kiểm tra và phê duyệt kích hoạt.
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="scan-student-card">Quét ảnh Thẻ sinh viên bằng AI (tùy chọn)</Label>
+            <Label htmlFor="scan-student-card">
+              Quét ảnh Thẻ sinh viên bằng AI (tùy chọn)
+            </Label>
             <Input
               id="scan-student-card"
               type="file"
@@ -313,41 +454,34 @@ export function AuthOnboarding({
                 setLoading(false);
               }}
             />
-            <p className="text-xs font-normal text-[#475569]">
-              AI tự điền Họ tên và MSSV từ ảnh thẻ; ảnh gốc không lưu trữ lâu dài theo NĐ 13/2023.
-            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="full-name">Họ và tên *</Label>
+              <Input
+                id="full-name"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Nguyễn Văn A"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="student-id">Mã số sinh viên (MSSV) *</Label>
+              <Input
+                id="student-id"
+                required
+                value={studentId}
+                onChange={(e) => setStudentId(e.target.value)}
+                placeholder="22520001"
+              />
+            </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="full-name">Họ và tên</Label>
-            <Input
-              id="full-name"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Nguyễn Văn A"
-            />
-            <p className="text-xs font-normal text-[#475569]">
-              Dùng tên thật trên thẻ sinh viên để dễ đối chiếu khi đón xe.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="student-id">Mã số sinh viên (MSSV)</Label>
-            <Input
-              id="student-id"
-              required
-              value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-              placeholder="22520001"
-            />
-            <p className="text-xs font-normal text-[#475569]">
-              MSSV được băm một chiều (student_id_hash) để chống tài khoản ảo theo NĐ 13/2023.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="university">Trường đang theo học</Label>
+            <Label htmlFor="university">Trường đang theo học *</Label>
             <Select
               id="university"
               value={university}
@@ -359,14 +493,11 @@ export function AuthOnboarding({
                 </option>
               ))}
             </Select>
-            <p className="text-xs font-normal text-[#475569]">
-              Hiển thị tên trường trên thẻ chuyến đi để tăng độ tin cậy nội bộ.
-            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="dorm-zone">Khu KTX</Label>
+              <Label htmlFor="dorm-zone">Khu KTX lưu trú *</Label>
               <Select
                 id="dorm-zone"
                 value={dormZone}
@@ -375,13 +506,10 @@ export function AuthOnboarding({
                 <option value="KHU_B">KTX Khu B</option>
                 <option value="KHU_A">KTX Khu A</option>
               </Select>
-              <p className="text-xs font-normal text-[#475569]">
-                Nơi bạn đang lưu trú.
-              </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="gender">Giới tính</Label>
+              <Label htmlFor="gender">Giới tính *</Label>
               <Select
                 id="gender"
                 value={gender}
@@ -391,29 +519,25 @@ export function AuthOnboarding({
                 <option value="NU">Nữ</option>
                 <option value="KHAC">Khác</option>
               </Select>
-              <p className="text-xs font-normal text-[#475569]">
-                Dùng cho bộ lọc cùng giới.
-              </p>
             </div>
           </div>
 
           {/* Khai báo Chủ xe */}
-          <div className="space-y-3 rounded-xl bg-[#f0fdfa] p-3">
-            <label className="flex items-start gap-2.5 text-sm font-bold text-[#0f172a]">
+          <div className="space-y-3 rounded-[12px] border border-[#C3EAE0] bg-[#DDF5EF]/50 p-3.5">
+            <label className="flex cursor-pointer items-start gap-2.5 text-sm font-bold text-[#182B43]">
               <Checkbox
                 checked={isDriver}
                 onChange={(e) => setIsDriver(e.target.checked)}
               />
-              <span>Tôi có xe máy và muốn đăng ký làm Chủ xe</span>
+              <span>Tôi có xe máy và muốn đăng ký thêm vai trò Chủ xe</span>
             </label>
-            <p className="text-xs font-normal text-[#475569]">
-              Bạn vẫn có thể đi nhờ xe của người khác bất kỳ lúc nào.
-            </p>
 
             {isDriver && (
               <div className="space-y-3 pt-1">
                 <div className="space-y-1.5">
-                  <Label htmlFor="scan-plate">Quét ảnh biển số xe bằng AI (tùy chọn)</Label>
+                  <Label htmlFor="scan-plate">
+                    Quét ảnh biển số xe bằng AI (tùy chọn)
+                  </Label>
                   <Input
                     id="scan-plate"
                     type="file"
@@ -432,97 +556,118 @@ export function AuthOnboarding({
                       setLoading(false);
                     }}
                   />
-                  <p className="text-xs font-normal text-[#475569]">
-                    Tự động nhận diện biển số và dòng xe từ ảnh chụp.
-                  </p>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="license-plate">Biển số xe thật</Label>
-                  <Input
-                    id="license-plate"
-                    required={isDriver}
-                    value={licensePlate}
-                    onChange={(e) => setLicensePlate(e.target.value)}
-                    placeholder="59X1-123.45"
-                    className="bg-white"
-                  />
-                  <p className="text-xs font-normal text-[#475569]">
-                    Hiển thị công khai trên bảng tin và link chia sẻ hành trình.
-                  </p>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="vehicle-desc">Dòng xe &amp; Màu xe</Label>
-                  <Input
-                    id="vehicle-desc"
-                    required={isDriver}
-                    value={vehicleDesc}
-                    onChange={(e) => setVehicleDesc(e.target.value)}
-                    placeholder="Vision Trắng"
-                    className="bg-white"
-                  />
-                  <p className="text-xs font-normal text-[#475569]">
-                    Giúp bạn đi nhờ nhận ra xe nhanh hơn tại cổng KTX.
-                  </p>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="flex items-start gap-2.5 text-sm font-normal text-[#0f172a]">
-                    <Checkbox
-                      checked={driverSafetyPledged}
-                      onChange={(e) => setDriverSafetyPledged(e.target.checked)}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="license-plate">Biển số xe thật *</Label>
+                    <Input
+                      id="license-plate"
+                      required={isDriver}
+                      value={licensePlate}
+                      onChange={(e) => setLicensePlate(e.target.value)}
+                      placeholder="59X1-123.45"
+                      className="bg-white"
                     />
-                    <span>
-                      Tôi cam kết có Giấy phép lái xe (A/A1), Giấy đăng ký xe và Bảo hiểm TNDS bắt buộc còn hiệu lực.
-                    </span>
-                  </label>
-                  <p className="text-xs font-normal text-[#475569]">
-                    Điều kiện bắt buộc để mở quyền đăng chuyến trên KTXGo.
-                  </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="vehicle-desc">Dòng xe &amp; Màu xe *</Label>
+                    <Input
+                      id="vehicle-desc"
+                      required={isDriver}
+                      value={vehicleDesc}
+                      onChange={(e) => setVehicleDesc(e.target.value)}
+                      placeholder="Vision Trắng"
+                      className="bg-white"
+                    />
+                  </div>
                 </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs font-medium text-[#182B43]">
+                  <Checkbox
+                    checked={driverSafetyPledged}
+                    onChange={(e) => setDriverSafetyPledged(e.target.checked)}
+                  />
+                  <span>
+                    Tôi cam kết có Giấy phép lái xe (A/A1), Giấy đăng ký xe và Bảo hiểm TNDS bắt buộc còn hiệu lực.
+                  </span>
+                </label>
               </div>
             )}
           </div>
 
-          {/* Tuyên bố miễn trừ trách nhiệm Trung tâm Quản lý KTX */}
-          <div className="space-y-2 rounded-xl bg-[#f1f5f9] p-3">
-            <p className="text-sm font-bold text-[#0f172a]">
-              Tuyên bố miễn trừ trách nhiệm (Trung tâm Quản lý KTX)
+          {/* Tuyên bố miễn trừ trách nhiệm */}
+          <div className="space-y-2 rounded-[12px] bg-[#F2F6FA] p-3.5">
+            <p className="text-xs font-bold text-[#182B43]">
+              Quy chế hoạt động &amp; Tuyên bố miễn trừ trách nhiệm (Trung tâm Quản lý KTX)
             </p>
-            <p className="text-xs font-normal text-[#475569]">
-              Trung tâm Quản lý KTX chỉ cung cấp nền tảng cầu nối thông tin giữa sinh viên, không kinh doanh vận tải và không thu phí. Hai sinh viên tự nguyện thỏa thuận và chịu trách nhiệm hoàn toàn về an toàn chuyến đi cũng như Luật Giao thông đường bộ.
+            <p className="text-xs leading-relaxed text-[#60758A]">
+              Trung tâm Quản lý KTX chỉ cung cấp nền tảng kết nối thông tin nội bộ giữa sinh viên, không kinh doanh vận tải và không thu phí. Hai sinh viên tự nguyện thỏa thuận và chịu trách nhiệm về an toàn chuyến đi theo Luật Giao thông đường bộ.
             </p>
-            <p className="text-xs font-normal text-[#475569]">
-              Quy định lưu trữ dữ liệu tin nhắn (NĐ 13/2023): Khi bạn thu hồi tin nhắn hoặc xóa đoạn chat, nội dung sẽ ẩn ngay khỏi giao diện của cả hai bên; tuy nhiên hệ thống tạm lưu trữ tối đa 30 ngày trong vùng bảo mật chỉ dành cho Quản trị viên xác minh khi có báo cáo quấy rối, lừa đảo hoặc vi phạm, sau đó tự động xóa vĩnh viễn.
-            </p>
-            <label className="flex items-start gap-2.5 pt-1 text-sm font-bold text-[#0f766e]">
+            <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs font-bold text-[#008F78]">
               <Checkbox
                 checked={tosAccepted}
                 onChange={(e) => setTosAccepted(e.target.checked)}
               />
               <span>
-                Tôi đã đọc và đồng ý với Quy chế hoạt động &amp; Tuyên bố miễn trừ trách nhiệm của Trung tâm Quản lý KTX
+                Tôi đã đọc và đồng ý với Quy chế hoạt động của Trung tâm Quản lý KTX
               </span>
             </label>
-            <p className="text-xs font-normal text-[#475569]">
-              Hệ thống sẽ lưu dấu thời gian xác nhận đồng ý (tos_accepted_at).
-            </p>
           </div>
 
-          <div className="space-y-1.5">
-            <Button type="submit" disabled={loading} className="w-full">
-              {loading ? "Đang tạo hồ sơ..." : "Hoàn tất & Vào Bảng tin"}
-            </Button>
-            <p className="text-xs font-normal text-[#475569]">
-              Điểm Uy Tín khởi tạo mặc định của bạn là 5.0.
-            </p>
-          </div>
+          <Button type="submit" disabled={loading} className="w-full">
+            <Clock className="h-4 w-4" />
+            {loading ? "Đang gửi hồ sơ..." : "Gửi hồ sơ & Chờ Cán bộ duyệt đăng ký"}
+          </Button>
         </form>
       )}
 
+      {/* ==================== BƯỚC CHỜ CÁN BỘ DUYỆT ==================== */}
+      {step === "PENDING_APPROVAL" && (
+        <div className="space-y-4 py-3 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F4B942]/20 text-[#9A6B06]">
+            <Clock className="h-7 w-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-bold text-[#182B43]">
+              Đã gửi hồ sơ đăng ký thành công!
+            </h2>
+            <p className="text-xs leading-relaxed text-[#60758A]">
+              Tài khoản <strong>{email}</strong> của bạn đang ở trạng thái chờ <strong>Cán bộ quản lý KTX</strong> kiểm tra và phê duyệt. Ngay khi được duyệt, bạn có thể sử dụng đầy đủ tính năng đi chung xe.
+            </p>
+          </div>
+
+          <Button
+            type="button"
+            disabled
+            className="w-full cursor-default bg-[#F4B942]/25 text-[#9A6B06] hover:bg-[#F4B942]/25 disabled:opacity-100"
+          >
+            <Clock className="h-4 w-4" />
+            Đang chờ Cán bộ duyệt đăng ký...
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              if (onSuccess) onSuccess();
+              else router.refresh();
+            }}
+            className="w-full"
+          >
+            Xem trạng thái phê duyệt tài khoản
+          </Button>
+        </div>
+      )}
+
       {notice && (
-        <div className="rounded-lg bg-[#ccf1eb] p-3 text-xs font-bold text-[#0f766e]">
+        <div
+          className={`rounded-[12px] p-3 text-xs font-semibold ${
+            isError
+              ? "border border-[#E76F75]/40 bg-[#E76F75]/10 text-[#C8434A]"
+              : "bg-[#DDF5EF] text-[#087F72]"
+          }`}
+        >
           {notice}
         </div>
       )}

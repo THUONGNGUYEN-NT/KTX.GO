@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -13,34 +13,36 @@ export default function AdminPage() {
   const [status, setStatus] = useState<"LOADING" | "DENIED" | "OK">("LOADING");
   const [adminProfile, setAdminProfile] = useState<Profile | null>(null);
 
-  useEffect(() => {
-    (async () => {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+  const loadAdmin = useCallback(async () => {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-      if (!user) {
-        setStatus("DENIED");
-        return;
-      }
+    if (!user) {
+      setStatus("DENIED");
+      return;
+    }
 
-      const { data: me } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
+    const { data: me } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
 
-      const typed = (me as Profile | null) ?? null;
-      if (!typed || typed.role !== "ADMIN") {
-        setStatus("DENIED");
-        return;
-      }
+    const typed = (me as Profile | null) ?? null;
+    if (!typed || typed.role !== "ADMIN") {
+      setStatus("DENIED");
+      return;
+    }
 
-      setAdminProfile(typed);
-      setStatus("OK");
-    })();
+    setAdminProfile(typed);
+    setStatus("OK");
   }, []);
+
+  useEffect(() => {
+    void loadAdmin();
+  }, [loadAdmin]);
 
   if (status === "LOADING") {
     return (
@@ -81,5 +83,5 @@ export default function AdminPage() {
     );
   }
 
-  return <AdminDashboard profile={adminProfile} />;
+  return <AdminDashboard profile={adminProfile} onRefresh={loadAdmin} />;
 }

@@ -607,7 +607,7 @@ export function RideFeed({
                   key={ride.id}
                   className="overflow-hidden rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-4 shadow-[0_2px_8px_rgba(24,43,67,0.04)] transition-all hover:border-[#008F78]/40 hover:shadow-[0_6px_16px_rgba(24,43,67,0.08)] sm:p-5"
                 >
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,190px)_minmax(0,1fr)_minmax(0,144px)] md:items-center md:gap-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,180px)_minmax(0,1fr)_minmax(0,176px)] md:items-center md:gap-4">
                     {/* COLUMN 1: Driver Profile & Verification */}
                     <div className="flex min-w-0 items-center justify-between gap-3 md:flex-col md:items-start">
                       <div className="flex w-full min-w-0 items-center gap-3">
@@ -722,21 +722,21 @@ export function RideFeed({
 
                       {/* CTA Button or Own-Ride Controls */}
                       {isOwnRide ? (
-                        <div className="flex flex-col items-end gap-1.5 md:items-stretch">
+                        <div className="flex flex-col items-end gap-1.5 md:w-full md:items-stretch">
                           <span className="text-center text-[11px] font-semibold text-[#087F72]">
                             Tin đăng của bạn
                           </span>
-                          <div className="flex items-center gap-1.5">
-                            <Button
-                              variant="outline"
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
                               onClick={() => setEditingRide(ride)}
-                              className="h-8 flex-1 px-2 text-[12px]"
+                              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF] px-2.5 text-[12.5px] font-semibold text-[#182B43] transition-colors hover:bg-[#F2F6FA]"
                             >
                               <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#008F78]" />
-                              Sửa
-                            </Button>
-                            <Button
-                              variant="danger"
+                              <span>Sửa</span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={async () => {
                                 if (!window.confirm("Xóa tin đăng này khỏi bảng tin?")) return;
                                 const res = await deleteMyRide(ride.id);
@@ -748,11 +748,11 @@ export function RideFeed({
                                   setErrorMsg(res.message);
                                 }
                               }}
-                              className="h-8 flex-1 px-2 text-[12px]"
+                              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E76F75]/35 bg-[#E76F75]/12 px-2.5 text-[12.5px] font-semibold text-[#C8434A] transition-colors hover:bg-[#E76F75]/20"
                             >
                               <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                              Xóa
-                            </Button>
+                              <span>Xóa</span>
+                            </button>
                           </div>
                         </div>
                       ) : (

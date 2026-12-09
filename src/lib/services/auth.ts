@@ -168,6 +168,7 @@ export interface OnboardingInput {
   licensePlate?: string;
   vehicleDesc?: string;
   driverSafetyPledged?: boolean;
+  password?: string;
 }
 
 export async function completeOnboarding(
@@ -276,6 +277,21 @@ export async function completeOnboarding(
     return { ok: false, message: "MSSV này đã được liên kết với một tài khoản khác." };
   }
 
+  if (input.password && input.password.trim().length > 0) {
+    if (input.password.trim().length < 6) {
+      return {
+        ok: false,
+        message: "Mật khẩu đăng ký phải có ít nhất 6 ký tự.",
+      };
+    }
+    const { error: passErr } = await supabase.auth.updateUser({
+      password: input.password.trim(),
+    });
+    if (passErr) {
+      return { ok: false, message: passErr.message };
+    }
+  }
+
   const { error } = await supabase.from("profiles").upsert(
     {
       id: user.id,
@@ -285,7 +301,7 @@ export async function completeOnboarding(
       university: input.university.trim(),
       dorm_zone: input.dormZone,
       gender: input.gender,
-      is_verified_student: true,
+      is_verified_student: false,
       license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
       vehicle_desc: input.isDriver ? input.vehicleDesc!.trim() : null,
       driver_safety_pledged: input.isDriver ? Boolean(input.driverSafetyPledged) : false,
@@ -295,7 +311,11 @@ export async function completeOnboarding(
   );
 
   if (error) return { ok: false, message: error.message };
-  return { ok: true, message: "Tạo hồ sơ sinh viên thành công!" };
+  await issueSessionTokenForUser(user.id);
+  return {
+    ok: true,
+    message: "Đã gửi hồ sơ đăng ký! Vui lòng chờ Cán bộ quản lý KTX phê duyệt.",
+  };
 }
 
 export async function updatePersonalProfile(input: {
