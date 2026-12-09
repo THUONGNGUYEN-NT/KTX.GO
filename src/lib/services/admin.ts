@@ -1,28 +1,262 @@
 import { createClient } from "@/lib/supabase/client";
 import type { ActionResult } from "@/lib/services/auth";
+import type { MatchStatus } from "@/types/database";
 
-export async function resolveAppeal(
+export interface AdminOverviewStats {
+  totalRidesPosted: number;
+  openRides: number;
+  totalTrips: number;
+  completedTrips: number;
+  inProgressTrips: number;
+  failedTrips: number;
+  cancelledTrips: number;
+  noShowTrips: number;
+  expiredTrips: number;
+  successRate: number;
+  totalReports: number;
+  pendingReports: number;
+  resolvedReports: number;
+  totalUsers: number;
+  lockedOrBannedUsers: number;
+}
+
+export interface AdminRecentTrip {
+  id: string;
+  match_status: MatchStatus;
+  created_at: string;
+  cancel_reason: string | null;
+  driver_name: string;
+  passenger_name: string;
+  origin_name: string;
+  dest_name: string;
+}
+
+export interface AdminIncidentReport {
+  id: string;
+  conversation_id: string;
+  reporter_id: string;
+  reporter_name: string;
+  reporter_email: string;
+  reporter_university: string;
+  accused_user_id: string | null;
+  accused_user_name: string | null;
+  reason: "NO_SHOW" | "UNSAFE" | "APPEAL" | "OTHER" | string;
+  evidence_image_url: string | null;
+  admin_resolution: string | null;
+  created_at: string;
+}
+
+export interface AdminDashboardData {
+  stats: AdminOverviewStats;
+  recentTrips: AdminRecentTrip[];
+  reports: AdminIncidentReport[];
+  rlsWarning?: string;
+}
+
+export async function fetchAdminDashboardData(): Promise<
+  ActionResult<AdminDashboardData>
+> {
+  const supabase = createClient();
+
+  const [
+    ridesRes,
+    convsRes,
+    reportsRes,
+    profilesRes,
+    hotspotsRes,
+  ] = await Promise.all([
+    supabase
+      .from("rides")
+      .select("id, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("conversations")
+      .select(
+        "id, driver_id, passenger_id, pickup_hotspot_id, dropoff_hotspot_id, match_status, cancel_reason, created_at"
+      )
+      .order("created_at", { ascending: false })
+      .limit(500),
+    supabase
+      .from("incident_reports")
+      .select(
+        "id, conversation_id, reporter_id, reason, evidence_image_url, admin_resolution, created_at"
+      )
+      .order("created_at", { ascending: false })
+      .limit(100),
+    supabase
+      .from("profiles")
+      .select(
+        "id, full_name, student_email, university, is_permanently_banned, locked_until"
+      )
+      .limit(500),
+    supabase.from("hotspots").select("id, name"),
+  ]);
+
+  const rides = (ridesRes.data || []) as Array<{
+    id: string;
+    status: string;
+    created_at: string;
+  }>;
+  const convs = (convsRes.data || []) as Array<{
+    id: string;
+    driver_id: string;
+    passenger_id: string;
+    pickup_hotspot_id: number;
+    dropoff_hotspot_id: number;
+    match_status: MatchStatus;
+    cancel_reason: string | null;
+    created_at: string;
+  }>;
+  const rawReports = (reportsRes.data || []) as Array<{
+    id: string;
+    conversation_id: string;
+    reporter_id: string;
+    reason: string;
+    evidence_image_url: string | null;
+    admin_resolution: string | null;
+    created_at: string;
+  }>;
+  const profiles = (profilesRes.data || []) as Array<{
+    id: string;
+    full_name: string;
+    student_email: string;
+    university: string;
+    is_permanently_banned: boolean;
+    locked_until: string | null;
+  }>;
+  const hotspots = (hotspotsRes.data || []) as Array<{
+    id: number;
+    name: string;
+  }>;
+
+  const profileMap = new Map(profiles.map((p) => [p.id, p]));
+  const hotspotMap = new Map(hotspots.map((h) => [h.id, h.name]));
+  const convMap = new Map(convs.map((c) => [c.id, c]));
+
+  const completedTrips = convs.filter((c) => c.match_status === "COMPLETED").length;
+  const cancelledTrips = convs.filter((c) => c.match_status === "CANCELLED").length;
+  const noShowTrips = convs.filter((c) => c.match_status === "NO_SHOW").length;
+  const expiredTrips = convs.filter((c) => c.match_status === "EXPIRED").length;
+  const inProgressTrips = convs.filter(
+    (c) => c.match_status === "CHATTING" || c.match_status === "CONFIRMED"
+  ).length;
+  const failedTrips = cancelledTrips + noShowTrips + expiredTrips;
+  const finishedTrips = completedTrips + failedTrips;
+  const successRate =
+    finishedTrips > 0 ? Math.round((completedTrips / finishedTrips) * 100) : 0;
+
+  const pendingReports = rawReports.filter((r) => !r.admin_resolution).length;
+  const resolvedReports = rawReports.length - pendingReports;
+
+  const nowMs = Date.now();
+  const lockedOrBannedUsers = profiles.filter(
+    (p) =>
+      p.is_permanently_banned ||
+      (p.locked_until && new Date(p.locked_until).getTime() > nowMs)
+  ).length;
+
+  const recentTrips: AdminRecentTrip[] = convs.slice(0, 8).map((c) => ({
+    id: c.id,
+    match_status: c.match_status,
+    created_at: c.created_at,
+    cancel_reason: c.cancel_reason,
+    driver_name: profileMap.get(c.driver_id)?.full_name || "Chủ xe",
+    passenger_name: profileMap.get(c.passenger_id)?.full_name || "Người đi cùng",
+    origin_name: hotspotMap.get(c.pickup_hotspot_id) || `Điểm #${c.pickup_hotspot_id}`,
+    dest_name: hotspotMap.get(c.dropoff_hotspot_id) || `Điểm #${c.dropoff_hotspot_id}`,
+  }));
+
+  const reports: AdminIncidentReport[] = rawReports.map((r) => {
+    const reporter = profileMap.get(r.reporter_id);
+    const conv = convMap.get(r.conversation_id);
+    let accusedId: string | null = null;
+    if (conv) {
+      accusedId =
+        conv.driver_id === r.reporter_id ? conv.passenger_id : conv.driver_id;
+    }
+    const accused = accusedId ? profileMap.get(accusedId) : null;
+
+    return {
+      id: r.id,
+      conversation_id: r.conversation_id,
+      reporter_id: r.reporter_id,
+      reporter_name: reporter?.full_name || `Sinh viên (${r.reporter_id.slice(0, 8)})`,
+      reporter_email: reporter?.student_email || "",
+      reporter_university: reporter?.university || "",
+      accused_user_id: accusedId,
+      accused_user_name: accused?.full_name || null,
+      reason: r.reason,
+      evidence_image_url: r.evidence_image_url,
+      admin_resolution: r.admin_resolution,
+      created_at: r.created_at,
+    };
+  });
+
+  const stats: AdminOverviewStats = {
+    totalRidesPosted: rides.length,
+    openRides: rides.filter((r) => r.status === "OPEN").length,
+    totalTrips: convs.length,
+    completedTrips,
+    inProgressTrips,
+    failedTrips,
+    cancelledTrips,
+    noShowTrips,
+    expiredTrips,
+    successRate,
+    totalReports: rawReports.length,
+    pendingReports,
+    resolvedReports,
+    totalUsers: profiles.length,
+    lockedOrBannedUsers,
+  };
+
+  let rlsWarning: string | undefined;
+  if (convsRes.error || reportsRes.error) {
+    rlsWarning =
+      "Một số bảng chưa cấp quyền đọc toàn bộ cho ADMIN trên Supabase. Hãy chạy file supabase/migrations/0002_admin_dashboard_rls.sql trong Supabase SQL Editor.";
+  }
+
+  return {
+    ok: true,
+    message: "OK",
+    data: { stats, recentTrips, reports, rlsWarning },
+  };
+}
+
+export async function resolveIncidentReport(
   reportId: string,
-  approved: boolean,
+  status: "APPROVED" | "RESOLVED" | "REJECTED",
   note = ""
 ): Promise<ActionResult> {
   const supabase = createClient();
-  const resolution = `${approved ? "APPROVED" : "REJECTED"}${note.trim() ? `: ${note.trim()}` : ""}`;
+  const resolution = `${status}${note.trim() ? `: ${note.trim()}` : ""}`;
   const { error } = await supabase
     .from("incident_reports")
     .update({ admin_resolution: resolution })
     .eq("id", reportId);
 
   if (error) return { ok: false, message: error.message };
-  return {
-    ok: true,
-    message: approved ? "Đã duyệt khiếu nại." : "Đã từ chối đơn khiếu nại.",
+  const labelMap = {
+    APPROVED: "Đã duyệt đơn khiếu nại và gỡ phạt.",
+    RESOLVED: "Đã xác nhận xử lý xong báo cáo sự cố.",
+    REJECTED: "Đã từ chối báo cáo / khiếu nại.",
   };
+  return { ok: true, message: labelMap[status] };
+}
+
+export async function resolveAppeal(
+  reportId: string,
+  approved: boolean,
+  note = ""
+): Promise<ActionResult> {
+  return resolveIncidentReport(reportId, approved ? "APPROVED" : "REJECTED", note);
 }
 
 export async function banUserPermanently(
   reportId: string,
-  reason = ""
+  reason = "",
+  targetUserId?: string | null
 ): Promise<ActionResult> {
   const supabase = createClient();
   const { error } = await supabase
@@ -33,5 +267,13 @@ export async function banUserPermanently(
     .eq("id", reportId);
 
   if (error) return { ok: false, message: error.message };
-  return { ok: true, message: "Đã ghi nhận quyết định khóa vĩnh viễn." };
+
+  if (targetUserId) {
+    await supabase
+      .from("profiles")
+      .update({ is_permanently_banned: true })
+      .eq("id", targetUserId);
+  }
+
+  return { ok: true, message: "Đã ghi nhận quyết định khóa vĩnh viễn tài khoản vi phạm." };
 }

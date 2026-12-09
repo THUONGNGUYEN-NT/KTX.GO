@@ -33,6 +33,7 @@ import {
   Star,
   Phone,
   PhoneOff,
+  ShieldCheck,
 } from "lucide-react";
 import {
   changePersonalPassword,
@@ -300,6 +301,17 @@ export function KtxGoDashboard({
                 </button>
               );
             })}
+            {profile.role === "ADMIN" && (
+              <Link
+                href="/admin"
+                className="mt-2 flex w-full items-center justify-between rounded-[12px] border border-[#C3EAE0] bg-[#DDF5EF]/70 px-3.5 py-2.5 text-[14px] font-bold text-[#008F78] transition-colors hover:bg-[#DDF5EF]"
+              >
+                <span className="flex items-center gap-3">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>Quản trị (Admin)</span>
+                </span>
+              </Link>
+            )}
           </nav>
         </div>
 
