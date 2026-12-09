@@ -393,10 +393,12 @@ export function AuthOnboarding({
               id="otp-code"
               type="text"
               inputMode="numeric"
+              maxLength={8}
               required
               value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder="Nhập mã 6 chữ số"
+              onChange={(e) => setOtp(e.target.value.replace(/[^\d]/g, ""))}
+              placeholder="VD: 482915"
+              className="text-center text-lg font-bold tracking-[0.3em]"
             />
           </div>
 
@@ -404,16 +406,38 @@ export function AuthOnboarding({
             {loading ? "Đang xác thực..." : "Xác nhận mã OTP & Tiếp tục"}
           </Button>
 
-          <Button
-            type="button"
-            variant="subtle"
-            className="w-full"
-            onClick={() =>
-              setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN")
-            }
-          >
-            Quay lại đổi địa chỉ Email khác
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={loading}
+              onClick={async () => {
+                setLoading(true);
+                setNotice(null);
+                setIsError(false);
+                const res = await sendStudentOtp(email);
+                setIsError(!res.ok);
+                setNotice(
+                  res.ok
+                    ? `Đã gửi lại mã OTP 6 số mới tới ${email}.`
+                    : res.message
+                );
+                setLoading(false);
+              }}
+            >
+              Gửi lại mã OTP
+            </Button>
+            <Button
+              type="button"
+              variant="subtle"
+              disabled={loading}
+              onClick={() =>
+                setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN")
+              }
+            >
+              Đổi Email khác
+            </Button>
+          </div>
         </form>
       )}
 

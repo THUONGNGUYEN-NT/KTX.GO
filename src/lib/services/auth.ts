@@ -26,10 +26,18 @@ export async function sendStudentOtp(email: string): Promise<ActionResult> {
     };
   }
 
+  const redirectUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}${window.location.pathname}`
+      : undefined;
+
   const supabase = createClient();
   const { error } = await supabase.auth.signInWithOtp({
     email: cleanEmail,
-    options: { shouldCreateUser: true },
+    options: {
+      shouldCreateUser: true,
+      ...(redirectUrl ? { emailRedirectTo: redirectUrl } : {}),
+    },
   });
 
   if (error) return { ok: false, message: error.message };
@@ -71,42 +79,54 @@ export async function verifyStudentOtp(
   token: string
 ): Promise<ActionResult<{ needsOnboarding: boolean }>> {
   const cleanEmail = email.trim().toLowerCase();
-  const cleanToken = token.trim();
+  const cleanToken = token.replace(/\s+/g, "").trim();
 
   if (!isAllowedStudentEmail(cleanEmail)) {
     return { ok: false, message: "Email không thuộc danh sách tên miền ĐHQG-HCM." };
   }
-  if (!cleanToken) {
-    return { ok: false, message: "Vui lòng nhập mã OTP." };
+  if (!/^\d{6,8}$/.test(cleanToken)) {
+    return { ok: false, message: "Vui lòng nhập đúng mã OTP gồm 6 chữ số trong Email." };
   }
 
   const supabase = createClient();
-  const { data, error } = await supabase.auth.verifyOtp({
-    email: cleanEmail,
-    token: cleanToken,
-    type: "email",
-  });
+  let verifiedUser = null;
+  let lastErrorMsg = "";
 
-  if (error || !data.user) {
+  for (const otpType of ["email", "signup", "magiclink"] as const) {
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanToken,
+      type: otpType,
+    });
+    if (!error && data.user) {
+      verifiedUser = data.user;
+      break;
+    }
+    if (error) {
+      lastErrorMsg = error.message;
+    }
+  }
+
+  if (!verifiedUser) {
     return {
       ok: false,
-      message: error?.message || "Mã OTP không hợp lệ hoặc đã hết hạn.",
+      message: lastErrorMsg || "Mã OTP không hợp lệ hoặc đã hết hạn.",
     };
   }
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("id")
-    .eq("id", data.user.id)
+    .eq("id", verifiedUser.id)
     .maybeSingle();
 
   if (profile) {
-    await issueSessionTokenForUser(data.user.id);
+    await issueSessionTokenForUser(verifiedUser.id);
   }
 
   return {
     ok: true,
-    message: "Xác thực thành công!",
+    message: "Xác thực mã OTP thành công!",
     data: { needsOnboarding: !profile },
   };
 }
