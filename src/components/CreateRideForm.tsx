@@ -171,9 +171,6 @@ export function CreateRideForm({
             value={departureLocal}
             onChange={(e) => setDepartureLocal(e.target.value)}
           />
-          <p className="text-xs italic text-[#60758A]">
-            *Khung giờ đang chọn sẽ được tô sáng màu xanh để dễ đối chiếu
-          </p>
         </div>
 
         <div className="space-y-2">
