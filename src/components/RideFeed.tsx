@@ -363,21 +363,19 @@ export function RideFeed({
                     </option>
                   ))}
                 </Select>
-                {destFilter &&
+                {originFilter &&
                   (() => {
-                    const destObj = hotspots.find(
-                      (h) => h.id === Number(destFilter)
+                    const originObj = hotspots.find(
+                      (h) => h.id === Number(originFilter)
                     );
-                    const originObj = originFilter
-                      ? hotspots.find((h) => h.id === Number(originFilter)) || null
-                      : null;
-                    if (!destObj) return null;
+                    if (!originObj) return null;
                     return (
                       <div className="pt-1">
                         <DestinationPreviewCard
-                          hotspot={destObj}
+                          hotspot={originObj}
+                          label="Điểm đón đã chọn"
                           onOpenMap={() =>
-                            setMapPreview({ dest: destObj, origin: originObj })
+                            setMapPreview({ dest: originObj, origin: null })
                           }
                         />
                       </div>

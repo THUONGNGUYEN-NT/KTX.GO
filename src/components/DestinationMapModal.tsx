@@ -56,7 +56,7 @@ export function DestinationMapModal({
                 {destination.zone_group || "Làng Đại học ĐHQG-HCM"}
               </span>
               <span className="text-[11px] font-medium text-[#60758A]">
-                GPS: {destination.lat.toFixed(5)}, {destination.lng.toFixed(5)}
+                GPS: {info.verifiedLat.toFixed(5)}, {info.verifiedLng.toFixed(5)}
               </span>
             </div>
             <h3 className="text-[17px] font-bold leading-snug text-[#182B43] sm:text-[19px]">
@@ -233,39 +233,38 @@ export function DestinationPreviewCard({
   const info = getHotspotVisualInfo(hotspot);
 
   return (
-    <div className="flex items-center gap-3 rounded-[12px] border border-[#DCE5EE] bg-[#F2F6FA]/80 p-2.5 transition-colors hover:border-[#008F78]/40">
-      <button
-        type="button"
-        onClick={onOpenMap}
-        className="relative h-14 w-16 shrink-0 overflow-hidden rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF]"
-        title="Bấm để xem ảnh lớn & bản đồ"
-      >
-        <img
-          src={info.imageUrl}
-          alt={hotspot.name}
-          className="h-full w-full object-cover"
-        />
-      </button>
+    <div className="space-y-2 rounded-[12px] border border-[#DCE5EE] bg-[#F2F6FA]/85 p-2.5 transition-colors hover:border-[#008F78]/45">
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={onOpenMap}
+          className="relative h-14 w-18 shrink-0 overflow-hidden rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF]"
+          title="Bấm để xem ảnh lớn & bản đồ"
+        >
+          <img
+            src={info.imageUrl}
+            alt={hotspot.name}
+            className="h-full w-full object-cover"
+          />
+        </button>
 
-      <div className="min-w-0 flex-1">
-        <p className="text-[10.5px] font-bold uppercase tracking-wide text-[#008F78]">
-          {label}
-        </p>
-        <p className="truncate text-[12.5px] font-bold text-[#182B43]">
-          {hotspot.name}
-        </p>
-        <p className="truncate text-[11px] text-[#60758A]">
-          {info.landmarkNote}
-        </p>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-[#008F78]">
+            {label}
+          </p>
+          <p className="line-clamp-2 text-[12.5px] font-bold leading-snug text-[#182B43]">
+            {hotspot.name}
+          </p>
+        </div>
       </div>
 
       <button
         type="button"
         onClick={onOpenMap}
-        className="inline-flex shrink-0 items-center gap-1 rounded-[10px] bg-[#DDF5EF] px-2.5 py-1.5 text-[11.5px] font-bold text-[#008F78] transition-colors hover:bg-[#008F78] hover:text-white"
+        className="flex w-full items-center justify-center gap-1.5 rounded-[9px] bg-[#DDF5EF] px-3 py-1.5 text-[12px] font-bold text-[#008F78] transition-colors hover:bg-[#008F78] hover:text-white"
       >
-        <Map className="h-3.5 w-3.5" />
-        Ảnh &amp; Map
+        <Map className="h-3.5 w-3.5 shrink-0" />
+        <span>Xem hình ảnh &amp; Bản đồ Google Maps</span>
       </button>
     </div>
   );
