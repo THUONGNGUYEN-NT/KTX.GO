@@ -158,7 +158,7 @@ export async function askKtxGoAssistant(question: string): Promise<{
     return {
       source: "local",
       answer:
-        "Check-in GPS mở trước giờ hẹn 10 phút và đóng sau giờ hẹn 10 phút. Khi đứng trong bán kính 200m quanh điểm đón (Hotspot), bạn bấm Tôi đã có mặt để xác nhận có mặt thật sự.",
+        "Check-in GPS mở trước giờ hẹn 10 phút và đóng sau giờ hẹn 10 phút. Khi đứng trong bán kính 200m quanh điểm đón, bạn bấm Tôi đã có mặt để xác nhận có mặt thật sự.",
     };
   }
   if (lower.includes("không đến") || lower.includes("no-show") || lower.includes("bỏ hẹn") || lower.includes("khiếu nại")) {

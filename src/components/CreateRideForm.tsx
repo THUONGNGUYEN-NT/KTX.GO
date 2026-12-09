@@ -112,7 +112,7 @@ export function CreateRideForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="origin-hotspot">Điểm xuất phát (Hotspot)</Label>
+          <Label htmlFor="origin-hotspot">Điểm xuất phát</Label>
           <Select
             id="origin-hotspot"
             value={originId}
@@ -130,7 +130,7 @@ export function CreateRideForm({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="dest-hotspot">Điểm đến (Hotspot)</Label>
+          <Label htmlFor="dest-hotspot">Điểm đến</Label>
           <Select
             id="dest-hotspot"
             value={destId}
