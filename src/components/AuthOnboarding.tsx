@@ -10,6 +10,7 @@ import {
   verifyStudentOtp,
 } from "@/lib/services/auth";
 import { extractInfoFromImage } from "@/lib/services/ai";
+import { uploadVerificationImage } from "@/lib/utils/image-upload";
 import { isAllowedStudentEmail, UNIVERSITIES } from "@/lib/constants/domains";
 import type { DormZone, Gender } from "@/types/database";
 import { Card } from "@/components/ui/card";
@@ -67,6 +68,8 @@ export function AuthOnboarding({
   const [licensePlate, setLicensePlate] = useState("");
   const [vehicleDesc, setVehicleDesc] = useState("");
   const [driverSafetyPledged, setDriverSafetyPledged] = useState(false);
+  const [studentCardUrl, setStudentCardUrl] = useState<string | null>(null);
+  const [vehicleDocUrl, setVehicleDocUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (otpCooldown <= 0) return;
@@ -206,6 +209,8 @@ export function AuthOnboarding({
       vehicleDesc,
       driverSafetyPledged,
       password: regPassword.trim() || undefined,
+      studentCardUrl,
+      vehicleDocUrl,
     });
     setIsError(!res.ok);
     setNotice(res.message);
@@ -473,7 +478,7 @@ export function AuthOnboarding({
 
           <div className="space-y-1.5">
             <Label htmlFor="scan-student-card">
-              Quét ảnh Thẻ sinh viên bằng AI (tùy chọn)
+              Ảnh Thẻ sinh viên để Cán bộ đối chiếu &amp; quét AI (khuyên dùng)
             </Label>
             <Input
               id="scan-student-card"
@@ -483,15 +488,45 @@ export function AuthOnboarding({
                 const file = e.target.files?.[0];
                 if (!file) return;
                 setLoading(true);
-                const res = await extractInfoFromImage(file, "STUDENT_CARD");
+                const [uploadedUrl, res] = await Promise.all([
+                  uploadVerificationImage("student-cards", file),
+                  extractInfoFromImage(file, "STUDENT_CARD"),
+                ]);
+                setStudentCardUrl(uploadedUrl);
                 if (res.ok && res.data) {
                   if (res.data.fullName) setFullName(res.data.fullName);
                   if (res.data.studentId) setStudentId(res.data.studentId);
                 }
-                setNotice(res.message);
+                setNotice(
+                  `${res.message} Ảnh Thẻ sinh viên đã được đính kèm để Cán bộ KTX đối chiếu.`
+                );
                 setLoading(false);
               }}
             />
+            {studentCardUrl && (
+              <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2">
+                <img
+                  src={studentCardUrl}
+                  alt="Ảnh Thẻ sinh viên đã tải lên"
+                  className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] font-semibold text-[#008F78]">
+                    Đã đính kèm ảnh Thẻ sinh viên
+                  </p>
+                  <p className="text-[11px] text-[#60758A]">
+                    Cán bộ KTX sẽ xem ảnh này khi phê duyệt hồ sơ.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStudentCardUrl(null)}
+                  className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
+                >
+                  Xóa
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -574,7 +609,7 @@ export function AuthOnboarding({
               <div className="space-y-3 pt-1">
                 <div className="space-y-1.5">
                   <Label htmlFor="scan-plate">
-                    Quét ảnh biển số xe bằng AI (tùy chọn)
+                    Ảnh biển số xe / GPLX để Cán bộ đối chiếu &amp; quét AI (khuyên dùng)
                   </Label>
                   <Input
                     id="scan-plate"
@@ -585,15 +620,45 @@ export function AuthOnboarding({
                       const file = e.target.files?.[0];
                       if (!file) return;
                       setLoading(true);
-                      const res = await extractInfoFromImage(file, "VEHICLE_PLATE");
+                      const [uploadedUrl, res] = await Promise.all([
+                        uploadVerificationImage("vehicle-docs", file),
+                        extractInfoFromImage(file, "VEHICLE_PLATE"),
+                      ]);
+                      setVehicleDocUrl(uploadedUrl);
                       if (res.ok && res.data) {
                         if (res.data.licensePlate) setLicensePlate(res.data.licensePlate);
                         if (res.data.vehicleDesc) setVehicleDesc(res.data.vehicleDesc);
                       }
-                      setNotice(res.message);
+                      setNotice(
+                        `${res.message} Ảnh giấy tờ/biển số đã được đính kèm cho Cán bộ duyệt.`
+                      );
                       setLoading(false);
                     }}
                   />
+                  {vehicleDocUrl && (
+                    <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-white p-2">
+                      <img
+                        src={vehicleDocUrl}
+                        alt="Ảnh xe / GPLX đã tải lên"
+                        className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[12px] font-semibold text-[#008F78]">
+                          Đã đính kèm ảnh xe / GPLX
+                        </p>
+                        <p className="text-[11px] text-[#60758A]">
+                          Cán bộ KTX sẽ kiểm tra ảnh này cùng biển số khai báo.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setVehicleDocUrl(null)}
+                        className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

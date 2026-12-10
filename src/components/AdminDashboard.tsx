@@ -94,7 +94,10 @@ create policy "Admin can update incident reports" on public.incident_reports for
 
 drop policy if exists "Admin can update any profile" on public.profiles;
 create policy "Admin can update any profile" on public.profiles for update to authenticated
-  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'));`;
+  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'));
+
+alter table public.profiles add column if not exists student_card_url text;
+alter table public.profiles add column if not exists vehicle_doc_url text;`;
 
 const REASON_META: Record<string, { label: string; badgeClass: string }> = {
   NO_SHOW: {
@@ -170,6 +173,10 @@ export function AdminDashboard({
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [userActionMsg, setUserActionMsg] = useState<string | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{
+    url: string;
+    title: string;
+  } | null>(null);
 
   // Admin Personal Profile State
   const [fullName, setFullName] = useState(profile.full_name);
@@ -971,6 +978,72 @@ export function AdminDashboard({
                             Gửi lúc: {new Date(u.created_at).toLocaleString("vi-VN")}
                           </p>
                         )}
+
+                        {/* Minh chứng Thẻ sinh viên & Giấy tờ / Biển số xe */}
+                        <div className="mt-2 flex flex-wrap gap-3 pt-1">
+                          {u.student_card_url ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewDoc({
+                                  url: u.student_card_url!,
+                                  title: `Thẻ sinh viên — ${u.full_name} (${u.student_email})`,
+                                })
+                              }
+                              className="group flex items-center gap-2.5 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
+                            >
+                              <img
+                                src={u.student_card_url}
+                                alt={`Thẻ sinh viên của ${u.full_name}`}
+                                className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
+                              />
+                              <div>
+                                <p className="text-[12px] font-bold text-[#008F78] group-hover:underline">
+                                  Xem ảnh Thẻ sinh viên
+                                </p>
+                                <p className="text-[11px] text-[#60758A]">
+                                  Bấm để phóng to đối chiếu
+                                </p>
+                              </div>
+                            </button>
+                          ) : (
+                            <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#F4B942]/60 bg-[#F4B942]/10 px-3 py-1.5 text-[12px] font-semibold text-[#9A6B06]">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                              Sinh viên chưa nộp ảnh Thẻ sinh viên
+                            </div>
+                          )}
+
+                          {u.vehicle_doc_url ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewDoc({
+                                  url: u.vehicle_doc_url!,
+                                  title: `Ảnh xe / GPLX — ${u.full_name} (${u.license_plate || ""})`,
+                                })
+                              }
+                              className="group flex items-center gap-2.5 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
+                            >
+                              <img
+                                src={u.vehicle_doc_url}
+                                alt={`Ảnh xe của ${u.full_name}`}
+                                className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
+                              />
+                              <div>
+                                <p className="text-[12px] font-bold text-[#008F78] group-hover:underline">
+                                  Xem ảnh Xe / GPLX
+                                </p>
+                                <p className="text-[11px] text-[#60758A]">
+                                  {u.license_plate || "Bấm để phóng to"}
+                                </p>
+                              </div>
+                            </button>
+                          ) : u.license_plate ? (
+                            <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#DCE5EE] bg-[#F7FAFC] px-3 py-1.5 text-[12px] font-medium text-[#60758A]">
+                              Chưa đính kèm ảnh xe / GPLX
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -1725,6 +1798,39 @@ export function AdminDashboard({
           );
         })}
       </nav>
+
+      {/* Lightbox phóng to ảnh Thẻ sinh viên / Giấy tờ xe */}
+      {previewDoc && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B43]/75 p-4 backdrop-blur-xs"
+          onClick={() => setPreviewDoc(null)}
+        >
+          <div
+            className="w-full max-w-2xl overflow-hidden rounded-[20px] border border-[#DCE5EE] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#E2EAF2] px-5 py-3.5">
+              <p className="truncate pr-4 text-[14px] font-bold text-[#182B43]">
+                {previewDoc.title}
+              </p>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="rounded-[8px] border border-[#DCE5EE] px-2.5 py-1 text-[12px] font-semibold text-[#60758A] hover:bg-[#F2F6FA] hover:text-[#182B43]"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="flex max-h-[75vh] items-center justify-center bg-[#F7FAFC] p-4">
+              <img
+                src={previewDoc.url}
+                alt={previewDoc.title}
+                className="max-h-[68vh] w-auto rounded-[10px] border border-[#DCE5EE] object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
