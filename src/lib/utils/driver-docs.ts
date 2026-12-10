@@ -6,6 +6,7 @@ export interface IdentityDocsBundle {
   v: 2;
   studentCardUrl: string | null;
   cccdUrl: string | null;
+  rejectionReason?: string | null;
 }
 
 export interface VehicleDocsBundle {
@@ -16,6 +17,7 @@ export interface VehicleDocsBundle {
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   submittedAt?: string;
   reviewedAt?: string;
+  rejectionReason?: string | null;
 }
 
 export const DELETED_ACCOUNT_MARKER = "[Tài khoản đã xóa]";
@@ -29,14 +31,17 @@ export function isDeletedProfile(
 export function serializeIdentityDocs(input: {
   studentCardUrl?: string | null;
   cccdUrl?: string | null;
+  rejectionReason?: string | null;
 }): string | null {
   const s = input.studentCardUrl || null;
   const c = input.cccdUrl || null;
-  if (!s && !c) return null;
+  const r = input.rejectionReason?.trim() || null;
+  if (!s && !c && !r) return null;
   const payload: IdentityDocsBundle = {
     v: 2,
     studentCardUrl: s,
     cccdUrl: c,
+    ...(r ? { rejectionReason: r } : {}),
   };
   return JSON.stringify(payload);
 }
@@ -44,8 +49,9 @@ export function serializeIdentityDocs(input: {
 export function parseIdentityDocs(raw?: string | null): {
   studentCardUrl: string | null;
   cccdUrl: string | null;
+  rejectionReason: string | null;
 } {
-  if (!raw) return { studentCardUrl: null, cccdUrl: null };
+  if (!raw) return { studentCardUrl: null, cccdUrl: null, rejectionReason: null };
   const trimmed = raw.trim();
   if (trimmed.startsWith("{")) {
     try {
@@ -53,12 +59,13 @@ export function parseIdentityDocs(raw?: string | null): {
       return {
         studentCardUrl: parsed.studentCardUrl || null,
         cccdUrl: parsed.cccdUrl || null,
+        rejectionReason: parsed.rejectionReason || null,
       };
     } catch {
-      return { studentCardUrl: null, cccdUrl: null };
+      return { studentCardUrl: null, cccdUrl: null, rejectionReason: null };
     }
   }
-  return { studentCardUrl: trimmed, cccdUrl: null };
+  return { studentCardUrl: trimmed, cccdUrl: null, rejectionReason: null };
 }
 
 export function serializeVehicleDocs(input: {
@@ -68,7 +75,9 @@ export function serializeVehicleDocs(input: {
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   submittedAt?: string;
   reviewedAt?: string;
+  rejectionReason?: string | null;
 }): string {
+  const reason = input.rejectionReason?.trim() || null;
   const payload: VehicleDocsBundle = {
     v: 2,
     driverLicenseUrl: input.driverLicenseUrl,
@@ -77,6 +86,7 @@ export function serializeVehicleDocs(input: {
     approvalStatus: input.approvalStatus,
     submittedAt: input.submittedAt,
     reviewedAt: input.reviewedAt,
+    ...(reason ? { rejectionReason: reason } : {}),
   };
   return JSON.stringify(payload);
 }
@@ -96,6 +106,7 @@ export function parseVehicleDocs(
   cccdUrl: string | null;
   approvalStatus: DriverApprovalStatus;
   submittedAt?: string;
+  rejectionReason: string | null;
 } {
   const identity = parseIdentityDocs(profile.student_card_url);
   const raw = profile.vehicle_doc_url?.trim() || "";
@@ -115,18 +126,20 @@ export function parseVehicleDocs(
         cccdUrl: parsed.cccdUrl || identity.cccdUrl || null,
         approvalStatus: status,
         submittedAt: parsed.submittedAt,
+        rejectionReason: parsed.rejectionReason || null,
       };
     } catch {
       // fall through
     }
   }
 
-  if (profile.license_plate && profile.vehicle_desc) {
+  if (profile.license_plate && profile.vehicle_desc && profile.driver_safety_pledged) {
     return {
       driverLicenseUrl: raw || null,
       vehicleRegUrl: null,
       cccdUrl: identity.cccdUrl,
-      approvalStatus: profile.driver_safety_pledged ? "APPROVED" : "PENDING",
+      approvalStatus: "APPROVED",
+      rejectionReason: null,
     };
   }
 
@@ -135,6 +148,7 @@ export function parseVehicleDocs(
     vehicleRegUrl: null,
     cccdUrl: identity.cccdUrl,
     approvalStatus: "NONE",
+    rejectionReason: null,
   };
 }
 
@@ -147,7 +161,12 @@ export function getDriverPostingGate(
     | "vehicle_doc_url"
     | "student_card_url"
   >
-): { allowed: boolean; status: DriverApprovalStatus; reason?: string } {
+): {
+  allowed: boolean;
+  status: DriverApprovalStatus;
+  reason?: string;
+  rejectionReason?: string | null;
+} {
   const docs = parseVehicleDocs(profile);
 
   if (
@@ -156,7 +175,7 @@ export function getDriverPostingGate(
     profile.vehicle_desc &&
     profile.driver_safety_pledged
   ) {
-    return { allowed: true, status: "APPROVED" };
+    return { allowed: true, status: "APPROVED", rejectionReason: null };
   }
 
   if (docs.approvalStatus === "PENDING") {
@@ -165,6 +184,7 @@ export function getDriverPostingGate(
       status: "PENDING",
       reason:
         "Hồ sơ đăng ký xe máy (Giấy phép lái xe, Cà vẹt xe, CCCD) của bạn đang chờ Cán bộ quản lý (Admin) phê duyệt. Sau khi được duyệt bạn sẽ được mở quyền đăng chuyến.",
+      rejectionReason: null,
     };
   }
 
@@ -172,14 +192,17 @@ export function getDriverPostingGate(
     return {
       allowed: false,
       status: "REJECTED",
-      reason:
-        "Hồ sơ đăng ký xe máy chưa được phê duyệt. Vui lòng vào mục Cá nhân kiểm tra và nộp lại ảnh Giấy phép lái xe, Cà vẹt xe và CCCD rõ nét để gửi duyệt lại.",
+      rejectionReason: docs.rejectionReason,
+      reason: docs.rejectionReason
+        ? `Hồ sơ xe máy bị từ chối (${docs.rejectionReason}). Vui lòng vào mục Cá nhân cập nhật và gửi duyệt lại.`
+        : "Hồ sơ đăng ký xe máy chưa được phê duyệt. Vui lòng vào mục Cá nhân kiểm tra và nộp lại ảnh Giấy phép lái xe, Cà vẹt xe và CCCD rõ nét để gửi duyệt lại.",
     };
   }
 
   return {
     allowed: false,
     status: "NONE",
+    rejectionReason: null,
     reason:
       "Bạn cần khai báo Biển số xe, Mô tả xe và nộp đủ ảnh Giấy phép lái xe, Cà vẹt xe, CCCD trong mục Cá nhân (được Admin phê duyệt) để đăng chuyến.",
   };

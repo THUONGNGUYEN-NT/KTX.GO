@@ -2,7 +2,9 @@ import { createClient } from "@/lib/supabase/client";
 import type { ActionResult } from "@/lib/services/auth";
 import {
   isDeletedProfile,
+  parseIdentityDocs,
   parseVehicleDocs,
+  serializeIdentityDocs,
   serializeVehicleDocs,
 } from "@/lib/utils/driver-docs";
 import type { DormZone, Gender, MatchStatus } from "@/types/database";
@@ -326,9 +328,8 @@ export async function approveStudentRegistration(
         driverLicenseUrl: docs.driverLicenseUrl,
         vehicleRegUrl: docs.vehicleRegUrl,
         cccdUrl: docs.cccdUrl,
-        approvalStatus: "REJECTED",
+        approvalStatus: "PENDING",
         submittedAt: docs.submittedAt,
-        reviewedAt: new Date().toISOString(),
       });
     }
   }
@@ -406,8 +407,14 @@ export async function approveDriverVehicle(
 }
 
 export async function rejectDriverVehicle(
-  userId: string
+  userId: string,
+  reason = ""
 ): Promise<ActionResult> {
+  const cleanReason = reason.trim();
+  if (!cleanReason) {
+    return { ok: false, message: "Vui lòng nhập lý do từ chối hồ sơ xe máy." };
+  }
+
   const supabase = createClient();
   const { data: existing } = await supabase
     .from("profiles")
@@ -429,6 +436,7 @@ export async function rejectDriverVehicle(
     approvalStatus: "REJECTED",
     submittedAt: docs.submittedAt,
     reviewedAt: new Date().toISOString(),
+    rejectionReason: cleanReason,
   });
 
   let { error } = await supabase
@@ -450,26 +458,61 @@ export async function rejectDriverVehicle(
   if (error) return { ok: false, message: error.message };
   return {
     ok: true,
-    message: "Đã từ chối hồ sơ xe máy. Sinh viên cần nộp lại ảnh GPLX, Cà vẹt xe & CCCD.",
+    message: `Đã từ chối hồ sơ xe máy. Lý do: ${cleanReason}`,
   };
 }
 
 export async function rejectStudentRegistration(
-  userId: string
+  userId: string,
+  reason = ""
 ): Promise<ActionResult> {
+  const cleanReason = reason.trim();
+  if (!cleanReason) {
+    return { ok: false, message: "Vui lòng nhập lý do từ chối hồ sơ đăng ký." };
+  }
+
   const supabase = createClient();
-  const { error } = await supabase
+  const { data: existing } = await supabase
     .from("profiles")
-    .update({
-      is_verified_student: false,
-      is_permanently_banned: true,
-    })
+    .select("student_card_url")
+    .eq("id", userId)
+    .maybeSingle();
+
+  const idDocs = parseIdentityDocs(existing?.student_card_url);
+  const updatedIdentity = serializeIdentityDocs({
+    studentCardUrl: idDocs.studentCardUrl,
+    cccdUrl: idDocs.cccdUrl,
+    rejectionReason: cleanReason,
+  });
+
+  const payload: Record<string, unknown> = {
+    is_verified_student: false,
+    is_permanently_banned: true,
+  };
+  if (updatedIdentity) {
+    payload.student_card_url = updatedIdentity;
+  }
+
+  let { error } = await supabase
+    .from("profiles")
+    .update(payload)
     .eq("id", userId);
+
+  if (error && /student_card_url/i.test(error.message)) {
+    const retry = await supabase
+      .from("profiles")
+      .update({
+        is_verified_student: false,
+        is_permanently_banned: true,
+      })
+      .eq("id", userId);
+    error = retry.error;
+  }
 
   if (error) return { ok: false, message: error.message };
   return {
     ok: true,
-    message: "Đã từ chối và khóa hồ sơ đăng ký này.",
+    message: `Đã từ chối và khóa hồ sơ đăng ký. Lý do: ${cleanReason}`,
   };
 }
 

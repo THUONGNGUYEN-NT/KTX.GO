@@ -832,13 +832,13 @@ export function KtxGoDashboard({
                 {driverGate.status === "APPROVED" && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#DDF5EF] px-2.5 py-1 text-[11px] font-bold text-[#087F72]">
                     <CheckCircle2 className="h-3.5 w-3.5" />
-                    Đã được Admin phê duyệt
+                    Đã duyệt
                   </span>
                 )}
                 {driverGate.status === "PENDING" && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#F4B942]/20 px-2.5 py-1 text-[11px] font-bold text-[#9A6B06]">
                     <Clock className="h-3.5 w-3.5" />
-                    Đang chờ Admin duyệt
+                    Chờ duyệt
                   </span>
                 )}
                 {driverGate.status === "REJECTED" && (
@@ -848,6 +848,13 @@ export function KtxGoDashboard({
                   </span>
                 )}
               </div>
+
+              {driverGate.status === "REJECTED" && driverGate.rejectionReason && (
+                <div className="rounded-[12px] border border-[#E76F75]/40 bg-[#FFF5F5] p-3 text-xs text-[#C8434A]">
+                  <span className="font-bold">Lý do từ chối từ Cán bộ quản lý: </span>
+                  <span>{driverGate.rejectionReason}</span>
+                </div>
+              )}
 
               <p className="text-xs italic text-[#60758A]">
                 *Để đăng chuyến cho đi nhờ, bạn cần cập nhật thông tin xe kèm ảnh GPLX, Cà vẹt xe và CCCD để Cán bộ quản lý xét duyệt.

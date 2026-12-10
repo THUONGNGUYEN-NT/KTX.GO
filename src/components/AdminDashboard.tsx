@@ -45,6 +45,7 @@ import {
   rejectStudentRegistration,
   unlockOrUnbanUser,
   type AdminDashboardData,
+  type AdminManagedUser,
 } from "@/lib/services/admin";
 import {
   parseIdentityDocs,
@@ -183,6 +184,12 @@ export function AdminDashboard({
     url: string;
     title: string;
   } | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<{
+    type: "VEHICLE" | "REGISTRATION";
+    user: AdminManagedUser;
+  } | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectFormError, setRejectFormError] = useState<string | null>(null);
 
   // Admin Personal Profile State
   const [fullName, setFullName] = useState(profile.full_name);
@@ -1038,13 +1045,10 @@ export function AdminDashboard({
                               type="button"
                               variant="danger"
                               disabled={busyUserId === u.id}
-                              onClick={async () => {
-                                setBusyUserId(u.id);
-                                setUserActionMsg(null);
-                                const res = await rejectDriverVehicle(u.id);
-                                setUserActionMsg(res.message);
-                                setBusyUserId(null);
-                                if (res.ok) await loadDashboard();
+                              onClick={() => {
+                                setRejectReason("");
+                                setRejectFormError(null);
+                                setRejectTarget({ type: "VEHICLE", user: u });
                               }}
                               className="h-9 px-3.5 text-[13px]"
                             >
@@ -1232,20 +1236,10 @@ export function AdminDashboard({
                           type="button"
                           variant="danger"
                           disabled={busyUserId === u.id}
-                          onClick={async () => {
-                            if (
-                              !window.confirm(
-                                `Từ chối và khóa hồ sơ đăng ký của ${u.full_name} (${u.student_email})?`
-                              )
-                            ) {
-                              return;
-                            }
-                            setBusyUserId(u.id);
-                            setUserActionMsg(null);
-                            const res = await rejectStudentRegistration(u.id);
-                            setUserActionMsg(res.message);
-                            setBusyUserId(null);
-                            if (res.ok) await loadDashboard();
+                          onClick={() => {
+                            setRejectReason("");
+                            setRejectFormError(null);
+                            setRejectTarget({ type: "REGISTRATION", user: u });
                           }}
                           className="h-9 px-3.5 text-[13px]"
                         >
@@ -1964,6 +1958,140 @@ export function AdminDashboard({
           );
         })}
       </nav>
+
+      {/* Modal nhập lý do từ chối hồ sơ (bắt buộc) */}
+      {rejectTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B43]/65 p-4 backdrop-blur-[2px]"
+          onClick={() => {
+            if (!busyUserId) setRejectTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-[16px] border border-[#E76F75]/40 bg-white p-5 shadow-[0_12px_32px_rgba(24,43,67,0.22)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <h3 className="flex items-center gap-2 text-[16px] font-bold text-[#182B43]">
+                <XCircle className="h-5 w-5 text-[#E76F75]" />
+                {rejectTarget.type === "VEHICLE"
+                  ? "Từ chối hồ sơ xe máy"
+                  : "Từ chối hồ sơ đăng ký tài khoản"}
+              </h3>
+              <p className="text-[12.5px] text-[#60758A]">
+                Sinh viên:{" "}
+                <strong className="text-[#182B43]">
+                  {rejectTarget.user.full_name}
+                </strong>{" "}
+                ({rejectTarget.user.student_email})
+                {rejectTarget.type === "VEHICLE" &&
+                  rejectTarget.user.license_plate && (
+                    <>
+                      {" · "}Biển số:{" "}
+                      <strong className="text-[#182B43]">
+                        {rejectTarget.user.license_plate}
+                      </strong>
+                    </>
+                  )}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-[12.5px] font-bold text-[#182B43]">
+                Lý do từ chối *
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {(rejectTarget.type === "VEHICLE"
+                  ? [
+                      "Ảnh GPLX bị mờ, không rõ thông tin",
+                      "Ảnh Cà vẹt xe không khớp biển số",
+                      "Ảnh CCCD bị chói / thiếu góc",
+                      "Giấy tờ không hợp lệ, vui lòng chụp lại bản gốc",
+                    ]
+                  : [
+                      "Ảnh CCCD / Thẻ SV bị mờ, không đọc được",
+                      "Thông tin cá nhân không khớp giấy tờ",
+                      "Email hoặc thông tin KTX chưa hợp lệ",
+                    ]
+                ).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setRejectReason(preset);
+                      setRejectFormError(null);
+                    }}
+                    className="rounded-[8px] border border-[#DCE5EE] bg-[#F2F6FA] px-2.5 py-1 text-[11px] font-semibold text-[#182B43] transition hover:border-[#E76F75] hover:bg-[#FFF5F5] hover:text-[#C8434A]"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => {
+                  setRejectReason(e.target.value);
+                  setRejectFormError(null);
+                }}
+                placeholder="Nhập lý do từ chối cụ thể để sinh viên biết và bổ sung lại..."
+                className="w-full rounded-[12px] border border-[#DCE5EE] bg-[#F8FAFC] px-3 py-2 text-[13px] text-[#182B43] focus:border-[#E76F75] focus:bg-white focus:outline-none"
+              />
+              {rejectFormError && (
+                <p className="text-[12px] font-semibold text-[#C8434A]">
+                  {rejectFormError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busyUserId !== null}
+                onClick={() => setRejectTarget(null)}
+                className="h-9 px-3.5 text-[13px]"
+              >
+                Hủy bỏ
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={busyUserId !== null}
+                onClick={async () => {
+                  if (!rejectReason.trim()) {
+                    setRejectFormError("Vui lòng nhập lý do từ chối trước khi xác nhận.");
+                    return;
+                  }
+                  const target = rejectTarget;
+                  setBusyUserId(target.user.id);
+                  setUserActionMsg(null);
+                  const res =
+                    target.type === "VEHICLE"
+                      ? await rejectDriverVehicle(target.user.id, rejectReason)
+                      : await rejectStudentRegistration(
+                          target.user.id,
+                          rejectReason
+                        );
+                  setUserActionMsg(res.message);
+                  setBusyUserId(null);
+                  if (res.ok) {
+                    setRejectTarget(null);
+                    setRejectReason("");
+                    await loadDashboard();
+                  } else {
+                    setRejectFormError(res.message);
+                  }
+                }}
+                className="h-9 px-4 text-[13px]"
+              >
+                <XCircle className="h-4 w-4" />
+                {busyUserId ? "Đang xử lý..." : "Xác nhận từ chối"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Lightbox phóng to ảnh Thẻ sinh viên / Giấy tờ xe */}
       {previewDoc && (

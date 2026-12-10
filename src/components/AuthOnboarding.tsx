@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, MailCheck, ShieldCheck, UserPlus, LogIn } from "lucide-react";
+import { ArrowLeft, Clock, MailCheck, ShieldCheck, UserPlus, LogIn } from "lucide-react";
 import {
   completeOnboarding,
   sendStudentOtp,
   signInWithPassword,
+  signOut,
   verifyStudentOtp,
 } from "@/lib/services/auth";
 import { extractInfoFromImage } from "@/lib/services/ai";
@@ -224,8 +225,45 @@ export function AuthOnboarding({
     setLoading(false);
   };
 
+  const handleBackNavigation = async () => {
+    setNotice(null);
+    setIsError(false);
+    if (step === "REGISTER_EMAIL") {
+      switchEntryTab("SIGN_IN");
+      return;
+    }
+    if (step === "OTP") {
+      setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN");
+      return;
+    }
+    if (step === "ONBOARDING" || step === "PENDING_APPROVAL") {
+      setLoading(true);
+      await signOut();
+      setLoading(false);
+      setEntryTab("SIGN_IN");
+      setStep("LOGIN");
+      if (onSuccess) onSuccess();
+    }
+  };
+
   return (
     <Card className="space-y-4">
+      {/* Nút Back góc trên bên trái cho toàn bộ luồng Đăng ký / OTP / Điền hồ sơ */}
+      {step !== "LOGIN" && (
+        <div className="flex items-center">
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void handleBackNavigation()}
+            aria-label="Quay lại"
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF] px-2.5 py-1.5 text-[13px] font-semibold text-[#182B43] shadow-xs transition hover:border-[#008F78] hover:bg-[#DDF5EF]/60 hover:text-[#008F78] disabled:opacity-50"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Quay lại</span>
+          </button>
+        </div>
+      )}
+
       {/* Top Switcher: Đăng nhập vs Đăng ký */}
       {(step === "LOGIN" || step === "REGISTER_EMAIL") && (
         <div className="grid grid-cols-2 gap-1.5 rounded-[12px] bg-[#F2F6FA] p-1">
