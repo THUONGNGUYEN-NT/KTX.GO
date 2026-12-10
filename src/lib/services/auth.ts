@@ -201,6 +201,8 @@ export interface OnboardingInput {
   vehicleDesc?: string;
   driverSafetyPledged?: boolean;
   password?: string;
+  studentCardUrl?: string | null;
+  vehicleDocUrl?: string | null;
 }
 
 export async function completeOnboarding(
@@ -245,6 +247,8 @@ export async function completeOnboarding(
       role: "USER",
       is_verified_student: true,
       avatar_url: null,
+      student_card_url: input.studentCardUrl || null,
+      vehicle_doc_url: input.isDriver ? input.vehicleDocUrl || null : null,
       license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
       vehicle_desc: input.isDriver ? input.vehicleDesc!.trim() : null,
       driver_safety_pledged: input.isDriver ? Boolean(input.driverSafetyPledged) : false,
@@ -324,23 +328,37 @@ export async function completeOnboarding(
     }
   }
 
-  const { error } = await supabase.from("profiles").upsert(
+  const basePayload = {
+    id: user.id,
+    full_name: input.fullName.trim(),
+    student_email: user.email.toLowerCase(),
+    student_id_hash: studentIdHash,
+    university: input.university.trim(),
+    dorm_zone: input.dormZone,
+    gender: input.gender,
+    is_verified_student: false,
+    license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
+    vehicle_desc: input.isDriver ? input.vehicleDesc!.trim() : null,
+    driver_safety_pledged: input.isDriver ? Boolean(input.driverSafetyPledged) : false,
+    tos_accepted_at: new Date().toISOString(),
+  };
+
+  let { error } = await supabase.from("profiles").upsert(
     {
-      id: user.id,
-      full_name: input.fullName.trim(),
-      student_email: user.email.toLowerCase(),
-      student_id_hash: studentIdHash,
-      university: input.university.trim(),
-      dorm_zone: input.dormZone,
-      gender: input.gender,
-      is_verified_student: false,
-      license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
-      vehicle_desc: input.isDriver ? input.vehicleDesc!.trim() : null,
-      driver_safety_pledged: input.isDriver ? Boolean(input.driverSafetyPledged) : false,
-      tos_accepted_at: new Date().toISOString(),
+      ...basePayload,
+      student_card_url: input.studentCardUrl || null,
+      vehicle_doc_url: input.isDriver ? input.vehicleDocUrl || null : null,
     },
     { onConflict: "id" }
   );
+
+  // Fallback nếu DB Supabase chưa chạy ALTER TABLE thêm 2 cột ảnh xác minh
+  if (error && /student_card_url|vehicle_doc_url/i.test(error.message)) {
+    const retry = await supabase
+      .from("profiles")
+      .upsert(basePayload, { onConflict: "id" });
+    error = retry.error;
+  }
 
   if (error) return { ok: false, message: error.message };
   await issueSessionTokenForUser(user.id);

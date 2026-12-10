@@ -22,6 +22,8 @@ export interface Profile {
   role: UserRole;
   is_verified_student: boolean;
   avatar_url?: string | null;
+  student_card_url?: string | null;
+  vehicle_doc_url?: string | null;
   license_plate: string | null;
   vehicle_desc: string | null;
   driver_safety_pledged: boolean;

@@ -49,6 +49,8 @@ export interface AdminManagedUser {
   no_show_count: number;
   locked_until: string | null;
   is_permanently_banned: boolean;
+  student_card_url?: string | null;
+  vehicle_doc_url?: string | null;
   role: "USER" | "ADMIN";
   created_at: string;
 }
@@ -105,12 +107,29 @@ export async function fetchAdminDashboardData(): Promise<
       supabase
         .from("profiles")
         .select(
-          "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
+          "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, student_card_url, vehicle_doc_url, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
         )
         .order("created_at", { ascending: false })
         .limit(500),
       supabase.from("hotspots").select("id, name"),
     ]);
+
+  let missingDocColumns = false;
+  let profilesData = (profilesRes.data || null) as AdminManagedUser[] | null;
+  if (
+    profilesRes.error &&
+    /student_card_url|vehicle_doc_url/i.test(profilesRes.error.message)
+  ) {
+    missingDocColumns = true;
+    const fallbackProfiles = await supabase
+      .from("profiles")
+      .select(
+        "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
+      )
+      .order("created_at", { ascending: false })
+      .limit(500);
+    profilesData = (fallbackProfiles.data || null) as AdminManagedUser[] | null;
+  }
 
   const rides = (ridesRes.data || []) as Array<{
     id: string;
@@ -136,7 +155,7 @@ export async function fetchAdminDashboardData(): Promise<
     admin_resolution: string | null;
     created_at: string;
   }>;
-  const profiles = (profilesRes.data || []) as AdminManagedUser[];
+  const profiles = (profilesData || []) as AdminManagedUser[];
   const hotspots = (hotspotsRes.data || []) as Array<{
     id: number;
     name: string;
@@ -236,10 +255,15 @@ export async function fetchAdminDashboardData(): Promise<
   };
 
   let rlsWarning: string | undefined;
-  if (convsRes.error || reportsRes.error) {
-    const errDetail = convsRes.error?.message || reportsRes.error?.message || "";
+  if (convsRes.error || reportsRes.error || missingDocColumns) {
+    const errDetail =
+      convsRes.error?.message ||
+      reportsRes.error?.message ||
+      (missingDocColumns
+        ? "Thiếu cột lưu ảnh Thẻ sinh viên / GPLX trên bảng profiles"
+        : "");
     rlsWarning =
-      `Một số bảng chưa cấp quyền đọc toàn bộ cho ADMIN trên Supabase (${errDetail}). Bấm nút 'Sao chép SQL cấp quyền' bên phải và chạy trong Supabase SQL Editor.`;
+      `Một số bảng/cột trên Supabase chưa được cập nhật (${errDetail}). Bấm nút 'Sao chép SQL cấp quyền' bên phải và chạy trong Supabase SQL Editor.`;
   }
 
   return {

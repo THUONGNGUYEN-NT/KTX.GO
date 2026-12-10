@@ -53,10 +53,28 @@ export async function uploadChatImage(
   conversationId: string,
   file: File
 ): Promise<string> {
+  return uploadCompressedImage(`chat/${conversationId}`, file);
+}
+
+/**
+ * Nén và lưu ảnh xác minh (Thẻ sinh viên, GPLX/biển số xe) lên Supabase Storage,
+ * tự động fallback sang Data URL nén nếu bucket chưa được tạo.
+ */
+export async function uploadVerificationImage(
+  folder: string,
+  file: File
+): Promise<string> {
+  return uploadCompressedImage(`verification/${folder}`, file);
+}
+
+async function uploadCompressedImage(
+  prefix: string,
+  file: File
+): Promise<string> {
   const { blob, dataUrl } = await compressImageToBlob(file);
   try {
     const supabase = createClient();
-    const path = `${conversationId}/${Date.now()}.jpg`;
+    const path = `${prefix}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
     const { error } = await supabase.storage
       .from("chat-images")
       .upload(path, blob, { contentType: "image/jpeg", upsert: false });
