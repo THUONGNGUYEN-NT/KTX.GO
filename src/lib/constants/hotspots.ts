@@ -52,7 +52,8 @@ export function suggestRouteHotspotIds(originId: number, destId: number): number
 const BASE_PATH = process.env.NODE_ENV === "production" ? "/KTX.GO" : "";
 
 interface CanonicalHotspotMeta {
-  imagePath: string;
+  /** Chỉ điền đường dẫn ảnh khi đúng địa điểm trong phạm vi < 200m; null = chỉ hiện Bản đồ để không hiện ảnh sai */
+  imagePath: string | null;
   landmarkNote: string;
   mapQuery: string;
   lat: number;
@@ -82,7 +83,7 @@ const HOTSPOT_VISUALS: Record<number, CanonicalHotspotMeta> = {
     lng: 106.80586,
   },
   5: {
-    imagePath: "/images/hotspots/hcmut.jpg",
+    imagePath: null,
     landmarkNote: "Trường ĐH Bách Khoa ĐHQG-HCM — Cơ sở Dĩ An (Khu giảng đường H1 - H6)",
     mapQuery: "Trường Đại học Bách khoa - Cơ sở Dĩ An, Đông Hòa, Dĩ An",
     lat: 10.88022,
@@ -103,14 +104,14 @@ const HOTSPOT_VISUALS: Record<number, CanonicalHotspotMeta> = {
     lng: 106.80343,
   },
   8: {
-    imagePath: "/images/hotspots/ussh.jpg",
+    imagePath: null,
     landmarkNote: "Trường ĐH Khoa học Xã hội & Nhân văn ĐHQG-HCM — Cơ sở Thủ Đức",
     mapQuery: "Trường Đại học Khoa học Xã hội và Nhân văn - Cơ sở Thủ Đức",
     lat: 10.87310,
     lng: 106.80201,
   },
   9: {
-    imagePath: "/images/hotspots/iu.jpg",
+    imagePath: null,
     landmarkNote: "Trường ĐH Quốc tế (IU) ĐHQG-HCM — Khu phố 6, Linh Trung",
     mapQuery: "Trường Đại học Quốc tế - Đại học Quốc gia TP.HCM",
     lat: 10.87768,
@@ -124,14 +125,14 @@ const HOTSPOT_VISUALS: Record<number, CanonicalHotspotMeta> = {
     lng: 106.77830,
   },
   11: {
-    imagePath: "/images/hotspots/admin.jpg",
+    imagePath: null,
     landmarkNote: "Trường ĐH Khoa học Sức khỏe (UHS) ĐHQG-HCM — Đường Nguyễn Du",
     mapQuery: "Trường Đại học Khoa học Sức khỏe - ĐHQG TP.HCM",
     lat: 10.88821,
     lng: 106.79795,
   },
   12: {
-    imagePath: "/images/lang-dai-hoc.jpg",
+    imagePath: null,
     landmarkNote: "Cổng chính Trung tâm Giáo dục Quốc phòng & An ninh ĐHQG-HCM",
     mapQuery: "Trung tâm Giáo dục Quốc phòng và An ninh ĐHQG TP.HCM",
     lat: 10.88748,
@@ -145,7 +146,7 @@ const HOTSPOT_VISUALS: Record<number, CanonicalHotspotMeta> = {
     lng: 106.80072,
   },
   14: {
-    imagePath: "/images/hotspots/library.jpg",
+    imagePath: null,
     landmarkNote: "Thư viện Trung tâm Đại học Quốc gia TP.HCM",
     mapQuery: "Thư viện Trung tâm Đại học Quốc gia TP.HCM",
     lat: 10.87040,
@@ -160,20 +161,20 @@ const HOTSPOT_VISUALS: Record<number, CanonicalHotspotMeta> = {
   },
   16: {
     imagePath: "/images/ktx-dhqg.jpg",
-    landmarkNote: "Quảng trường Sáng tạo & Khu Chợ đêm Làng Đại học (KTX Khu A)",
+    landmarkNote: "Quảng trường Sáng tạo & Khu Chợ đêm Làng Đại học (sát KTX Khu A)",
     mapQuery: "Quảng Trường Sáng Tạo, Đông Hòa, Dĩ An",
     lat: 10.87565,
     lng: 106.80488,
   },
   17: {
-    imagePath: "/images/lang-dai-hoc.jpg",
+    imagePath: null,
     landmarkNote: "Khu vực Công viên ĐHQG & cụm Hồ Đá Làng Đại học",
     mapQuery: "Hồ Đá Làng Đại học Thủ Đức",
     lat: 10.88146,
     lng: 106.79884,
   },
   18: {
-    imagePath: "/images/hotspots/bus.jpg",
+    imagePath: null,
     landmarkNote: "Bến xe buýt Khu A — Trục trung chuyển xe buýt nội khu Làng Đại học",
     mapQuery: "Bến xe buýt Khu A Đại học Quốc gia TP.HCM",
     lat: 10.87483,
@@ -208,7 +209,7 @@ function resolveCanonicalHotspot(
 }
 
 export interface HotspotVisualInfo {
-  imageUrl: string;
+  imageUrl: string | null;
   landmarkNote: string;
   verifiedLat: number;
   verifiedLng: number;
@@ -226,7 +227,7 @@ export function getHotspotVisualInfo(
   const coords = `${matched.lat},${matched.lng}`;
 
   return {
-    imageUrl: `${BASE_PATH}${matched.imagePath}?v=2`,
+    imageUrl: matched.imagePath ? `${BASE_PATH}${matched.imagePath}?v=3` : null,
     landmarkNote: matched.landmarkNote,
     verifiedLat: matched.lat,
     verifiedLng: matched.lng,

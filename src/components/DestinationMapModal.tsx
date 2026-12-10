@@ -29,10 +29,13 @@ export function DestinationMapModal({
   origin,
   onClose,
 }: DestinationMapModalProps) {
-  const [viewMode, setViewMode] = useState<"SPLIT" | "MAP" | "SATELLITE">(
-    "SPLIT"
-  );
   const info = getHotspotVisualInfo(destination);
+  const hasPhoto = Boolean(info.imageUrl);
+  const [viewMode, setViewMode] = useState<"SPLIT" | "MAP" | "SATELLITE">(
+    hasPhoto ? "SPLIT" : "MAP"
+  );
+  const effectiveMode = !hasPhoto && viewMode === "SPLIT" ? "MAP" : viewMode;
+
   const directionsUrl =
     origin && origin.id !== destination.id
       ? getGoogleDirectionsUrl(origin, destination)
@@ -78,23 +81,25 @@ export function DestinationMapModal({
         {/* Mode Switcher Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EEF2F6] px-5 py-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setViewMode("SPLIT")}
-              className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                viewMode === "SPLIT"
-                  ? "bg-[#008F78] text-white"
-                  : "bg-[#F2F6FA] text-[#60758A] hover:text-[#182B43]"
-              }`}
-            >
-              <ImageIcon className="h-3.5 w-3.5" />
-              Ảnh thực tế + Bản đồ
-            </button>
+            {hasPhoto && (
+              <button
+                type="button"
+                onClick={() => setViewMode("SPLIT")}
+                className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  effectiveMode === "SPLIT"
+                    ? "bg-[#008F78] text-white"
+                    : "bg-[#F2F6FA] text-[#60758A] hover:text-[#182B43]"
+                }`}
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                Ảnh thực tế + Bản đồ
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setViewMode("MAP")}
               className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                viewMode === "MAP"
+                effectiveMode === "MAP"
                   ? "bg-[#008F78] text-white"
                   : "bg-[#F2F6FA] text-[#60758A] hover:text-[#182B43]"
               }`}
@@ -106,7 +111,7 @@ export function DestinationMapModal({
               type="button"
               onClick={() => setViewMode("SATELLITE")}
               className={`inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                viewMode === "SATELLITE"
+                effectiveMode === "SATELLITE"
                   ? "bg-[#008F78] text-white"
                   : "bg-[#F2F6FA] text-[#60758A] hover:text-[#182B43]"
               }`}
@@ -125,7 +130,7 @@ export function DestinationMapModal({
 
         {/* Visual Content Area */}
         <div className="p-5">
-          {viewMode === "SPLIT" ? (
+          {effectiveMode === "SPLIT" && info.imageUrl ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
               {/* Real Destination Photo */}
               <div className="overflow-hidden rounded-[14px] border border-[#E2EAF2] bg-[#F2F6FA] md:col-span-6">
@@ -136,7 +141,7 @@ export function DestinationMapModal({
                     className="h-full w-full object-cover"
                   />
                   <span className="absolute bottom-2.5 left-2.5 rounded-[8px] bg-[#182B43]/80 px-2.5 py-1 text-[11px] font-semibold text-white">
-                    Hình ảnh khu vực điểm đến
+                    Hình ảnh khu vực địa điểm
                   </span>
                 </div>
               </div>
@@ -157,7 +162,7 @@ export function DestinationMapModal({
               <iframe
                 title={`Bản đồ ${destination.name}`}
                 src={
-                  viewMode === "SATELLITE"
+                  effectiveMode === "SATELLITE"
                     ? info.satelliteEmbedUrl
                     : info.mapEmbedUrl
                 }
@@ -235,18 +240,29 @@ export function DestinationPreviewCard({
   return (
     <div className="space-y-2 rounded-[12px] border border-[#DCE5EE] bg-[#F2F6FA]/85 p-2.5 transition-colors hover:border-[#008F78]/45">
       <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          onClick={onOpenMap}
-          className="relative h-14 w-18 shrink-0 overflow-hidden rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF]"
-          title="Bấm để xem ảnh lớn & bản đồ"
-        >
-          <img
-            src={info.imageUrl}
-            alt={hotspot.name}
-            className="h-full w-full object-cover"
-          />
-        </button>
+        {info.imageUrl ? (
+          <button
+            type="button"
+            onClick={onOpenMap}
+            className="relative h-14 w-18 shrink-0 overflow-hidden rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF]"
+            title="Bấm để xem ảnh lớn & bản đồ"
+          >
+            <img
+              src={info.imageUrl}
+              alt={hotspot.name}
+              className="h-full w-full object-cover"
+            />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenMap}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] bg-[#DDF5EF] text-[#008F78] transition-colors hover:bg-[#008F78] hover:text-white"
+            title="Bấm để xem bản đồ Google Maps"
+          >
+            <MapPin className="h-5 w-5" />
+          </button>
+        )}
 
         <div className="min-w-0 flex-1">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#008F78]">
@@ -264,7 +280,11 @@ export function DestinationPreviewCard({
         className="flex w-full items-center justify-center gap-1.5 rounded-[9px] bg-[#DDF5EF] px-3 py-1.5 text-[12px] font-bold text-[#008F78] transition-colors hover:bg-[#008F78] hover:text-white"
       >
         <Map className="h-3.5 w-3.5 shrink-0" />
-        <span>Xem hình ảnh &amp; Bản đồ Google Maps</span>
+        <span>
+          {info.imageUrl
+            ? "Xem hình ảnh & Bản đồ Google Maps"
+            : "Xem Bản đồ Google Maps"}
+        </span>
       </button>
     </div>
   );

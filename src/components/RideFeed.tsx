@@ -719,27 +719,47 @@ export function RideFeed({
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setMapPreview({
-                              dest: ride.dest_hotspot,
-                              origin: ride.origin_hotspot,
-                            })
-                          }
-                          title="Xem hình ảnh thực tế & Google Maps điểm đến"
-                          className="group relative h-12 w-16 shrink-0 overflow-hidden rounded-[10px] border border-[#DCE5EE] bg-[#F2F6FA] shadow-xs transition-all hover:border-[#008F78]"
-                        >
-                          <img
-                            src={getHotspotVisualInfo(ride.dest_hotspot).imageUrl}
-                            alt={ride.dest_hotspot.name}
-                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                          />
-                          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 bg-[#182B43]/75 py-0.5 text-[9.5px] font-bold text-white">
-                            <MapIcon className="h-2.5 w-2.5" />
-                            Map
-                          </span>
-                        </button>
+                        {(() => {
+                          const destVisual = getHotspotVisualInfo(ride.dest_hotspot);
+                          return destVisual.imageUrl ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMapPreview({
+                                  dest: ride.dest_hotspot,
+                                  origin: ride.origin_hotspot,
+                                })
+                              }
+                              title="Xem hình ảnh thực tế & Google Maps điểm đến"
+                              className="group relative h-12 w-16 shrink-0 overflow-hidden rounded-[10px] border border-[#DCE5EE] bg-[#F2F6FA] shadow-xs transition-all hover:border-[#008F78]"
+                            >
+                              <img
+                                src={destVisual.imageUrl}
+                                alt={ride.dest_hotspot.name}
+                                className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                              />
+                              <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 bg-[#182B43]/75 py-0.5 text-[9.5px] font-bold text-white">
+                                <MapIcon className="h-2.5 w-2.5" />
+                                Map
+                              </span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMapPreview({
+                                  dest: ride.dest_hotspot,
+                                  origin: ride.origin_hotspot,
+                                })
+                              }
+                              title="Xem Bản đồ Google Maps điểm đến"
+                              className="inline-flex shrink-0 items-center gap-1 rounded-[10px] border border-[#C3EAE0] bg-[#DDF5EF]/70 px-2.5 py-1.5 text-[11.5px] font-bold text-[#008F78] transition-colors hover:bg-[#008F78] hover:text-white"
+                            >
+                              <MapIcon className="h-3.5 w-3.5" />
+                              <span>Map</span>
+                            </button>
+                          );
+                        })()}
                       </div>
 
                       {isOnRoute && (
