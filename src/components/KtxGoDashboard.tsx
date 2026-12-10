@@ -14,7 +14,6 @@ import { CreateRideForm } from "@/components/CreateRideForm";
 import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
 import { KtxAiAssistant } from "@/components/KtxAiAssistant";
-import { PushSubscribeButton } from "@/components/PushSubscribeButton";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -827,23 +826,8 @@ export function KtxGoDashboard({
             </form>
           </Card>
 
-          {/* Tiện ích & Đăng xuất */}
+          {/* Đăng xuất */}
           <Card className="space-y-3">
-            <PushSubscribeButton />
-            <div className="grid grid-cols-2 gap-2">
-              <Link
-                href="/gps-test"
-                className="inline-flex items-center justify-center rounded-[10px] border border-[#DCE5EE] bg-[#F0F5F9] px-3 py-2 text-xs font-semibold text-[#182B43] hover:bg-[#DDF5EF] hover:text-[#087F72]"
-              >
-                Đo GPS thực địa
-              </Link>
-              <Link
-                href="/design-system"
-                className="inline-flex items-center justify-center rounded-[10px] border border-[#DCE5EE] bg-[#F0F5F9] px-3 py-2 text-xs font-semibold text-[#182B43] hover:bg-[#DDF5EF] hover:text-[#087F72]"
-              >
-                Design System
-              </Link>
-            </div>
             <div className="grid grid-cols-1 gap-2">
               {profile.role === "ADMIN" && (
                 <Link
