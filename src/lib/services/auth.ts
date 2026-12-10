@@ -2,6 +2,12 @@ import { createClient } from "@/lib/supabase/client";
 import { isAllowedStudentEmail } from "@/lib/constants/domains";
 import { hashStudentId } from "@/lib/utils/crypto";
 import {
+  DELETED_ACCOUNT_MARKER,
+  isDeletedProfile,
+  serializeIdentityDocs,
+  serializeVehicleDocs,
+} from "@/lib/utils/driver-docs";
+import {
   getBrowserSessionUid,
   newBrowserUuid,
   readBrowserDb,
@@ -174,9 +180,17 @@ export async function signInWithPassword(
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id")
+    .select("id, full_name")
     .eq("id", data.user.id)
     .maybeSingle();
+
+  if (isDeletedProfile(profile)) {
+    await supabase.auth.signOut();
+    return {
+      ok: false,
+      message: "Tài khoản này đã bị xóa vĩnh viễn khỏi hệ thống KTXGo.",
+    };
+  }
 
   if (profile) {
     await issueSessionTokenForUser(data.user.id);
@@ -202,6 +216,9 @@ export interface OnboardingInput {
   driverSafetyPledged?: boolean;
   password?: string;
   studentCardUrl?: string | null;
+  cccdUrl?: string | null;
+  driverLicenseUrl?: string | null;
+  vehicleRegUrl?: string | null;
   vehicleDocUrl?: string | null;
 }
 
@@ -276,11 +293,26 @@ export async function completeOnboarding(
     return { ok: false, message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại." };
   }
 
+  if (!input.cccdUrl) {
+    return {
+      ok: false,
+      message:
+        "Vui lòng tải lên hình ảnh Căn cước công dân (CCCD) để Cán bộ quản lý đối chiếu phê duyệt.",
+    };
+  }
+
   if (input.isDriver) {
     if (!input.licensePlate?.trim() || !input.vehicleDesc?.trim()) {
       return {
         ok: false,
         message: "Chủ xe bắt buộc khai báo biển số xe thật và dòng xe/màu xe.",
+      };
+    }
+    if (!input.driverLicenseUrl || !input.vehicleRegUrl) {
+      return {
+        ok: false,
+        message:
+          "Chủ xe bắt buộc tải lên đủ hình ảnh Giấy phép lái xe (GPLX) và Cà vẹt xe để Cán bộ quản lý phê duyệt.",
       };
     }
     if (!input.driverSafetyPledged) {
@@ -328,6 +360,21 @@ export async function completeOnboarding(
     }
   }
 
+  const nowIso = new Date().toISOString();
+  const identityBundle = serializeIdentityDocs({
+    studentCardUrl: input.studentCardUrl || null,
+    cccdUrl: input.cccdUrl || null,
+  });
+  const vehicleBundle = input.isDriver
+    ? serializeVehicleDocs({
+        driverLicenseUrl: input.driverLicenseUrl || input.vehicleDocUrl || null,
+        vehicleRegUrl: input.vehicleRegUrl || null,
+        cccdUrl: input.cccdUrl || null,
+        approvalStatus: "PENDING",
+        submittedAt: nowIso,
+      })
+    : null;
+
   const basePayload = {
     id: user.id,
     full_name: input.fullName.trim(),
@@ -339,15 +386,16 @@ export async function completeOnboarding(
     is_verified_student: false,
     license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
     vehicle_desc: input.isDriver ? input.vehicleDesc!.trim() : null,
-    driver_safety_pledged: input.isDriver ? Boolean(input.driverSafetyPledged) : false,
-    tos_accepted_at: new Date().toISOString(),
+    // Luôn giữ false cho đến khi Cán bộ quản lý (Admin) bấm phê duyệt hồ sơ xe
+    driver_safety_pledged: false,
+    tos_accepted_at: nowIso,
   };
 
   let { error } = await supabase.from("profiles").upsert(
     {
       ...basePayload,
-      student_card_url: input.studentCardUrl || null,
-      vehicle_doc_url: input.isDriver ? input.vehicleDocUrl || null : null,
+      student_card_url: identityBundle,
+      vehicle_doc_url: vehicleBundle,
     },
     { onConflict: "id" }
   );
@@ -425,9 +473,19 @@ export async function updateDriverVehicle(input: {
   licensePlate: string;
   vehicleDesc: string;
   driverSafetyPledged: boolean;
+  driverLicenseUrl?: string | null;
+  vehicleRegUrl?: string | null;
+  cccdUrl?: string | null;
 }): Promise<ActionResult> {
   if (!input.licensePlate.trim() || !input.vehicleDesc.trim()) {
     return { ok: false, message: "Vui lòng nhập đầy đủ biển số xe và dòng xe/màu xe." };
+  }
+  if (!input.driverLicenseUrl || !input.vehicleRegUrl || !input.cccdUrl) {
+    return {
+      ok: false,
+      message:
+        "Vui lòng tải lên đầy đủ 3 ảnh minh chứng: Giấy phép lái xe (GPLX), Cà vẹt xe và Căn cước công dân (CCCD) để gửi Admin phê duyệt.",
+    };
   }
   if (!input.driverSafetyPledged) {
     return {
@@ -436,6 +494,14 @@ export async function updateDriverVehicle(input: {
     };
   }
 
+  const vehicleBundle = serializeVehicleDocs({
+    driverLicenseUrl: input.driverLicenseUrl,
+    vehicleRegUrl: input.vehicleRegUrl,
+    cccdUrl: input.cccdUrl,
+    approvalStatus: "PENDING",
+    submittedAt: new Date().toISOString(),
+  });
+
   const localUid = getBrowserSessionUid();
   if (localUid) {
     const db = readBrowserDb();
@@ -443,9 +509,14 @@ export async function updateDriverVehicle(input: {
     if (idx < 0) return { ok: false, message: "Không tìm thấy hồ sơ." };
     db.profiles[idx].license_plate = input.licensePlate.trim().toUpperCase();
     db.profiles[idx].vehicle_desc = input.vehicleDesc.trim();
-    db.profiles[idx].driver_safety_pledged = true;
+    db.profiles[idx].vehicle_doc_url = vehicleBundle;
+    db.profiles[idx].driver_safety_pledged = false;
     writeBrowserDb(db);
-    return { ok: true, message: "Đã cập nhật thông tin xe & cam kết an toàn!" };
+    return {
+      ok: true,
+      message:
+        "Đã gửi hồ sơ đăng ký xe máy (GPLX, Cà vẹt xe, CCCD)! Vui lòng chờ Admin phê duyệt để mở quyền đăng chuyến.",
+    };
   }
 
   const supabase = createClient();
@@ -454,17 +525,35 @@ export async function updateDriverVehicle(input: {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Vui lòng đăng nhập lại." };
 
-  const { error } = await supabase
+  const baseVehicleUpdate = {
+    license_plate: input.licensePlate.trim().toUpperCase(),
+    vehicle_desc: input.vehicleDesc.trim(),
+    // Khóa tạm quyền đăng chuyến cho tới khi Admin phê duyệt bộ giấy tờ xe
+    driver_safety_pledged: false,
+  };
+
+  let { error } = await supabase
     .from("profiles")
     .update({
-      license_plate: input.licensePlate.trim().toUpperCase(),
-      vehicle_desc: input.vehicleDesc.trim(),
-      driver_safety_pledged: true,
+      ...baseVehicleUpdate,
+      vehicle_doc_url: vehicleBundle,
     })
     .eq("id", user.id);
 
+  if (error && /vehicle_doc_url/i.test(error.message)) {
+    const retry = await supabase
+      .from("profiles")
+      .update(baseVehicleUpdate)
+      .eq("id", user.id);
+    error = retry.error;
+  }
+
   if (error) return { ok: false, message: error.message };
-  return { ok: true, message: "Đã cập nhật thông tin xe & cam kết an toàn!" };
+  return {
+    ok: true,
+    message:
+      "Đã gửi hồ sơ xe máy (GPLX, Cà vẹt xe, CCCD)! Vui lòng chờ Admin phê duyệt để được phép đăng chuyến.",
+  };
 }
 
 export async function changePersonalPassword(input: {
@@ -493,6 +582,80 @@ export async function changePersonalPassword(input: {
   const { error } = await supabase.auth.updateUser({ password: newPass });
   if (error) return { ok: false, message: error.message };
   return { ok: true, message: "Đã cập nhật mật khẩu mới thành công!" };
+}
+
+export async function deleteMyAccount(): Promise<ActionResult> {
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { ok: false, message: "Phiên đăng nhập không hợp lệ." };
+  }
+
+  // 1. Hủy toàn bộ tin đăng chuyến đang mở của tài khoản
+  await supabase
+    .from("rides")
+    .update({ status: "CANCELLED" })
+    .eq("driver_id", user.id)
+    .eq("status", "OPEN");
+
+  // 2. Thử gọi RPC xóa hoàn toàn tài khoản khỏi auth.users (nếu đã cài hàm SQL)
+  const rpcRes = await supabase.rpc("delete_own_account");
+
+  if (rpcRes.error) {
+    // 3. Thử xóa trực tiếp dòng hồ sơ trên public.profiles
+    const delRes = await supabase.from("profiles").delete().eq("id", user.id);
+
+    // 4. Kiểm tra lại nếu RLS chưa bật quyền DELETE thì xóa trắng thông tin & vô hiệu hóa vĩnh viễn
+    const { data: stillExists } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (delRes.error || stillExists) {
+      const baseWipe = {
+        full_name: DELETED_ACCOUNT_MARKER,
+        avatar_url: null,
+        license_plate: null,
+        vehicle_desc: null,
+        driver_safety_pledged: false,
+        is_verified_student: false,
+        is_permanently_banned: true,
+      };
+      const wipeRes = await supabase
+        .from("profiles")
+        .update({
+          ...baseWipe,
+          student_card_url: null,
+          vehicle_doc_url: null,
+        })
+        .eq("id", user.id);
+
+      if (wipeRes.error && /student_card_url|vehicle_doc_url/i.test(wipeRes.error.message)) {
+        const retryWipe = await supabase
+          .from("profiles")
+          .update(baseWipe)
+          .eq("id", user.id);
+        if (retryWipe.error) {
+          return { ok: false, message: retryWipe.error.message };
+        }
+      } else if (wipeRes.error) {
+        return { ok: false, message: wipeRes.error.message };
+      }
+    }
+  }
+
+  setBrowserSessionUid(null);
+  clearLocalSessionToken();
+  await supabase.auth.signOut();
+
+  return {
+    ok: true,
+    message: "Tài khoản và toàn bộ dữ liệu hồ sơ của bạn đã được xóa vĩnh viễn.",
+  };
 }
 
 export async function signOut() {

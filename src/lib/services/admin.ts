@@ -1,5 +1,10 @@
 import { createClient } from "@/lib/supabase/client";
 import type { ActionResult } from "@/lib/services/auth";
+import {
+  isDeletedProfile,
+  parseVehicleDocs,
+  serializeVehicleDocs,
+} from "@/lib/utils/driver-docs";
 import type { DormZone, Gender, MatchStatus } from "@/types/database";
 
 export interface AdminOverviewStats {
@@ -18,6 +23,7 @@ export interface AdminOverviewStats {
   resolvedReports: number;
   totalUsers: number;
   pendingRegistrations: number;
+  pendingVehicleApprovals: number;
   khuAUsers: number;
   khuBUsers: number;
   lockedOrBannedUsers: number;
@@ -44,6 +50,7 @@ export interface AdminManagedUser {
   is_verified_student: boolean;
   license_plate: string | null;
   vehicle_desc: string | null;
+  driver_safety_pledged: boolean;
   trust_score: number;
   yellow_cancel_count_month: number;
   no_show_count: number;
@@ -107,7 +114,7 @@ export async function fetchAdminDashboardData(): Promise<
       supabase
         .from("profiles")
         .select(
-          "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, student_card_url, vehicle_doc_url, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
+          "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, driver_safety_pledged, student_card_url, vehicle_doc_url, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
         )
         .order("created_at", { ascending: false })
         .limit(500),
@@ -124,7 +131,7 @@ export async function fetchAdminDashboardData(): Promise<
     const fallbackProfiles = await supabase
       .from("profiles")
       .select(
-        "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
+        "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, driver_safety_pledged, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
       )
       .order("created_at", { ascending: false })
       .limit(500);
@@ -180,9 +187,17 @@ export async function fetchAdminDashboardData(): Promise<
   const pendingReports = rawReports.filter((r) => !r.admin_resolution).length;
   const resolvedReports = rawReports.length - pendingReports;
 
-  const studentProfiles = profiles.filter((p) => p.role !== "ADMIN");
+  const studentProfiles = profiles.filter(
+    (p) => p.role !== "ADMIN" && !isDeletedProfile(p)
+  );
   const pendingRegistrations = studentProfiles.filter(
     (p) => !p.is_verified_student && !p.is_permanently_banned
+  ).length;
+  const pendingVehicleApprovals = studentProfiles.filter(
+    (p) =>
+      p.is_verified_student &&
+      !p.is_permanently_banned &&
+      parseVehicleDocs(p).approvalStatus === "PENDING"
   ).length;
 
   const nowMs = Date.now();
@@ -245,6 +260,7 @@ export async function fetchAdminDashboardData(): Promise<
     resolvedReports,
     totalUsers: studentProfiles.length,
     pendingRegistrations,
+    pendingVehicleApprovals,
     khuAUsers: studentProfiles.filter(
       (p) => p.dorm_zone === "KHU_A" && p.is_verified_student
     ).length,
@@ -274,22 +290,167 @@ export async function fetchAdminDashboardData(): Promise<
 }
 
 export async function approveStudentRegistration(
-  userId: string
+  userId: string,
+  alsoApproveVehicle = true
 ): Promise<ActionResult> {
   const supabase = createClient();
-  const { error } = await supabase
+  const { data: existing } = await supabase
     .from("profiles")
-    .update({
-      is_verified_student: true,
-      is_permanently_banned: false,
-      locked_until: null,
-    })
+    .select(
+      "license_plate, vehicle_desc, driver_safety_pledged, vehicle_doc_url, student_card_url"
+    )
+    .eq("id", userId)
+    .maybeSingle();
+
+  const updatePayload: Record<string, unknown> = {
+    is_verified_student: true,
+    is_permanently_banned: false,
+    locked_until: null,
+  };
+
+  if (existing && existing.license_plate && existing.vehicle_desc) {
+    const docs = parseVehicleDocs(existing);
+    if (alsoApproveVehicle) {
+      updatePayload.driver_safety_pledged = true;
+      updatePayload.vehicle_doc_url = serializeVehicleDocs({
+        driverLicenseUrl: docs.driverLicenseUrl,
+        vehicleRegUrl: docs.vehicleRegUrl,
+        cccdUrl: docs.cccdUrl,
+        approvalStatus: "APPROVED",
+        submittedAt: docs.submittedAt,
+        reviewedAt: new Date().toISOString(),
+      });
+    } else {
+      updatePayload.driver_safety_pledged = false;
+      updatePayload.vehicle_doc_url = serializeVehicleDocs({
+        driverLicenseUrl: docs.driverLicenseUrl,
+        vehicleRegUrl: docs.vehicleRegUrl,
+        cccdUrl: docs.cccdUrl,
+        approvalStatus: "REJECTED",
+        submittedAt: docs.submittedAt,
+        reviewedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  let { error } = await supabase
+    .from("profiles")
+    .update(updatePayload)
     .eq("id", userId);
+
+  if (error && /vehicle_doc_url/i.test(error.message)) {
+    delete updatePayload.vehicle_doc_url;
+    const retry = await supabase
+      .from("profiles")
+      .update(updatePayload)
+      .eq("id", userId);
+    error = retry.error;
+  }
 
   if (error) return { ok: false, message: error.message };
   return {
     ok: true,
-    message: "Đã phê duyệt đăng ký! Tài khoản sinh viên đã được kích hoạt.",
+    message: alsoApproveVehicle
+      ? "Đã phê duyệt đăng ký! Tài khoản sinh viên (và hồ sơ xe nếu có) đã được kích hoạt."
+      : "Đã phê duyệt tài khoản sinh viên (hồ sơ xe máy chưa được duyệt).",
+  };
+}
+
+export async function approveDriverVehicle(
+  userId: string
+): Promise<ActionResult> {
+  const supabase = createClient();
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select(
+      "license_plate, vehicle_desc, driver_safety_pledged, vehicle_doc_url, student_card_url"
+    )
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!existing) {
+    return { ok: false, message: "Không tìm thấy hồ sơ sinh viên." };
+  }
+
+  const docs = parseVehicleDocs(existing);
+  const updatedBundle = serializeVehicleDocs({
+    driverLicenseUrl: docs.driverLicenseUrl,
+    vehicleRegUrl: docs.vehicleRegUrl,
+    cccdUrl: docs.cccdUrl,
+    approvalStatus: "APPROVED",
+    submittedAt: docs.submittedAt,
+    reviewedAt: new Date().toISOString(),
+  });
+
+  let { error } = await supabase
+    .from("profiles")
+    .update({
+      driver_safety_pledged: true,
+      vehicle_doc_url: updatedBundle,
+    })
+    .eq("id", userId);
+
+  if (error && /vehicle_doc_url/i.test(error.message)) {
+    const retry = await supabase
+      .from("profiles")
+      .update({ driver_safety_pledged: true })
+      .eq("id", userId);
+    error = retry.error;
+  }
+
+  if (error) return { ok: false, message: error.message };
+  return {
+    ok: true,
+    message: "Đã phê duyệt hồ sơ xe máy! Sinh viên đã được mở quyền đăng chuyến.",
+  };
+}
+
+export async function rejectDriverVehicle(
+  userId: string
+): Promise<ActionResult> {
+  const supabase = createClient();
+  const { data: existing } = await supabase
+    .from("profiles")
+    .select(
+      "license_plate, vehicle_desc, driver_safety_pledged, vehicle_doc_url, student_card_url"
+    )
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (!existing) {
+    return { ok: false, message: "Không tìm thấy hồ sơ sinh viên." };
+  }
+
+  const docs = parseVehicleDocs(existing);
+  const updatedBundle = serializeVehicleDocs({
+    driverLicenseUrl: docs.driverLicenseUrl,
+    vehicleRegUrl: docs.vehicleRegUrl,
+    cccdUrl: docs.cccdUrl,
+    approvalStatus: "REJECTED",
+    submittedAt: docs.submittedAt,
+    reviewedAt: new Date().toISOString(),
+  });
+
+  let { error } = await supabase
+    .from("profiles")
+    .update({
+      driver_safety_pledged: false,
+      vehicle_doc_url: updatedBundle,
+    })
+    .eq("id", userId);
+
+  if (error && /vehicle_doc_url/i.test(error.message)) {
+    const retry = await supabase
+      .from("profiles")
+      .update({ driver_safety_pledged: false })
+      .eq("id", userId);
+    error = retry.error;
+  }
+
+  if (error) return { ok: false, message: error.message };
+  return {
+    ok: true,
+    message: "Đã từ chối hồ sơ xe máy. Sinh viên cần nộp lại ảnh GPLX, Cà vẹt xe & CCCD.",
   };
 }
 

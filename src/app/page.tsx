@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Bike, Clock, LogOut, RefreshCw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
+import { isDeletedProfile } from "@/lib/utils/driver-docs";
 import { filterRides, getHotspots } from "@/lib/services/rides";
 import {
   getLocalSessionToken,
@@ -70,6 +71,15 @@ export default function HomePage() {
       .maybeSingle();
 
     const typedProf = (prof as Profile | null) ?? null;
+
+    if (typedProf && isDeletedProfile(typedProf)) {
+      await signOut();
+      setSessionNotice("Tài khoản này đã bị xóa vĩnh viễn khỏi hệ thống KTXGo.");
+      setUserEmail(null);
+      setProfile(null);
+      setLoading(false);
+      return;
+    }
 
     if (typedProf) {
       const localToken = getLocalSessionToken();

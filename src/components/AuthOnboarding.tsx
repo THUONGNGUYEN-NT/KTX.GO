@@ -69,7 +69,9 @@ export function AuthOnboarding({
   const [vehicleDesc, setVehicleDesc] = useState("");
   const [driverSafetyPledged, setDriverSafetyPledged] = useState(false);
   const [studentCardUrl, setStudentCardUrl] = useState<string | null>(null);
-  const [vehicleDocUrl, setVehicleDocUrl] = useState<string | null>(null);
+  const [cccdUrl, setCccdUrl] = useState<string | null>(null);
+  const [driverLicenseUrl, setDriverLicenseUrl] = useState<string | null>(null);
+  const [vehicleRegUrl, setVehicleRegUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (otpCooldown <= 0) return;
@@ -210,7 +212,9 @@ export function AuthOnboarding({
       driverSafetyPledged,
       password: regPassword.trim() || undefined,
       studentCardUrl,
-      vehicleDocUrl,
+      cccdUrl,
+      driverLicenseUrl,
+      vehicleRegUrl,
     });
     setIsError(!res.ok);
     setNotice(res.message);
@@ -529,6 +533,50 @@ export function AuthOnboarding({
             )}
           </div>
 
+          <div className="space-y-1.5">
+            <Label htmlFor="upload-cccd">
+              Ảnh Căn cước công dân (CCCD) * (Bắt buộc để Cán bộ duyệt)
+            </Label>
+            <Input
+              id="upload-cccd"
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setLoading(true);
+                const uploadedUrl = await uploadVerificationImage("cccd", file);
+                setCccdUrl(uploadedUrl);
+                setNotice("Đã đính kèm ảnh Căn cước công dân (CCCD) cho Cán bộ duyệt.");
+                setLoading(false);
+              }}
+            />
+            {cccdUrl && (
+              <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2">
+                <img
+                  src={cccdUrl}
+                  alt="Ảnh CCCD đã tải lên"
+                  className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] font-semibold text-[#008F78]">
+                    Đã đính kèm ảnh CCCD
+                  </p>
+                  <p className="text-[11px] text-[#60758A]">
+                    Dùng để Cán bộ quản lý xác minh danh tính &amp; hồ sơ xe.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCccdUrl(null)}
+                  className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
+                >
+                  Xóa
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="full-name">Họ và tên *</Label>
@@ -607,9 +655,55 @@ export function AuthOnboarding({
 
             {isDriver && (
               <div className="space-y-3 pt-1">
+                <p className="text-[11.5px] italic text-[#087F72]">
+                  *Chủ xe bắt buộc nộp đủ 3 ảnh: Giấy phép lái xe (GPLX), Cà vẹt xe và CCCD (đã nộp ở trên) để Cán bộ quản lý phê duyệt trước khi đăng chuyến.
+                </p>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="upload-gplx">
+                    Ảnh Giấy phép lái xe (GPLX hạng A1/A) *
+                  </Label>
+                  <Input
+                    id="upload-gplx"
+                    type="file"
+                    accept="image/*"
+                    className="bg-white"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setLoading(true);
+                      const uploadedUrl = await uploadVerificationImage("gplx", file);
+                      setDriverLicenseUrl(uploadedUrl);
+                      setNotice("Đã đính kèm ảnh Giấy phép lái xe (GPLX).");
+                      setLoading(false);
+                    }}
+                  />
+                  {driverLicenseUrl && (
+                    <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-white p-2">
+                      <img
+                        src={driverLicenseUrl}
+                        alt="Ảnh GPLX đã tải lên"
+                        className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[12px] font-semibold text-[#008F78]">
+                          Đã đính kèm ảnh Giấy phép lái xe (GPLX)
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDriverLicenseUrl(null)}
+                        className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 <div className="space-y-1.5">
                   <Label htmlFor="scan-plate">
-                    Ảnh biển số xe / GPLX để Cán bộ đối chiếu &amp; quét AI (khuyên dùng)
+                    Ảnh Cà vẹt xe (Giấy đăng ký xe) * (tự động quét AI biển số)
                   </Label>
                   <Input
                     id="scan-plate"
@@ -621,38 +715,35 @@ export function AuthOnboarding({
                       if (!file) return;
                       setLoading(true);
                       const [uploadedUrl, res] = await Promise.all([
-                        uploadVerificationImage("vehicle-docs", file),
+                        uploadVerificationImage("vehicle-reg", file),
                         extractInfoFromImage(file, "VEHICLE_PLATE"),
                       ]);
-                      setVehicleDocUrl(uploadedUrl);
+                      setVehicleRegUrl(uploadedUrl);
                       if (res.ok && res.data) {
                         if (res.data.licensePlate) setLicensePlate(res.data.licensePlate);
                         if (res.data.vehicleDesc) setVehicleDesc(res.data.vehicleDesc);
                       }
                       setNotice(
-                        `${res.message} Ảnh giấy tờ/biển số đã được đính kèm cho Cán bộ duyệt.`
+                        `${res.message} Ảnh Cà vẹt xe đã được đính kèm cho Cán bộ duyệt.`
                       );
                       setLoading(false);
                     }}
                   />
-                  {vehicleDocUrl && (
+                  {vehicleRegUrl && (
                     <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-white p-2">
                       <img
-                        src={vehicleDocUrl}
-                        alt="Ảnh xe / GPLX đã tải lên"
+                        src={vehicleRegUrl}
+                        alt="Ảnh Cà vẹt xe đã tải lên"
                         className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="text-[12px] font-semibold text-[#008F78]">
-                          Đã đính kèm ảnh xe / GPLX
-                        </p>
-                        <p className="text-[11px] text-[#60758A]">
-                          Cán bộ KTX sẽ kiểm tra ảnh này cùng biển số khai báo.
+                          Đã đính kèm ảnh Cà vẹt xe
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => setVehicleDocUrl(null)}
+                        onClick={() => setVehicleRegUrl(null)}
                         className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
                       >
                         Xóa

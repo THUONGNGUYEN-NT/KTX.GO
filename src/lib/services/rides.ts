@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { checkAccountLock } from "@/lib/utils/lock";
+import { getDriverPostingGate } from "@/lib/utils/driver-docs";
 import { getRouteMatchPriority } from "@/lib/utils/route-match";
 import { HOTSPOTS_SEED, suggestRouteHotspotIds } from "@/lib/constants/hotspots";
 import {
@@ -83,9 +84,7 @@ export async function createRide(
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select(
-      "id, is_permanently_banned, locked_until, license_plate, vehicle_desc, driver_safety_pledged"
-    )
+    .select("*")
     .eq("id", user.id)
     .single();
 
@@ -96,11 +95,13 @@ export async function createRide(
   const lockStatus = checkAccountLock(profile);
   if (lockStatus.isLocked) return { ok: false, message: lockStatus.reason! };
 
-  if (!profile.license_plate || !profile.vehicle_desc || !profile.driver_safety_pledged) {
+  const driverGate = getDriverPostingGate(profile);
+  if (!driverGate.allowed) {
     return {
       ok: false,
       message:
-        "Bạn cần khai báo Biển số xe, Mô tả xe và tích cam kết GPLX + Bảo hiểm TNDS trong hồ sơ để đăng chuyến.",
+        driverGate.reason ||
+        "Bạn cần nộp đủ ảnh GPLX, Cà vẹt xe, CCCD trong mục Cá nhân và chờ Admin phê duyệt trước khi đăng chuyến.",
     };
   }
 

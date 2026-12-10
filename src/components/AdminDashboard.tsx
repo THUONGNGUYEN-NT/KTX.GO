@@ -37,13 +37,19 @@ import {
   updatePersonalProfile,
 } from "@/lib/services/auth";
 import {
+  approveDriverVehicle,
   approveStudentRegistration,
   banUserDirectly,
   fetchAdminDashboardData,
+  rejectDriverVehicle,
   rejectStudentRegistration,
   unlockOrUnbanUser,
   type AdminDashboardData,
 } from "@/lib/services/admin";
+import {
+  parseIdentityDocs,
+  parseVehicleDocs,
+} from "@/lib/utils/driver-docs";
 import { UNIVERSITIES } from "@/lib/constants/domains";
 import { AdminReportActions } from "@/components/AdminReportActions";
 import { Card } from "@/components/ui/card";
@@ -303,6 +309,20 @@ export function AdminDashboard({
     });
   }, [data, approvalQuery]);
 
+  const pendingVehiclesList = useMemo(() => {
+    if (!data) return [];
+    const q = approvalQuery.trim().toLowerCase();
+    return data.users.filter((u) => {
+      if (!u.is_verified_student || u.is_permanently_banned) return false;
+      if (parseVehicleDocs(u).approvalStatus !== "PENDING") return false;
+      if (q) {
+        const hay = `${u.full_name} ${u.student_email} ${u.university} ${u.license_plate || ""} ${u.vehicle_desc || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [data, approvalQuery]);
+
   const filteredTrips = useMemo(() => {
     if (!data) return [];
     const q = tripQuery.trim().toLowerCase();
@@ -379,10 +399,12 @@ export function AdminDashboard({
     },
     {
       id: "APPROVALS",
-      label: "Duyệt đăng ký mới",
+      label: "Duyệt ĐK & Hồ sơ xe",
       mobileLabel: "Duyệt ĐK",
       icon: UserCheck,
-      badge: stats?.pendingRegistrations || undefined,
+      badge:
+        (stats?.pendingRegistrations ?? 0) +
+          (stats?.pendingVehicleApprovals ?? 0) || undefined,
     },
     {
       id: "TRIPS",
@@ -418,8 +440,8 @@ export function AdminDashboard({
       desc: "Báo cáo số lượt đi chung thành công, thất bại, duyệt đăng ký mới và sự cố nội khu ĐHQG-HCM",
     },
     APPROVALS: {
-      title: "Duyệt tài khoản đăng ký mới",
-      desc: "Kiểm tra thông tin sinh viên đã xác thực OTP email .edu.vn và phê duyệt kích hoạt tài khoản",
+      title: "Duyệt đăng ký mới & Hồ sơ xe máy",
+      desc: "Đối chiếu ảnh Thẻ sinh viên, CCCD, GPLX, Cà vẹt xe để kích hoạt tài khoản và quyền đăng chuyến",
     },
     TRIPS: {
       title: "Theo dõi toàn bộ lượt đi chung",
@@ -881,23 +903,26 @@ export function AdminDashboard({
             </>
           )}
 
-          {/* ==================== VIEW 2: NEW ACCOUNT APPROVALS ==================== */}
+          {/* ==================== VIEW 2: NEW ACCOUNT & VEHICLE APPROVALS ==================== */}
           {section === "APPROVALS" && (
-            <section className="space-y-4">
+            <section className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[13px] font-semibold text-[#60758A]">
-                  Đang có{" "}
                   <strong className="text-[#182B43]">
                     {pendingRegistrationsList.length}
                   </strong>{" "}
-                  hồ sơ sinh viên mới đã xác thực OTP email .edu.vn chờ phê duyệt.
+                  tài khoản mới chờ duyệt ·{" "}
+                  <strong className="text-[#008F78]">
+                    {pendingVehiclesList.length}
+                  </strong>{" "}
+                  hồ sơ xe máy (GPLX, Cà vẹt, CCCD) chờ duyệt.
                 </p>
                 <div className="relative w-full sm:w-72">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#60758A]" />
                   <Input
                     value={approvalQuery}
                     onChange={(e) => setApprovalQuery(e.target.value)}
-                    placeholder="Tìm tên, email .edu.vn, trường..."
+                    placeholder="Tìm tên, email .edu.vn, biển số..."
                     className="h-10 rounded-[10px] pl-9 text-[13px]"
                   />
                 </div>
@@ -909,8 +934,140 @@ export function AdminDashboard({
                 </div>
               )}
 
+              {/* PHẦN A: HỒ SƠ ĐĂNG KÝ XE MÁY CHỜ DUYỆT TỪ TRANG CÁ NHÂN */}
+              <div className="space-y-3">
+                <h2 className="flex items-center gap-2 text-[15px] font-bold text-[#182B43]">
+                  <Bike className="h-4 w-4 text-[#008F78]" />
+                  Hồ sơ đăng ký / cập nhật Xe máy chờ duyệt ({pendingVehiclesList.length})
+                </h2>
+
+                {pendingVehiclesList.length === 0 ? (
+                  <Card className="rounded-[14px] border-[#E2EAF2] p-5 text-center text-[13px] text-[#60758A]">
+                    Không có hồ sơ xe máy nào đang chờ phê duyệt.
+                  </Card>
+                ) : (
+                  <div className="space-y-3">
+                    {pendingVehiclesList.map((u) => {
+                      const vDocs = parseVehicleDocs(u);
+                      const docItems = [
+                        { label: "Giấy phép lái xe (GPLX)", url: vDocs.driverLicenseUrl },
+                        { label: "Cà vẹt xe", url: vDocs.vehicleRegUrl },
+                        { label: "Căn cước công dân (CCCD)", url: vDocs.cccdUrl },
+                      ];
+                      return (
+                        <Card
+                          key={`veh-${u.id}`}
+                          className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border-[#C3EAE0] bg-[#FFFFFF] p-5"
+                        >
+                          <div className="min-w-0 flex-1 space-y-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-[15px] font-bold text-[#182B43]">
+                                {u.full_name}
+                              </p>
+                              <span className="rounded-[8px] bg-[#F4B942]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#9A6B06]">
+                                Chờ duyệt hồ sơ xe
+                              </span>
+                              <span className="rounded-[8px] bg-[#DDF5EF] px-2.5 py-0.5 text-[11px] font-bold text-[#008F78]">
+                                {u.vehicle_desc || "Xe máy"} ({u.license_plate})
+                              </span>
+                            </div>
+                            <p className="text-[12.5px] text-[#60758A]">
+                              {u.student_email} · {u.university} ·{" "}
+                              {u.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A"}
+                            </p>
+
+                            <div className="flex flex-wrap gap-2.5 pt-1">
+                              {docItems.map((doc) =>
+                                doc.url ? (
+                                  <button
+                                    key={doc.label}
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewDoc({
+                                        url: doc.url!,
+                                        title: `${doc.label} — ${u.full_name} (${u.license_plate || ""})`,
+                                      })
+                                    }
+                                    className="group flex items-center gap-2 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
+                                  >
+                                    <img
+                                      src={doc.url}
+                                      alt={doc.label}
+                                      className="h-12 w-16 rounded-[6px] border border-[#DCE5EE] object-cover"
+                                    />
+                                    <div>
+                                      <p className="text-[11.5px] font-bold text-[#008F78] group-hover:underline">
+                                        {doc.label}
+                                      </p>
+                                      <p className="text-[10.5px] text-[#60758A]">
+                                        Bấm xem lớn
+                                      </p>
+                                    </div>
+                                  </button>
+                                ) : (
+                                  <span
+                                    key={doc.label}
+                                    className="inline-flex items-center gap-1 rounded-[8px] border border-[#F4B942]/50 bg-[#F4B942]/10 px-2.5 py-1 text-[11px] font-semibold text-[#9A6B06]"
+                                  >
+                                    Thiếu ảnh: {doc.label}
+                                  </span>
+                                )
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              variant="primary"
+                              disabled={busyUserId === u.id}
+                              onClick={async () => {
+                                setBusyUserId(u.id);
+                                setUserActionMsg(null);
+                                const res = await approveDriverVehicle(u.id);
+                                setUserActionMsg(res.message);
+                                setBusyUserId(null);
+                                if (res.ok) await loadDashboard();
+                              }}
+                              className="h-9 px-3.5 text-[13px]"
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                              Duyệt hồ sơ xe
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="danger"
+                              disabled={busyUserId === u.id}
+                              onClick={async () => {
+                                setBusyUserId(u.id);
+                                setUserActionMsg(null);
+                                const res = await rejectDriverVehicle(u.id);
+                                setUserActionMsg(res.message);
+                                setBusyUserId(null);
+                                if (res.ok) await loadDashboard();
+                              }}
+                              className="h-9 px-3.5 text-[13px]"
+                            >
+                              <XCircle className="h-4 w-4" />
+                              Từ chối xe
+                            </Button>
+                          </div>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* PHẦN B: TÀI KHOẢN SINH VIÊN ĐĂNG KÝ MỚI */}
+              <div className="space-y-3">
+                <h2 className="flex items-center gap-2 text-[15px] font-bold text-[#182B43]">
+                  <UserCheck className="h-4 w-4 text-[#008F78]" />
+                  Tài khoản đăng ký mới chờ duyệt ({pendingRegistrationsList.length})
+                </h2>
+
               {pendingRegistrationsList.length === 0 ? (
-                <Card className="flex flex-col items-center justify-center rounded-[16px] border-[#E2EAF2] py-12 text-center">
+                <Card className="flex flex-col items-center justify-center rounded-[16px] border-[#E2EAF2] py-10 text-center">
                   <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#DDF5EF] text-[#008F78]">
                     <UserCheck className="h-6 w-6" />
                   </div>
@@ -918,12 +1075,26 @@ export function AdminDashboard({
                     Hiện không có tài khoản đăng ký mới nào chờ duyệt
                   </p>
                   <p className="mt-1 max-w-md text-[13px] text-[#60758A]">
-                    Khi sinh viên mới đăng ký bằng email .edu.vn và hoàn tất mã OTP + thông tin cá nhân, hồ sơ sẽ xuất hiện ngay tại đây.
+                    Khi sinh viên mới đăng ký bằng email .edu.vn và nộp ảnh CCCD / GPLX / Cà vẹt xe, hồ sơ sẽ xuất hiện ngay tại đây.
                   </p>
                 </Card>
               ) : (
                 <div className="space-y-3">
-                  {pendingRegistrationsList.map((u) => (
+                  {pendingRegistrationsList.map((u) => {
+                    const idDocs = parseIdentityDocs(u.student_card_url);
+                    const vDocs = parseVehicleDocs(u);
+                    const docCards = [
+                      { label: "Thẻ sinh viên", url: idDocs.studentCardUrl, required: false },
+                      { label: "Căn cước công dân (CCCD)", url: vDocs.cccdUrl || idDocs.cccdUrl, required: true },
+                      ...(u.license_plate
+                        ? [
+                            { label: "Giấy phép lái xe (GPLX)", url: vDocs.driverLicenseUrl, required: true },
+                            { label: "Cà vẹt xe", url: vDocs.vehicleRegUrl, required: true },
+                          ]
+                        : []),
+                    ];
+
+                    return (
                     <Card
                       key={u.id}
                       className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border-[#E2EAF2] p-5"
@@ -979,74 +1150,49 @@ export function AdminDashboard({
                           </p>
                         )}
 
-                        {/* Minh chứng Thẻ sinh viên & Giấy tờ / Biển số xe */}
-                        <div className="mt-2 flex flex-wrap gap-3 pt-1">
-                          {u.student_card_url ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreviewDoc({
-                                  url: u.student_card_url!,
-                                  title: `Thẻ sinh viên — ${u.full_name} (${u.student_email})`,
-                                })
-                              }
-                              className="group flex items-center gap-2.5 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
-                            >
-                              <img
-                                src={u.student_card_url}
-                                alt={`Thẻ sinh viên của ${u.full_name}`}
-                                className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
-                              />
-                              <div>
-                                <p className="text-[12px] font-bold text-[#008F78] group-hover:underline">
-                                  Xem ảnh Thẻ sinh viên
-                                </p>
-                                <p className="text-[11px] text-[#60758A]">
-                                  Bấm để phóng to đối chiếu
-                                </p>
+                        {/* Minh chứng Thẻ SV, CCCD, GPLX, Cà vẹt xe */}
+                        <div className="mt-2 flex flex-wrap gap-2.5 pt-1">
+                          {docCards.map((doc) =>
+                            doc.url ? (
+                              <button
+                                key={doc.label}
+                                type="button"
+                                onClick={() =>
+                                  setPreviewDoc({
+                                    url: doc.url!,
+                                    title: `${doc.label} — ${u.full_name} (${u.student_email})`,
+                                  })
+                                }
+                                className="group flex items-center gap-2 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
+                              >
+                                <img
+                                  src={doc.url}
+                                  alt={doc.label}
+                                  className="h-12 w-16 rounded-[6px] border border-[#DCE5EE] object-cover"
+                                />
+                                <div>
+                                  <p className="text-[11.5px] font-bold text-[#008F78] group-hover:underline">
+                                    {doc.label}
+                                  </p>
+                                  <p className="text-[10.5px] text-[#60758A]">
+                                    Bấm phóng to
+                                  </p>
+                                </div>
+                              </button>
+                            ) : doc.required ? (
+                              <div
+                                key={doc.label}
+                                className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#F4B942]/60 bg-[#F4B942]/10 px-3 py-1.5 text-[11.5px] font-semibold text-[#9A6B06]"
+                              >
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                Chưa nộp: {doc.label}
                               </div>
-                            </button>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#F4B942]/60 bg-[#F4B942]/10 px-3 py-1.5 text-[12px] font-semibold text-[#9A6B06]">
-                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                              Sinh viên chưa nộp ảnh Thẻ sinh viên
-                            </div>
+                            ) : null
                           )}
-
-                          {u.vehicle_doc_url ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreviewDoc({
-                                  url: u.vehicle_doc_url!,
-                                  title: `Ảnh xe / GPLX — ${u.full_name} (${u.license_plate || ""})`,
-                                })
-                              }
-                              className="group flex items-center gap-2.5 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
-                            >
-                              <img
-                                src={u.vehicle_doc_url}
-                                alt={`Ảnh xe của ${u.full_name}`}
-                                className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
-                              />
-                              <div>
-                                <p className="text-[12px] font-bold text-[#008F78] group-hover:underline">
-                                  Xem ảnh Xe / GPLX
-                                </p>
-                                <p className="text-[11px] text-[#60758A]">
-                                  {u.license_plate || "Bấm để phóng to"}
-                                </p>
-                              </div>
-                            </button>
-                          ) : u.license_plate ? (
-                            <div className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#DCE5EE] bg-[#F7FAFC] px-3 py-1.5 text-[12px] font-medium text-[#60758A]">
-                              Chưa đính kèm ảnh xe / GPLX
-                            </div>
-                          ) : null}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Button
                           type="button"
                           variant="primary"
@@ -1054,7 +1200,7 @@ export function AdminDashboard({
                           onClick={async () => {
                             setBusyUserId(u.id);
                             setUserActionMsg(null);
-                            const res = await approveStudentRegistration(u.id);
+                            const res = await approveStudentRegistration(u.id, true);
                             setUserActionMsg(res.message);
                             setBusyUserId(null);
                             if (res.ok) await loadDashboard();
@@ -1062,8 +1208,26 @@ export function AdminDashboard({
                           className="h-9 px-3.5 text-[13px]"
                         >
                           <CheckCircle2 className="h-4 w-4" />
-                          Phê duyệt đăng ký
+                          {u.license_plate ? "Duyệt TK & Xe" : "Phê duyệt đăng ký"}
                         </Button>
+                        {u.license_plate && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busyUserId === u.id}
+                            onClick={async () => {
+                              setBusyUserId(u.id);
+                              setUserActionMsg(null);
+                              const res = await approveStudentRegistration(u.id, false);
+                              setUserActionMsg(res.message);
+                              setBusyUserId(null);
+                              if (res.ok) await loadDashboard();
+                            }}
+                            className="h-9 px-3 text-[12px]"
+                          >
+                            Chỉ duyệt TK
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="danger"
@@ -1090,9 +1254,11 @@ export function AdminDashboard({
                         </Button>
                       </div>
                     </Card>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
+              </div>
             </section>
           )}
 

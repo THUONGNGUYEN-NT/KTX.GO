@@ -34,13 +34,26 @@ import {
   PhoneOff,
   ShieldCheck,
   LogOut,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Upload,
+  X,
 } from "lucide-react";
 import {
   changePersonalPassword,
+  deleteMyAccount,
   getLocalSessionToken,
   updateDriverVehicle,
   updatePersonalProfile,
 } from "@/lib/services/auth";
+import { uploadVerificationImage } from "@/lib/utils/image-upload";
+import {
+  getDriverPostingGate,
+  parseIdentityDocs,
+  parseVehicleDocs,
+} from "@/lib/utils/driver-docs";
 import { UNIVERSITIES } from "@/lib/constants/domains";
 import type { DormZone, Gender } from "@/types/database";
 
@@ -101,17 +114,50 @@ export function KtxGoDashboard({
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
   // Vehicle edit state
+  const existingVehicleDocs = parseVehicleDocs(profile);
+  const existingIdentityDocs = parseIdentityDocs(profile.student_card_url);
   const [licensePlate, setLicensePlate] = useState(profile.license_plate || "");
   const [vehicleDesc, setVehicleDesc] = useState(profile.vehicle_desc || "");
   const [pledged, setPledged] = useState(profile.driver_safety_pledged);
+  const [driverLicenseUrl, setDriverLicenseUrl] = useState<string>(
+    existingVehicleDocs.driverLicenseUrl || ""
+  );
+  const [vehicleRegUrl, setVehicleRegUrl] = useState<string>(
+    existingVehicleDocs.vehicleRegUrl || ""
+  );
+  const [cccdUrl, setCccdUrl] = useState<string>(
+    existingVehicleDocs.cccdUrl || existingIdentityDocs.cccdUrl || ""
+  );
+  const [uploadingVehicleDoc, setUploadingVehicleDoc] = useState<
+    "license" | "reg" | "cccd" | null
+  >(null);
   const [savingVehicle, setSavingVehicle] = useState(false);
   const [vehicleNotice, setVehicleNotice] = useState<string | null>(null);
+  const [vehicleError, setVehicleError] = useState<string | null>(null);
 
   // Password change state
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPass, setSavingPass] = useState(false);
   const [passNotice, setPassNotice] = useState<string | null>(null);
+
+  // Delete account modal state
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteAck, setDeleteAck] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const vDocs = parseVehicleDocs(profile);
+    const iDocs = parseIdentityDocs(profile.student_card_url);
+    setLicensePlate(profile.license_plate || "");
+    setVehicleDesc(profile.vehicle_desc || "");
+    setPledged(profile.driver_safety_pledged || Boolean(vDocs.driverLicenseUrl));
+    setDriverLicenseUrl(vDocs.driverLicenseUrl || "");
+    setVehicleRegUrl(vDocs.vehicleRegUrl || "");
+    setCccdUrl(vDocs.cccdUrl || iDocs.cccdUrl || "");
+  }, [profile]);
 
   const refreshUnread = useCallback(async () => {
     const res = await getUserInbox();
@@ -193,13 +239,35 @@ export function KtxGoDashboard({
     };
   }, [profile.id, refreshUnread, onSignedOut]);
 
-  const canPostRide =
-    !isLocked &&
-    Boolean(
-      profile.license_plate &&
-        profile.vehicle_desc &&
-        profile.driver_safety_pledged
-    );
+  const driverGate = getDriverPostingGate(profile);
+  const canPostRide = !isLocked && driverGate.allowed;
+  const effectiveLockReason = lockReason || driverGate.reason;
+
+  async function handleVehicleDocUpload(
+    kind: "license" | "reg" | "cccd",
+    file: File | undefined
+  ) {
+    if (!file) return;
+    setUploadingVehicleDoc(kind);
+    setVehicleError(null);
+    setVehicleNotice(null);
+    try {
+      const folder =
+        kind === "license"
+          ? "driver-license"
+          : kind === "reg"
+            ? "vehicle-reg"
+            : "cccd";
+      const url = await uploadVerificationImage(folder, file);
+      if (kind === "license") setDriverLicenseUrl(url);
+      else if (kind === "reg") setVehicleRegUrl(url);
+      else setCccdUrl(url);
+    } catch {
+      setVehicleError("Không thể tải ảnh giấy tờ lên. Vui lòng thử lại.");
+    } finally {
+      setUploadingVehicleDoc(null);
+    }
+  }
 
   const dormLabel = dormZone === "KHU_B" ? "KTX Khu B" : "KTX Khu A";
 
@@ -519,7 +587,7 @@ export function KtxGoDashboard({
           <CreateRideForm
             hotspots={hotspots}
             canPostRide={canPostRide}
-            lockReason={lockReason}
+            lockReason={effectiveLockReason}
             onSuccess={() => {
               setTab("FEED");
               onRefresh?.();
@@ -713,60 +781,191 @@ export function KtxGoDashboard({
             </form>
           </Card>
 
-          {/* Cập nhật thông tin xe */}
+          {/* Cập nhật thông tin xe & hồ sơ giấy tờ chờ Admin duyệt */}
           <Card>
             <form
-              className="space-y-3"
+              className="space-y-4"
               onSubmit={async (e) => {
                 e.preventDefault();
-                setSavingVehicle(true);
+                setVehicleError(null);
                 setVehicleNotice(null);
+                if (!licensePlate.trim() || !vehicleDesc.trim()) {
+                  setVehicleError("Vui lòng nhập đầy đủ biển số xe và dòng xe/màu sắc.");
+                  return;
+                }
+                if (!driverLicenseUrl || !vehicleRegUrl || !cccdUrl) {
+                  setVehicleError(
+                    "Vui lòng tải đủ 3 ảnh giấy tờ: Giấy phép lái xe (GPLX), Cà vẹt xe và Căn cước công dân (CCCD)."
+                  );
+                  return;
+                }
+                if (!pledged) {
+                  setVehicleError(
+                    "Vui lòng tích chọn cam kết có GPLX (A/A1), Đăng ký xe & Bảo hiểm TNDS còn hiệu lực."
+                  );
+                  return;
+                }
+                setSavingVehicle(true);
                 const res = await updateDriverVehicle({
                   licensePlate,
                   vehicleDesc,
                   driverSafetyPledged: pledged,
+                  driverLicenseUrl,
+                  vehicleRegUrl,
+                  cccdUrl,
                 });
                 setSavingVehicle(false);
-                setVehicleNotice(res.message);
-                if (res.ok) onRefresh?.();
+                if (!res.ok) {
+                  setVehicleError(res.message);
+                } else {
+                  setVehicleNotice(res.message);
+                  onRefresh?.();
+                }
               }}
             >
-              <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#0f172a]">
-                <Bike className="h-4 w-4 text-[#0f766e]" />
-                Thông tin Xe máy (Dành cho Chủ xe)
-              </h3>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#182B43]">
+                  <Bike className="h-4 w-4 text-[#008F78]" />
+                  Thông tin Xe máy (Dành cho Chủ xe)
+                </h3>
+
+                {driverGate.status === "APPROVED" && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#DDF5EF] px-2.5 py-1 text-[11px] font-bold text-[#087F72]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Đã được Admin phê duyệt
+                  </span>
+                )}
+                {driverGate.status === "PENDING" && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F4B942]/20 px-2.5 py-1 text-[11px] font-bold text-[#9A6B06]">
+                    <Clock className="h-3.5 w-3.5" />
+                    Đang chờ Admin duyệt
+                  </span>
+                )}
+                {driverGate.status === "REJECTED" && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E76F75]/15 px-2.5 py-1 text-[11px] font-bold text-[#C8434A]">
+                    <XCircle className="h-3.5 w-3.5" />
+                    Hồ sơ xe bị từ chối
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs italic text-[#60758A]">
+                *Để đăng chuyến cho đi nhờ, bạn cần cập nhật thông tin xe kèm ảnh GPLX, Cà vẹt xe và CCCD để Cán bộ quản lý xét duyệt.
+              </p>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <input
                   type="text"
                   value={licensePlate}
                   onChange={(e) => setLicensePlate(e.target.value)}
                   placeholder="Biển số (VD: 59X1-123.45)"
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm uppercase focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  className="rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm uppercase text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
                 />
                 <input
                   type="text"
                   value={vehicleDesc}
                   onChange={(e) => setVehicleDesc(e.target.value)}
                   placeholder="Dòng xe & màu"
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  className="rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
                 />
               </div>
-              <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#f0fdfa] p-2.5 text-xs text-[#0f172a]">
+
+              {/* 3 ô nộp hình ảnh giấy tờ bắt buộc */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {[
+                  {
+                    key: "license" as const,
+                    label: "Ảnh Giấy phép lái xe (GPLX) *",
+                    url: driverLicenseUrl,
+                  },
+                  {
+                    key: "reg" as const,
+                    label: "Ảnh Cà vẹt xe (Đăng ký xe) *",
+                    url: vehicleRegUrl,
+                  },
+                  {
+                    key: "cccd" as const,
+                    label: "Ảnh Căn cước công dân (CCCD) *",
+                    url: cccdUrl,
+                  },
+                ].map((doc) => (
+                  <div
+                    key={doc.key}
+                    className="flex flex-col justify-between gap-2 rounded-[12px] border border-[#E2EAF2] bg-[#F8FAFC] p-3"
+                  >
+                    <span className="text-xs font-semibold text-[#182B43]">
+                      {doc.label}
+                    </span>
+                    {doc.url ? (
+                      <div className="relative overflow-hidden rounded-[10px] border border-[#DCE4EE] bg-white">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={doc.url}
+                          alt={doc.label}
+                          className="h-24 w-full object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex h-24 items-center justify-center rounded-[10px] border border-dashed border-[#CBD5E1] bg-white text-[11px] text-[#60758A]">
+                        Chưa tải ảnh
+                      </div>
+                    )}
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-[#DCE4EE] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#008F78] transition hover:bg-[#DDF5EF]/60">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>
+                        {uploadingVehicleDoc === doc.key
+                          ? "Đang tải..."
+                          : doc.url
+                            ? "Đổi ảnh"
+                            : "Chọn ảnh"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploadingVehicleDoc !== null}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          void handleVehicleDocUpload(doc.key, f);
+                        }}
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-2 rounded-[12px] bg-[#DDF5EF]/70 p-2.5 text-xs text-[#182B43]">
                 <input
                   type="checkbox"
                   checked={pledged}
                   onChange={(e) => setPledged(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#0f766e]"
+                  className="mt-0.5 h-4 w-4 accent-[#008F78]"
                 />
-                <span>Cam kết có GPLX (A/A1), Đăng ký xe &amp; Bảo hiểm TNDS còn hiệu lực.</span>
+                <span>
+                  Cam kết có GPLX (A/A1), Đăng ký xe (Cà vẹt) &amp; Bảo hiểm TNDS còn hiệu lực và thông tin hoàn toàn chính xác.
+                </span>
               </label>
+
+              {vehicleError && (
+                <p className="rounded-[10px] border border-[#E76F75]/40 bg-[#E76F75]/15 p-2.5 text-xs font-semibold text-[#C8434A]">
+                  {vehicleError}
+                </p>
+              )}
               {vehicleNotice && (
-                <p className="rounded-lg bg-[#ccf1eb] p-2.5 text-xs font-bold text-[#0f766e]">
+                <p className="rounded-[10px] bg-[#DDF5EF] p-2.5 text-xs font-bold text-[#087F72]">
                   {vehicleNotice}
                 </p>
               )}
-              <Button type="submit" variant="subtle" disabled={savingVehicle} className="w-full">
-                {savingVehicle ? "Đang lưu..." : "Lưu thông tin xe"}
+
+              <Button
+                type="submit"
+                disabled={savingVehicle || uploadingVehicleDoc !== null}
+                className="w-full"
+              >
+                {savingVehicle
+                  ? "Đang gửi hồ sơ..."
+                  : "Gửi hồ sơ xe cho Cán bộ quản lý duyệt"}
               </Button>
             </form>
           </Card>
@@ -826,7 +1025,7 @@ export function KtxGoDashboard({
             </form>
           </Card>
 
-          {/* Đăng xuất */}
+          {/* Đăng xuất & Xóa tài khoản */}
           <Card className="space-y-3">
             <div className="grid grid-cols-1 gap-2">
               {profile.role === "ADMIN" && (
@@ -849,6 +1048,147 @@ export function KtxGoDashboard({
               </Button>
             </div>
           </Card>
+
+          {/* Vùng nguy hiểm: Xóa tài khoản */}
+          <Card className="space-y-3 border-[#E76F75]/40 bg-[#FFF8F8]">
+            <div className="flex items-start gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#E76F75]/15 text-[#C8434A]">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-[#C8434A]">
+                  Xóa tài khoản vĩnh viễn
+                </h3>
+                <p className="text-xs leading-relaxed text-[#60758A]">
+                  Hành động này không thể hoàn tác. Mọi thông tin hồ sơ cá nhân, giấy tờ xe đã nộp và các tin đăng chuyến đang mở của bạn sẽ bị hủy bỏ vĩnh viễn.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteAck(false);
+                setDeleteConfirmText("");
+                setDeleteError(null);
+                setShowDeleteModal(true);
+              }}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-[12px] border border-[#E76F75] bg-white px-4 py-2.5 text-sm font-semibold text-[#C8434A] transition hover:bg-[#E76F75] hover:text-white"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>Xóa tài khoản</span>
+            </button>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal cảnh báo & xác nhận xóa tài khoản */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B43]/60 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md space-y-4 rounded-[16px] border border-[#E76F75]/40 bg-white p-5 shadow-[0_12px_32px_rgba(24,43,67,0.22)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E76F75]/15 text-[#C8434A]">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-[#182B43]">
+                    Cảnh báo xóa tài khoản
+                  </h3>
+                  <p className="text-xs text-[#60758A]">
+                    Hành động này không thể khôi phục
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setShowDeleteModal(false)}
+                className="rounded-lg p-1 text-[#60758A] hover:bg-[#F2F6FA]"
+                aria-label="Đóng"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5 rounded-[12px] border border-[#E76F75]/30 bg-[#FFF5F5] p-3 text-xs text-[#182B43]">
+              <p className="font-bold text-[#C8434A]">
+                Trước khi xác nhận, vui lòng lưu ý:
+              </p>
+              <ul className="list-disc space-y-1 pl-4 text-[#60758A]">
+                <li>Toàn bộ tin đăng chuyến xe đang mở sẽ tự động bị hủy.</li>
+                <li>Hồ sơ cá nhân, ảnh giấy tờ xe (GPLX, Cà vẹt, CCCD) và điểm uy tín sẽ bị xóa.</li>
+                <li>Bạn sẽ không thể đăng nhập lại bằng tài khoản này sau khi xóa.</li>
+              </ul>
+            </div>
+
+            <label className="flex cursor-pointer items-start gap-2 text-xs text-[#182B43]">
+              <input
+                type="checkbox"
+                checked={deleteAck}
+                onChange={(e) => setDeleteAck(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[#E76F75]"
+              />
+              <span>
+                Tôi đã đọc kỹ cảnh báo và đồng ý xóa vĩnh viễn tài khoản KTXGo của mình.
+              </span>
+            </label>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#182B43]">
+                Nhập chữ <span className="font-bold text-[#C8434A]">XOA</span> để xác nhận:
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="Nhập XOA"
+                className="mt-1 w-full rounded-[10px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm uppercase text-[#182B43] focus:border-[#E76F75] focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            {deleteError && (
+              <p className="rounded-[10px] bg-[#E76F75]/15 p-2.5 text-xs font-semibold text-[#C8434A]">
+                {deleteError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deletingAccount}
+                onClick={() => setShowDeleteModal(false)}
+              >
+                Hủy bỏ
+              </Button>
+              <button
+                type="button"
+                disabled={
+                  deletingAccount ||
+                  !deleteAck ||
+                  deleteConfirmText.trim().toUpperCase() !== "XOA"
+                }
+                onClick={async () => {
+                  setDeletingAccount(true);
+                  setDeleteError(null);
+                  const res = await deleteMyAccount();
+                  setDeletingAccount(false);
+                  if (!res.ok) {
+                    setDeleteError(res.message);
+                    return;
+                  }
+                  setShowDeleteModal(false);
+                  onSignedOut?.();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-[12px] bg-[#E76F75] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#D45B61] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                <span>
+                  {deletingAccount ? "Đang xóa..." : "Xác nhận xóa vĩnh viễn"}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
         </main>
