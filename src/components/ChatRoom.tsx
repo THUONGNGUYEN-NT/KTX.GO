@@ -66,7 +66,9 @@ interface ChatMessage {
 interface ChatRoomProps {
   conversationId: string;
   currentUserId: string;
+  currentUserName?: string;
   peerId: string;
+  peerName?: string;
   isDriver: boolean;
   initialMessages: ChatMessage[];
   initialHasMoreOlder?: boolean;
@@ -117,7 +119,9 @@ function formatCallDurationText(ms: number): string {
 export function ChatRoom({
   conversationId,
   currentUserId,
+  currentUserName = "Bạn",
   peerId,
+  peerName = "Bạn đồng hành",
   isDriver,
   initialMessages,
   initialHasMoreOlder = false,
@@ -208,6 +212,8 @@ export function ChatRoom({
   const callChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const msgChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
+  const callChannelSubscribedRef = useRef(false);
+  const pendingAutoAcceptRef = useRef(autoAcceptCall);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const seenIdsRef = useRef<Set<string>>(new Set(initialMessages.map((m) => m.id)));
 
@@ -485,7 +491,15 @@ export function ChatRoom({
           }
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          callChannelSubscribedRef.current = true;
+          if (pendingAutoAcceptRef.current) {
+            pendingAutoAcceptRef.current = false;
+            void handleAcceptIncomingCall();
+          }
+        }
+      });
     msgChannelRef.current = msgChannel;
 
     const callChannel = supabase.channel(`webrtc-call-${conversationId}`);
@@ -585,7 +599,15 @@ export function ChatRoom({
           }, 800);
         }
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          callChannelSubscribedRef.current = true;
+          if (pendingAutoAcceptRef.current) {
+            pendingAutoAcceptRef.current = false;
+            void handleAcceptIncomingCall();
+          }
+        }
+      });
 
     const poll = setInterval(syncLatest, 3000);
 
@@ -749,7 +771,11 @@ export function ChatRoom({
             userChannel.send({
               type: "broadcast",
               event: "incoming-call",
-              payload: { conversationId, from: currentUserId },
+              payload: {
+                conversationId,
+                from: currentUserId,
+                callerName: currentUserName,
+              },
             });
           };
           sendRing();
@@ -777,21 +803,20 @@ export function ChatRoom({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       localStreamRef.current = stream;
       createPeerConnection();
-      const startedNow = callStartedAtRef.current ?? Date.now();
-      callStartedAtRef.current = startedNow;
-      callStateRef.current = "CONNECTED";
-      setCallStartedAt(startedNow);
-      setCallState("CONNECTED");
       setStatusNotice("Đã nghe máy, đang kết nối âm thanh...");
-      callChannelRef.current?.send({
-        type: "broadcast",
-        event: "webrtc-signal",
-        payload: { type: "call-accept", from: currentUserId },
-      });
     } catch {
-      cleanupCall();
-      setStatusNotice("Không thể truy cập micro để nghe máy.");
+      setStatusNotice("Đã nghe máy (không có micro — chỉ nghe âm thanh).");
     }
+    const startedNow = callStartedAtRef.current ?? Date.now();
+    callStartedAtRef.current = startedNow;
+    callStateRef.current = "CONNECTED";
+    setCallStartedAt(startedNow);
+    setCallState("CONNECTED");
+    callChannelRef.current?.send({
+      type: "broadcast",
+      event: "webrtc-signal",
+      payload: { type: "call-accept", from: currentUserId },
+    });
   };
 
   const handleRejectIncomingCall = async () => {
@@ -807,12 +832,12 @@ export function ChatRoom({
 
   useEffect(() => {
     if (!autoAcceptCall) return;
-    const t = setTimeout(() => {
+    if (callChannelSubscribedRef.current) {
+      pendingAutoAcceptRef.current = false;
       if (callStateRef.current === "IDLE" || callStateRef.current === "RINGING") {
         void handleAcceptIncomingCall();
       }
-    }, 600);
-    return () => clearTimeout(t);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoAcceptCall]);
 
@@ -830,7 +855,15 @@ export function ChatRoom({
           updatedAt: Date.now(),
         });
       })
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          callChannelSubscribedRef.current = true;
+          if (pendingAutoAcceptRef.current) {
+            pendingAutoAcceptRef.current = false;
+            void handleAcceptIncomingCall();
+          }
+        }
+      });
     liveLocChannelRef.current = ch;
     return () => {
       supabase.removeChannel(ch);
@@ -1107,7 +1140,7 @@ export function ChatRoom({
 
             <div className="space-y-1.5">
               <h2 className="text-2xl font-bold tracking-tight">
-                {isDriver ? "Bạn đi nhờ KTXGo" : "Chủ xe KTXGo"}
+                {peerName}
               </h2>
               <p className="text-sm font-medium text-[#99f6e4]">
                 {callState === "CALLING"
@@ -1278,7 +1311,7 @@ export function ChatRoom({
               </div>
               <div>
                 <h2 className="text-sm font-bold text-[#0f172a]">
-                  {isDriver ? "Bạn đi nhờ KTXGo" : "Chủ xe KTXGo"}
+                  {peerName}
                 </h2>
                 <p className="text-[11px] font-medium text-emerald-600">
                   {peerTyping ? "Đang nhập tin nhắn..." : "Đang hoạt động • Realtime"}

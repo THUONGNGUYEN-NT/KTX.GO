@@ -13,7 +13,9 @@ import type { MatchStatus } from "@/types/database";
 interface LoadedChat {
   conversationId: string;
   currentUserId: string;
+  currentUserName: string;
   peerId: string;
+  peerName: string;
   isDriver: boolean;
   messages: {
     id: string;
@@ -66,10 +68,15 @@ function ChatContent() {
           .sort((a, b) => b.created_at.localeCompare(a.created_at));
         const hasMoreOlder = allConvMsgs.length > 40;
         const messages = allConvMsgs.slice(0, 40).reverse();
+        const peerId = conv.driver_id === localUid ? conv.passenger_id : conv.driver_id;
+        const meProf = db.profiles.find((p) => p.id === localUid);
+        const peerProf = db.profiles.find((p) => p.id === peerId);
         setData({
           conversationId: conv.id,
           currentUserId: localUid,
-          peerId: conv.driver_id === localUid ? conv.passenger_id : conv.driver_id,
+          currentUserName: meProf?.full_name || "Bạn",
+          peerId,
+          peerName: peerProf?.full_name || (conv.driver_id === localUid ? "Bạn đi nhờ" : "Chủ xe"),
           isDriver: conv.driver_id === localUid,
           messages,
           hasMoreOlder,
@@ -108,7 +115,9 @@ function ChatContent() {
           share_token,
           ride:rides!inner(departure_time),
           pickup:hotspots!conversations_pickup_hotspot_id_fkey(name, lat, lng),
-          dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name)
+          dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name),
+          driver:profiles!conversations_driver_id_fkey(full_name),
+          passenger:profiles!conversations_passenger_id_fkey(full_name)
         `
         )
         .eq("id", id)
@@ -134,12 +143,21 @@ function ChatContent() {
       const ride = conv.ride as unknown as { departure_time: string };
       const pickup = conv.pickup as unknown as { name: string; lat: number; lng: number };
       const dropoff = conv.dropoff as unknown as { name: string };
+      const driverProf = conv.driver as unknown as { full_name?: string } | null;
+      const passengerProf = conv.passenger as unknown as { full_name?: string } | null;
+      const isDriver = conv.driver_id === user.id;
 
       setData({
         conversationId: conv.id,
         currentUserId: user.id,
-        peerId: conv.driver_id === user.id ? conv.passenger_id : conv.driver_id,
-        isDriver: conv.driver_id === user.id,
+        currentUserName: isDriver
+          ? driverProf?.full_name || "Bạn"
+          : passengerProf?.full_name || "Bạn",
+        peerId: isDriver ? conv.passenger_id : conv.driver_id,
+        peerName: isDriver
+          ? passengerProf?.full_name || "Bạn đi nhờ"
+          : driverProf?.full_name || "Chủ xe",
+        isDriver,
         messages,
         hasMoreOlder,
         matchStatus: conv.match_status as MatchStatus,
@@ -187,7 +205,9 @@ function ChatContent() {
     <ChatRoom
       conversationId={data.conversationId}
       currentUserId={data.currentUserId}
+      currentUserName={data.currentUserName}
       peerId={data.peerId}
+      peerName={data.peerName}
       isDriver={data.isDriver}
       initialMessages={data.messages}
       initialHasMoreOlder={data.hasMoreOlder}
