@@ -21,7 +21,9 @@ import {
 import { evaluateCancelTier } from "@/lib/utils/penalties";
 import {
   playMessageSound,
+  startRingbackTone,
   startRingtone,
+  stopRingbackTone,
   stopRingtone,
 } from "@/lib/utils/sound";
 import { uploadChatImage } from "@/lib/utils/image-upload";
@@ -273,8 +275,15 @@ export function ChatRoom({
     setLoadingOlder(false);
   };
 
+  const remoteGainCtxRef = useRef<AudioContext | null>(null);
+
   const cleanupCall = () => {
     stopRingtone();
+    stopRingbackTone();
+    if (remoteGainCtxRef.current) {
+      remoteGainCtxRef.current.close().catch(() => {});
+      remoteGainCtxRef.current = null;
+    }
     pcRef.current?.close();
     pcRef.current = null;
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -303,9 +312,37 @@ export function ChatRoom({
     }
 
     pc.ontrack = (event) => {
-      if (remoteAudioRef.current && event.streams[0]) {
-        remoteAudioRef.current.srcObject = event.streams[0];
+      const stream = event.streams[0];
+      if (!stream) return;
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = stream;
+        remoteAudioRef.current.volume = 1.0;
         remoteAudioRef.current.play().catch(() => {});
+      }
+      // Khuếch đại âm thanh đầu vào WebRTC (x2.2) qua DynamicsCompressor để nghe rõ ràng
+      try {
+        const Ctx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (Ctx) {
+          const boostCtx = new Ctx();
+          remoteGainCtxRef.current = boostCtx;
+          const src = boostCtx.createMediaStreamSource(stream);
+          const compressor = boostCtx.createDynamicsCompressor();
+          const gainNode = boostCtx.createGain();
+          gainNode.gain.value = 2.2;
+          src.connect(compressor);
+          compressor.connect(gainNode);
+          gainNode.connect(boostCtx.destination);
+          if (remoteAudioRef.current) {
+            remoteAudioRef.current.muted = true;
+          }
+        }
+      } catch {
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.muted = false;
+        }
       }
     };
 
@@ -520,6 +557,7 @@ export function ChatRoom({
 
         if (payload.type === "call-accept") {
           stopRingtone();
+          stopRingbackTone();
           const startedNow = callStartedAtRef.current ?? Date.now();
           callStartedAtRef.current = startedNow;
           callStateRef.current = "CONNECTED";
@@ -755,11 +793,18 @@ export function ChatRoom({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       localStreamRef.current = stream;
       createPeerConnection();
       callStateRef.current = "CALLING";
       setCallState("CALLING");
+      startRingbackTone();
       setStatusNotice("Đang gọi thoại qua ID tài khoản... Chờ đối phương nghe máy.");
 
       callChannelRef.current?.send({
@@ -813,8 +858,15 @@ export function ChatRoom({
 
   const handleAcceptIncomingCall = async () => {
     stopRingtone();
+    stopRingbackTone();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       localStreamRef.current = stream;
       createPeerConnection();
       setStatusNotice("Đã nghe máy, đang kết nối âm thanh...");

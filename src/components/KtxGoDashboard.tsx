@@ -6,7 +6,14 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/lib/services/auth";
 import { getUserInbox } from "@/lib/services/inbox";
-import { playMessageSound } from "@/lib/utils/sound";
+import {
+  getSavedRingtone,
+  KTX_RINGTONES,
+  playMessageSound,
+  playRingtoneBurst,
+  saveRingtone,
+  type KtxRingtoneId,
+} from "@/lib/utils/sound";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
@@ -97,6 +104,7 @@ export function KtxGoDashboard({
     onTabChange?.(next);
   };
   const [unreadTotal, setUnreadTotal] = useState<number>(0);
+  const [ringtoneId, setRingtoneId] = useState<KtxRingtoneId>(() => getSavedRingtone());
   const [upcomingReminder, setUpcomingReminder] = useState<{
     id: string;
     pickupName: string;
@@ -680,11 +688,45 @@ export function KtxGoDashboard({
               Chọn bảng màu yêu thích — giao diện sẽ thay đổi tức thì và tự lưu cho các lần truy cập sau.
             </p>
             <ThemePickerGrid />
-            <div className="border-t border-[#E2EAF2] pt-3">
-              <p className="mb-2 text-xs font-semibold text-[#182B43]">
-                Thông báo đẩy Web Push (nhận tin nhắn &amp; cuộc gọi khi đóng tab)
-              </p>
-              <PushSubscribeButton />
+            <div className="border-t border-[#E2EAF2] pt-3 space-y-3">
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-[#182B43]">
+                  Nhạc chuông cuộc gọi đến
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={ringtoneId}
+                    onChange={(e) => {
+                      const next = e.target.value as KtxRingtoneId;
+                      setRingtoneId(next);
+                      saveRingtone(next);
+                      playRingtoneBurst(next);
+                    }}
+                    className="h-9 flex-1 min-w-[200px] rounded-[10px] border border-[#DCE5EE] bg-white px-3 text-xs font-medium text-[#182B43] focus:border-[#008F78] focus:outline-none"
+                  >
+                    {KTX_RINGTONES.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => playRingtoneBurst(ringtoneId)}
+                    className="h-9 px-3 text-xs"
+                  >
+                    Nghe thử
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-2 text-xs font-semibold text-[#182B43]">
+                  Thông báo đẩy Web Push (nhận tin nhắn &amp; cuộc gọi khi đóng tab)
+                </p>
+                <PushSubscribeButton />
+              </div>
             </div>
           </Card>
 
