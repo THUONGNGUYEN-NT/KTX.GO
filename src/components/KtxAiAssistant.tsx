@@ -41,7 +41,7 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
   const [messages, setMessages] = useState<QaMessage[]>([
     {
       role: "assistant",
-      text: "Xin chào! Mình là Trợ lý AI KTXGo. Bạn có thể nhờ mình tìm chuyến đi phù hợp (VD: 'Có chuyến nào từ Khu B đi UIT không?') hoặc hỏi về quy chế hủy chuyến, Check-in GPS 200m, No-Show, tiền xăng, gọi thoại/video và bảo mật.",
+      text: "Xin chào! Mình là Trợ lý AI KTXGo.",
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -190,22 +190,17 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
           ))}
         </div>
 
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap gap-1.5">
-            {SAMPLE_QUESTIONS.map((q) => (
-              <Button
-                key={q}
-                variant="subtle"
-                onClick={() => handleAsk(q)}
-                className="px-2.5 py-1.5 text-xs font-normal"
-              >
-                {q}
-              </Button>
-            ))}
-          </div>
-          <p className="text-xs font-normal text-[#475569]">
-            Chọn nhanh câu hỏi mẫu hoặc tự nhập câu hỏi (hỗ trợ gõ không dấu, viết tắt).
-          </p>
+        <div className="flex flex-wrap gap-1.5">
+          {SAMPLE_QUESTIONS.map((q) => (
+            <Button
+              key={q}
+              variant="subtle"
+              onClick={() => handleAsk(q)}
+              className="px-2.5 py-1.5 text-xs font-normal"
+            >
+              {q}
+            </Button>
+          ))}
         </div>
 
         <form
@@ -227,11 +222,11 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
               <Send className="h-4 w-4" />
             </Button>
           </div>
-          <p className="text-xs font-normal text-[#475569]">
-            {loading
-              ? "Trợ lý AI đang quét dữ liệu..."
-              : "Tự động gợi ý tin đăng khả dụng & giải đáp toàn bộ quy chế KTXGo."}
-          </p>
+          {loading && (
+            <p className="text-xs font-normal text-[#475569]">
+              Trợ lý AI đang quét dữ liệu...
+            </p>
+          )}
         </form>
       </Card>
     </div>
