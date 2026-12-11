@@ -1,4 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
+import { filterRides } from "@/lib/services/rides";
+import { matchKtxGoKnowledgeBase, parseRideIntent } from "@/lib/ai/ktxgo-nlp";
+import type { RideWithDriver } from "@/types/database";
 
 const BANNED_PATTERNS = [
   /chuyển khoản trước/i,
@@ -117,18 +120,146 @@ export async function extractInfoFromImage(
   };
 }
 
-/**
- * Trợ lý AI hỏi đáp quy chế KTXGo (ưu tiên NVIDIA NIM, fallback tri thức quy chế chuẩn).
- */
-export async function askKtxGoAssistant(question: string): Promise<{
+export interface AiAssistantReply {
   answer: string;
   source: "nvidia" | "local";
-}> {
+  matchedRides?: RideWithDriver[];
+  actionTab?: {
+    label: string;
+    tab: "FEED" | "CREATE" | "INBOX" | "HISTORY" | "PROFILE";
+  };
+}
+
+function matchesTimeAndExtra(
+  ride: RideWithDriver,
+  intent: ReturnType<typeof parseRideIntent>
+): boolean {
+  if (intent.freeOnly && ride.proposed_fee > 0) return false;
+  if (intent.requireHelmet && !ride.has_extra_helmet) return false;
+
+  const dep = new Date(ride.departure_time);
+  if (intent.dayOffset !== undefined) {
+    const target = new Date();
+    target.setDate(target.getDate() + intent.dayOffset);
+    if (
+      dep.getFullYear() !== target.getFullYear() ||
+      dep.getMonth() !== target.getMonth() ||
+      dep.getDate() !== target.getDate()
+    ) {
+      return false;
+    }
+  }
+  if (intent.timeOfDay) {
+    const h = dep.getHours();
+    if (intent.timeOfDay === "morning" && (h < 5 || h >= 12)) return false;
+    if (intent.timeOfDay === "afternoon" && (h < 12 || h >= 18)) return false;
+    if (intent.timeOfDay === "evening" && h < 18) return false;
+  }
+  return true;
+}
+
+/**
+ * Trợ lý AI KTXGo:
+ * 1) Quét dữ liệu chuyến đi thực tế để gợi ý tin đăng + link xem chi tiết
+ * 2) Hỏi đáp bộ quy chế KTXGo đầy đủ qua thư viện NLP tiếng Việt chịu lỗi chính tả
+ * 3) Fallback sang NVIDIA NIM Edge Function cho các câu hỏi mở ngoài bộ quy chế.
+ */
+export async function askKtxGoAssistant(question: string): Promise<AiAssistantReply> {
   const q = question.trim();
   if (!q) {
-    return { answer: "Bạn hãy nhập câu hỏi về quy chế KTXGo.", source: "local" };
+    return {
+      answer: "Bạn hãy nhập câu hỏi về quy chế KTXGo hoặc nhu cầu tìm/đăng chuyến nhé.",
+      source: "local",
+    };
   }
 
+  // 1. Nhận diện ý định Tìm chuyến / Đăng chuyến
+  const parsed = parseRideIntent(q);
+
+  if (parsed.intent === "POST_RIDE") {
+    return {
+      source: "local",
+      answer:
+        "Để đăng chuyến cho bạn bè KTX đi nhờ, bạn chỉ cần chọn Điểm đón, Điểm trả (và các điểm dừng dọc tuyến nếu có), Giờ khởi hành và mức hỗ trợ xăng xe (hoặc 0đ Miễn phí). Lưu ý: Chủ xe cần hoàn tất hồ sơ xe (GPLX, Đăng ký xe, Bảo hiểm TNDS) và được Cán bộ KTX duyệt.",
+      actionTab: { label: "Mở trang Đăng chuyến ngay", tab: "CREATE" },
+    };
+  }
+
+  if (parsed.intent === "FIND_RIDE") {
+    const res = await filterRides({
+      originHotspotId: parsed.originHotspotId && parsed.destHotspotId ? parsed.originHotspotId : undefined,
+      destHotspotId: parsed.originHotspotId && parsed.destHotspotId ? parsed.destHotspotId : undefined,
+      onlySameGender: parsed.sameGenderOnly,
+    });
+
+    let candidates = res.ok && res.data ? res.data : [];
+
+    // Nếu người dùng chỉ nói 1 đầu (chỉ điểm đi HOẶC chỉ điểm đến), lọc linh hoạt trên lộ trình
+    if (parsed.originHotspotId && !parsed.destHotspotId) {
+      candidates = candidates.filter(
+        (r) =>
+          r.origin_hotspot_id === parsed.originHotspotId ||
+          r.route_hotspot_ids?.includes(parsed.originHotspotId!)
+      );
+    } else if (!parsed.originHotspotId && parsed.destHotspotId) {
+      candidates = candidates.filter(
+        (r) =>
+          r.dest_hotspot_id === parsed.destHotspotId ||
+          r.route_hotspot_ids?.includes(parsed.destHotspotId!)
+      );
+    }
+
+    const strictMatches = candidates.filter((r) => matchesTimeAndExtra(r, parsed));
+
+    if (strictMatches.length > 0) {
+      const top = strictMatches.slice(0, 4);
+      return {
+        source: "local",
+        answer: `Có ${strictMatches.length} tin đăng phù hợp với nhu cầu của bạn, bạn có thể xem chi tiết tại bên dưới:`,
+        matchedRides: top,
+        actionTab: { label: "Xem tất cả trên Bảng tin", tab: "FEED" },
+      };
+    }
+
+    // Nếu không khớp giờ/điều kiện phụ, gợi ý các chuyến cùng tuyến hoặc chuyến đang mở
+    if (candidates.length > 0) {
+      return {
+        source: "local",
+        answer: `Hiện chưa có chuyến khớp đúng khung giờ bạn chọn, nhưng có ${candidates.length} tin đăng cùng tuyến đang mở, bạn có thể xem chi tiết tại bên dưới:`,
+        matchedRides: candidates.slice(0, 3),
+        actionTab: { label: "Mở Bảng tin Tìm chuyến", tab: "FEED" },
+      };
+    }
+
+    const allRes = await filterRides({});
+    const anyOpen = allRes.ok && allRes.data ? allRes.data : [];
+    if (anyOpen.length > 0) {
+      return {
+        source: "local",
+        answer: `Hiện chưa có tin đăng khớp đúng tuyến bạn hỏi, nhưng đang có ${anyOpen.length} chuyến khác đang mở trong Làng Đại học. Bạn có thể tham khảo bên dưới:`,
+        matchedRides: anyOpen.slice(0, 3),
+        actionTab: { label: "Mở Bảng tin Tìm chuyến", tab: "FEED" },
+      };
+    }
+
+    return {
+      source: "local",
+      answer:
+        "Hiện tại chưa có tin đăng chuyến đi nào đang mở phù hợp với nhu cầu của bạn. Bạn có thể mở Bảng tin Tìm chuyến để kiểm tra lại sau nhé.",
+      actionTab: { label: "Mở Bảng tin Tìm chuyến", tab: "FEED" },
+    };
+  }
+
+  // 2. Hỏi đáp bằng Thư viện NLP tiếng Việt & Bộ quy chế KTXGo đầy đủ (chịu lỗi chính tả, không dấu, viết tắt)
+  const kbHit = matchKtxGoKnowledgeBase(q);
+  if (kbHit) {
+    return {
+      source: "local",
+      answer: kbHit.answer,
+    };
+  }
+
+  // 3. Fallback sang NVIDIA NIM Edge Function cho các câu hỏi mở
   try {
     const supabase = createClient();
     const { data, error } = await supabase.functions.invoke("nvidia-ai", {
@@ -143,63 +274,12 @@ export async function askKtxGoAssistant(question: string): Promise<{
       return { answer: data.answer, source: "nvidia" };
     }
   } catch {
-    // Fallback to built-in KTXGo knowledge base
-  }
-
-  const lower = q.toLowerCase();
-  if (lower.includes("hủy") || lower.includes("phạt")) {
-    return {
-      source: "local",
-      answer:
-        "Quy chế hủy chuyến 3 mốc: Hủy trước từ 30 phút trở lên (Mốc Xanh) không bị trừ điểm. Hủy từ 15 đến dưới 30 phút (Mốc Vàng) trừ 0.5 Điểm Uy Tín, tái phạm lần 2 trong tháng khóa 3 ngày. Hủy dưới 15 phút (Mốc Đỏ) trừ 1.0 điểm và khóa 5 ngày. Quá giờ hẹn hệ thống khóa nút Hủy.",
-    };
-  }
-  if (lower.includes("gps") || lower.includes("check-in") || lower.includes("200m")) {
-    return {
-      source: "local",
-      answer:
-        "Check-in GPS mở trước giờ hẹn 10 phút và đóng sau giờ hẹn 10 phút. Khi đứng trong bán kính 200m quanh điểm đón, bạn bấm Tôi đã có mặt để xác nhận có mặt thật sự.",
-    };
-  }
-  if (lower.includes("không đến") || lower.includes("no-show") || lower.includes("bỏ hẹn") || lower.includes("khiếu nại")) {
-    return {
-      source: "local",
-      answer:
-        "Nếu quá giờ hẹn 10 phút mà bạn đã Check-in GPS còn đối phương không đến, bạn có thể bấm Báo không đến. Bên vi phạm bị trừ 1.5 Điểm Uy Tín và khóa 7 ngày lần 1 (lần 2 khóa vĩnh viễn). Nếu gặp sự cố hỏng xe/xẹp lốp bất khả kháng, bạn vẫn được gửi ảnh khiếu nại trong 2 giờ để Admin xem xét gỡ phạt.",
-    };
-  }
-  if (lower.includes("tiền") || lower.includes("xăng") || lower.includes("giá")) {
-    return {
-      source: "local",
-      answer:
-        "KTXGo hoàn toàn phi thương mại và không thu hoa hồng. Chủ xe tự nhập số tiền đề xuất chia sẻ xăng xe (hoặc chọn 0đ Miễn phí) và hai bạn tự thỏa thuận trực tiếp trong Box Chat.",
-    };
-  }
-  if (
-    lower.includes("tin nhắn") ||
-    lower.includes("thu hồi") ||
-    lower.includes("xóa") ||
-    lower.includes("30 ngày") ||
-    lower.includes("quấy rối") ||
-    lower.includes("bằng chứng")
-  ) {
-    return {
-      source: "local",
-      answer:
-        "Khi bạn thu hồi tin nhắn hoặc xóa đoạn chat, nội dung sẽ ẩn ngay khỏi màn hình của cả bạn và đối phương. Tuy nhiên, theo quy chế an toàn & NĐ 13/2023, hệ thống vẫn tạm lưu trữ bảo mật tối đa 30 ngày để Quản trị viên xác minh khi có báo cáo quấy rối, lừa đảo hoặc vi phạm, sau 30 ngày mới xóa vĩnh viễn.",
-    };
-  }
-  if (lower.includes("miễn trừ") || lower.includes("trách nhiệm") || lower.includes("ktx")) {
-    return {
-      source: "local",
-      answer:
-        "Trung tâm Quản lý KTX chỉ làm cầu nối thông tin giữa sinh viên, không kinh doanh vận tải. Hai sinh viên tự nguyện đi chung và tự chịu trách nhiệm an toàn, tuân thủ Luật Giao thông đường bộ.",
-    };
+    // Fallback to built-in KTXGo guide
   }
 
   return {
     source: "local",
     answer:
-      "KTXGo kết nối sinh viên KTX Khu A & Khu B ĐHQG-HCM đi chung xe máy nội khu: xác thực Email .edu.vn, Check-in GPS 200m, gọi thoại trực tiếp trong Box Chat và nút SOS Làng Đại học. Bạn có thể hỏi cụ thể về: hủy chuyến, Check-in GPS, No-Show, tiền xăng hoặc miễn trừ trách nhiệm.",
+      "Mình hỗ trợ tìm/đăng chuyến nhanh và giải đáp toàn bộ quy chế KTXGo:\n• Tìm chuyến (VD: 'Có chuyến nào từ Khu B đi UIT chiều nay không?')\n• Quy chế hủy chuyến 3 mốc, Check-in GPS 200m, No-Show & khiếu nại\n• Điều kiện Chủ xe, tiền xăng, bảo mật NĐ 13/2023, gọi thoại/video & lưu lịch sử 30 ngày.\nBạn có thể hỏi lại cụ thể hơn nhé!",
   };
 }

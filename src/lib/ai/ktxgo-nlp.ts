@@ -1,0 +1,464 @@
+import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
+import type { Hotspot } from "@/types/database";
+
+const SLANG_AND_ABBR_MAP: Record<string, string> = {
+  ko: "khong",
+  k: "khong",
+  hk: "khong",
+  dc: "duoc",
+  dk: "dang ky",
+  dky: "dang ky",
+  bn: "bao nhieu",
+  ntn: "nhu the nao",
+  sv: "sinh vien",
+  ktx: "ky tuc xa",
+  gplx: "giay phep lai xe",
+  bh: "bao hiem",
+  tnds: "trach nhiem dan su",
+  sdt: "so dien thoai",
+  msv: "ma so sinh vien",
+  mssv: "ma so sinh vien",
+  ad: "admin",
+  kb: "khu b",
+  khub: "khu b",
+  ka: "khu a",
+  khua: "khu a",
+  bk: "bach khoa",
+  uit: "cong nghe thong tin uit",
+  cntt: "cong nghe thong tin uit",
+  ussh: "nhan van ussh",
+  nv: "nhan van",
+  hcmus: "khoa hoc tu nhien",
+  khtn: "khoa hoc tu nhien",
+  iu: "quoc te iu",
+  uel: "kinh te luat uel",
+  ktl: "kinh te luat uel",
+  uhs: "khoa hoc suc khoe uhs",
+  gdqp: "giao duc quoc phong quan su",
+  nvh: "nha van hoa",
+  tvtt: "thu vien trung tam",
+  iec: "khoi nghiep iec",
+  gpss: "gps",
+  chekc: "check",
+  chueyn: "chuyen",
+  chuyeen: "chuyen",
+  huyy: "huy",
+  noshow: "no show",
+  cunggioi: "cung gioi",
+};
+
+/**
+ * Chuẩn hóa chuỗi tiếng Việt: bỏ dấu, chuyển chữ thường, mở rộng từ viết tắt/lỗi gõ phổ biến.
+ */
+export function normalizeVietnamese(input: string): string {
+  const noAccent = input
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase();
+
+  const cleaned = noAccent
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) return "";
+
+  return cleaned
+    .split(" ")
+    .map((tok) => {
+      const collapsed = tok.replace(/(.)\1{2,}/g, "$1");
+      return SLANG_AND_ABBR_MAP[collapsed] || collapsed;
+    })
+    .join(" ");
+}
+
+/**
+ * Khoảng cách chỉnh sửa Levenshtein để chịu lỗi chính tả tiếng Việt.
+ */
+export function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  const curr = new Array<number>(b.length + 1);
+
+  for (let i = 1; i <= a.length; i += 1) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(
+        curr[j - 1] + 1,
+        prev[j] + 1,
+        prev[j - 1] + cost
+      );
+    }
+    for (let j = 0; j <= b.length; j += 1) prev[j] = curr[j];
+  }
+  return prev[b.length];
+}
+
+function fuzzyPhraseScore(normalizedQuery: string, phrase: string): number {
+  const normPhrase = normalizeVietnamese(phrase);
+  if (!normPhrase) return 0;
+  if (normalizedQuery.includes(normPhrase)) return 1.0;
+
+  const qTokens = normalizedQuery.split(" ").filter(Boolean);
+  const pTokens = normPhrase.split(" ").filter(Boolean);
+  if (pTokens.length === 0 || qTokens.length === 0) return 0;
+
+  let matched = 0;
+  for (const pt of pTokens) {
+    const exact = qTokens.some((qt) => qt === pt);
+    if (exact) {
+      matched += 1;
+      continue;
+    }
+    if (pt.length >= 4) {
+      const maxEdits = pt.length >= 7 ? 2 : 1;
+      const near = qTokens.some(
+        (qt) => qt.length >= 3 && levenshtein(qt, pt) <= maxEdits
+      );
+      if (near) matched += 0.8;
+    }
+  }
+  return matched / pTokens.length;
+}
+
+export interface KnowledgeEntry {
+  id: string;
+  keywords: string[];
+  answer: string;
+}
+
+export const KTXGO_KNOWLEDGE_BASE: KnowledgeEntry[] = [
+  {
+    id: "cancel_3_tiers",
+    keywords: [
+      "huy chuyen",
+      "phat huy",
+      "moc xanh",
+      "moc vang",
+      "moc do",
+      "tru diem huy",
+      "huy sat gio",
+      "huy muon",
+      "huy keo",
+    ],
+    answer:
+      "Quy chế hủy chuyến 3 mốc của KTXGo:\n• Mốc Xanh (hủy trước >= 30 phút): Không bị trừ điểm.\n• Mốc Vàng (hủy trước 15 đến < 30 phút): Trừ 0.5 Điểm Uy Tín; tái phạm lần 2 trong tháng bị khóa tài khoản 3 ngày.\n• Mốc Đỏ (hủy dưới 15 phút trước giờ hẹn): Trừ 1.0 Điểm Uy Tín và khóa tài khoản 5 ngày.\n• Lưu ý: Đã quá giờ hẹn hệ thống sẽ tự khóa nút Hủy.",
+  },
+  {
+    id: "gps_checkin",
+    keywords: [
+      "check in gps",
+      "checkin",
+      "200m",
+      "ban kinh",
+      "vi tri diem don",
+      "toa do",
+      "toi da co mat",
+      "haversine",
+      "khung gio check in",
+    ],
+    answer:
+      "Quy định Check-in GPS 200m:\n• Hệ thống mở nút 'Tôi đã có mặt' trước giờ hẹn 10 phút và đóng sau giờ hẹn 10 phút.\n• Bạn cần đứng trong bán kính <= 200m quanh điểm đón (đo bằng GPS Haversine) để Check-in thành công.\n• Ngoài ra trong Box Chat có nút 'Bật chia sẻ vị trí' để hai bạn thấy khoảng cách tiến lại gần nhau theo thời gian thực.",
+  },
+  {
+    id: "noshow_appeal",
+    keywords: [
+      "no show",
+      "bo hen",
+      "khong den",
+      "khong toi",
+      "bao cao su co",
+      "khieu nai",
+      "xep lop",
+      "hong xe",
+      "bat kha khang",
+      "go phat",
+    ],
+    answer:
+      "Quy chế No-Show (Bỏ hẹn) & Khiếu nại:\n• Sau giờ hẹn 10 phút, nếu bạn đã Check-in GPS mà đối phương không đến, bạn có quyền bấm 'Báo không đến'.\n• Người vi phạm No-Show bị trừ 1.5 Điểm Uy Tín và khóa 7 ngày ở lần 1; tái phạm lần 2 bị khóa vĩnh viễn.\n• Trường hợp bất khả kháng (hỏng xe, xẹp lốp, kẹt sự cố), người bị phạt vẫn được gửi ảnh minh chứng khiếu nại trong vòng 2 giờ để Cán bộ KTX xem xét gỡ phạt.",
+  },
+  {
+    id: "pricing_noncommercial",
+    keywords: [
+      "tien xang",
+      "gia cuoc",
+      "bao nhieu tien",
+      "phi dich vu",
+      "hoa hong",
+      "dat coc",
+      "chuyen khoan truoc",
+      "mien phi",
+      "thu phi",
+    ],
+    answer:
+      "Quy định chi phí & tính chất phi thương mại:\n• KTXGo là nền tảng kết nối nội khu ĐHQG-HCM hoàn toàn phi thương mại, không thu phí và không thu hoa hồng.\n• Chủ xe tự nhập tiền hỗ trợ xăng xe (hoặc chọn 0đ Miễn phí) dựa theo khoảng giá gợi ý và hai bạn tự thỏa thuận trong Box Chat.\n• Tuyệt đối không chuyển khoản đặt cọc trước khi gặp mặt.",
+  },
+  {
+    id: "student_registration",
+    keywords: [
+      "dang ky tai khoan",
+      "email edu",
+      "ma otp",
+      "the sinh vien",
+      "duyet ho so",
+      "cho duyet",
+      "xac thuc sinh vien",
+      "can bo duyet",
+    ],
+    answer:
+      "Quy trình đăng ký & xác thực sinh viên KTXGo:\n• Bắt buộc dùng email sinh viên có đuôi .edu (VD: @gm.uit.edu.vn, @hcmussh.edu.vn...) và xác thực mã OTP 6 số gửi qua email.\n• Sinh viên điền thông tin cá nhân, tải ảnh Thẻ sinh viên để Cán bộ quản lý KTX đối chiếu và phê duyệt kích hoạt tài khoản.",
+  },
+  {
+    id: "driver_requirements",
+    keywords: [
+      "chu xe",
+      "giay phep lai xe",
+      "bang lai",
+      "bao hiem xe",
+      "dang ky xe",
+      "ca vet",
+      "bien so",
+      "mu bao hiem",
+      "non bao hiem",
+      "dieu kien dang chuyen",
+    ],
+    answer:
+      "Điều kiện đăng ký làm Chủ xe & Đăng chuyến:\n• Chủ xe phải khai báo Biển số xe thật, Dòng xe/Màu xe, tải ảnh Giấy phép lái xe (A/A1), Giấy đăng ký xe (Cà vẹt) và Bảo hiểm TNDS còn hiệu lực.\n• Phải tích cam kết tuân thủ Luật Giao thông đường bộ và có Cán bộ quản lý KTX duyệt hồ sơ xe.\n• Khi đăng chuyến cần ghi rõ có mũ bảo hiểm phụ hay không.",
+  },
+  {
+    id: "privacy_nd13",
+    keywords: [
+      "bao mat",
+      "nghi dinh 13",
+      "so dien thoai",
+      "lo thong tin",
+      "chia se hanh trinh",
+      "link chia se",
+      "ma hoa mssv",
+      "rieng tu",
+    ],
+    answer:
+      "Quy định bảo mật & Nghị định 13/2023:\n• Hệ thống không lưu và không công khai số điện thoại cá nhân.\n• MSSV được băm bảo mật một chiều (student_id_hash).\n• Hai bên liên lạc qua Box Chat & Gọi thoại/Video nội bộ bằng ID tài khoản.\n• Link chia sẻ hành trình cho người thân tự động hết hạn sau 2 giờ kể từ khi chuyến kết thúc.",
+  },
+  {
+    id: "chat_30days_and_2h_lock",
+    keywords: [
+      "thu hoi tin nhan",
+      "xoa tin nhan",
+      "luu tru 30 ngay",
+      "xoa doan chat",
+      "dong cuoc hoi thoai",
+      "qua 2 gio",
+      "khong nhan duoc",
+      "khong goi duoc",
+    ],
+    answer:
+      "Quy định Box Chat, thu hồi tin nhắn & đóng hội thoại sau 2 giờ:\n• Khi thu hồi tin nhắn hoặc xóa đoạn chat, nội dung ẩn ngay khỏi màn hình hai bên nhưng hệ thống tạm lưu bảo mật tối đa 30 ngày để Admin xác minh khi có báo cáo quấy rối/vi phạm, sau 30 ngày sẽ xóa vĩnh viễn.\n• Sau 2 giờ kể từ giờ khởi hành (hoặc khi chuyến bị hủy/hết hạn), cuộc hội thoại tự động đóng: không thể nhắn tin hay gọi điện thêm để bảo vệ riêng tư.",
+  },
+  {
+    id: "voice_video_call",
+    keywords: [
+      "goi dien",
+      "goi thoai",
+      "goi video",
+      "nhac chuong",
+      "khong nghe may",
+      "cuoc goi nho",
+      "may ban",
+      "micro",
+      "camera",
+    ],
+    answer:
+      "Quy định Gọi Thoại & Gọi Video 1:1:\n• Hai sinh viên có thể gọi thoại hoặc gọi video trực tiếp trong Box Chat (không lộ SĐT).\n• Nếu đối phương đang trong cuộc gọi khác, hệ thống báo 'Máy bận'; sau 45 giây không nghe máy sẽ ghi nhận 'Cuộc gọi nhỡ'.\n• Bạn có thể chọn 4 kiểu nhạc chuông trong mục Hồ sơ và xem lại lịch sử cuộc gọi tại mục Lịch sử.",
+  },
+  {
+    id: "route_and_gender",
+    keywords: [
+      "ghep doc tuyen",
+      "lo trinh",
+      "diem don",
+      "diem tra",
+      "cung gioi tinh",
+      "chi hien nu",
+      "chi hien nam",
+      "gioi tinh",
+    ],
+    answer:
+      "Quy định ghép dọc lộ trình & bộ lọc giới tính:\n• Cho phép sinh viên đi nhờ đón/xuống tại các điểm nằm dọc tuyến đường Chủ xe đã chọn (điểm xuống không vượt quá điểm cuối của Chủ xe).\n• Cả Chủ xe và Người đi nhờ đều có thể bật chế độ 'Chỉ ghép cùng giới tính' để tăng sự thoải mái và an toàn.",
+  },
+  {
+    id: "sos_and_disclaimer",
+    keywords: [
+      "sos",
+      "khan cap",
+      "bao ve",
+      "cong an",
+      "tai nan",
+      "mien tru trach nhiem",
+      "trach nhiem trung tam",
+      "an ninh",
+    ],
+    answer:
+      "An toàn, Nút SOS & Miễn trừ trách nhiệm:\n• Trong Box Chat luôn có nút SOS gọi nhanh tới An ninh Trật tự ĐHQG-HCM (02837242160), Bảo vệ KTX Khu A (02837244200), Bảo vệ KTX Khu B (02837244300) và Cảnh sát 113.\n• Trung tâm Quản lý KTX chỉ đóng vai trò cầu nối thông tin phi thương mại, miễn trừ trách nhiệm pháp lý với các sự cố giao thông hoặc tranh chấp dân sự giữa hai bên.",
+  },
+  {
+    id: "account_devices_trust",
+    keywords: [
+      "diem uy tin",
+      "bi khoa",
+      "ban vinh vien",
+      "thiet bi",
+      "dang nhap 2 may",
+      "doi mat khau",
+      "quen mat khau",
+    ],
+    answer:
+      "Quy định tài khoản, Điểm Uy Tín & Thiết bị:\n• Điểm Uy Tín khởi điểm là 5.0đ; bị trừ khi hủy sát giờ (Mốc Vàng/Đỏ) hoặc No-Show.\n• Mỗi tài khoản được lưu đăng nhập tối đa 2 thiết bị và chỉ được phép online trên 1 thiết bị tại một thời điểm (máy mới online sẽ tự động đăng xuất máy cũ).\n• Bạn có thể đổi mật khẩu trực tiếp trong trang Hồ sơ hoặc đăng nhập bằng mã OTP Email .edu.",
+  },
+];
+
+export function matchKtxGoKnowledgeBase(query: string): KnowledgeEntry | null {
+  const norm = normalizeVietnamese(query);
+  if (!norm) return null;
+
+  let bestEntry: KnowledgeEntry | null = null;
+  let bestScore = 0;
+
+  for (const entry of KTXGO_KNOWLEDGE_BASE) {
+    let entryScore = 0;
+    for (const kw of entry.keywords) {
+      const s = fuzzyPhraseScore(norm, kw);
+      if (s > entryScore) entryScore = s;
+    }
+    if (entryScore > bestScore) {
+      bestScore = entryScore;
+      bestEntry = entry;
+    }
+  }
+
+  return bestScore >= 0.55 ? bestEntry : null;
+}
+
+const HOTSPOT_ALIASES: Record<number, string[]> = {
+  1: ["cong chinh ktx khu b", "ktx khu b", "khu b", "tram xe buyt khu b"],
+  2: ["cum toa c d", "toa c", "toa d", "cong sau khu b", "ql1k"],
+  3: ["cong chinh ktx khu a", "ktx khu a", "khu a", "ta quang buu"],
+  4: ["khu a mo rong", "ah ag", "ktx mo rong"],
+  5: ["bach khoa", "dh bach khoa", "bk", "nha xe bach khoa"],
+  6: ["khoa hoc tu nhien", "tu nhien", "hcmus", "khtn", "giang duong e f"],
+  7: ["cong nghe thong tin", "uit", "cntt"],
+  8: ["nhan van", "khxh nv", "ussh", "xa hoi nhan van"],
+  9: ["quoc te", "dh quoc te", "iu"],
+  10: ["kinh te luat", "uel", "ktl", "quoc lo 1a"],
+  11: ["khoa hoc suc khoe", "uhs", "khoa y"],
+  12: ["giao duc quoc phong", "gdqp", "khu quan su", "quan su"],
+  13: ["nha van hoa", "nvh", "nha van hoa sinh vien"],
+  14: ["thu vien trung tam", "thu vien"],
+  15: ["trung tam khoi nghiep", "iec", "nha dieu hanh"],
+  16: ["cho dem", "quang truong sang tao"],
+  17: ["cong vien dhqg", "nga tu ho da", "ho da"],
+  18: ["tram xe buyt noi khu", "truc chinh"],
+};
+
+export interface ParsedRideIntent {
+  intent: "FIND_RIDE" | "POST_RIDE" | "QA";
+  originHotspotId?: number;
+  destHotspotId?: number;
+  timeOfDay?: "morning" | "afternoon" | "evening";
+  dayOffset?: 0 | 1;
+  freeOnly?: boolean;
+  requireHelmet?: boolean;
+  sameGenderOnly?: boolean;
+}
+
+function findHotspotsInText(normText: string, hotspots: Hotspot[]): Array<{ id: number; index: number }> {
+  const hits: Array<{ id: number; index: number }> = [];
+  for (const h of hotspots) {
+    const aliases = [h.name, ...(HOTSPOT_ALIASES[h.id] || [])];
+    let earliestIdx = -1;
+    for (const alias of aliases) {
+      const na = normalizeVietnamese(alias);
+      if (!na || na.length < 2) continue;
+      const idx = normText.indexOf(na);
+      if (idx !== -1 && (earliestIdx === -1 || idx < earliestIdx)) {
+        earliestIdx = idx;
+      }
+    }
+    if (earliestIdx !== -1) {
+      hits.push({ id: h.id, index: earliestIdx });
+    }
+  }
+  return hits.sort((a, b) => a.index - b.index);
+}
+
+export function parseRideIntent(
+  query: string,
+  hotspots: Hotspot[] = HOTSPOTS_SEED
+): ParsedRideIntent {
+  const norm = normalizeVietnamese(query);
+  if (!norm) return { intent: "QA" };
+
+  // Kiểm tra ý định ĐĂNG CHUYẾN
+  const wantsPost =
+    /(dang chuyen|dang tin|tao chuyen|cho di nho|cho di ke|dang bai)/.test(norm) &&
+    !/(dieu kien|quy dinh|quy che|co duoc|phai lam sao)/.test(norm);
+  if (wantsPost) {
+    return { intent: "POST_RIDE" };
+  }
+
+  // Kiểm tra ý định TÌM CHUYẾN
+  const hasRideVerb =
+    /(tim chuyen|tim xe|co chuyen|co xe|ai di|chuyen nao|di nho|di ke|cho em di|muon di|qua|toi|tu .* (di|den|qua|toi))/.test(
+      norm
+    );
+  const isRegQuestion =
+    /(quy che|quy dinh|phat|tru diem|bao nhieu diem|no show|check in|gps|huy|luu tru|30 ngay|bao mat|nghi dinh|sos|mien tru|tai sao)/.test(
+      norm
+    );
+
+  const hits = findHotspotsInText(norm, hotspots);
+  if (!isRegQuestion && (hasRideVerb || hits.length >= 2)) {
+    let originHotspotId: number | undefined;
+    let destHotspotId: number | undefined;
+
+    if (hits.length >= 2) {
+      originHotspotId = hits[0].id;
+      destHotspotId = hits[1].id;
+    } else if (hits.length === 1) {
+      const before = norm.slice(0, hits[0].index);
+      if (/\btu\s*$/.test(before) || /\bo\s*$/.test(before)) {
+        originHotspotId = hits[0].id;
+      } else {
+        destHotspotId = hits[0].id;
+      }
+    }
+
+    let timeOfDay: "morning" | "afternoon" | "evening" | undefined;
+    if (/(sang|trua)/.test(norm)) timeOfDay = "morning";
+    else if (/chieu/.test(norm)) timeOfDay = "afternoon";
+    else if (/(toi|dem)/.test(norm)) timeOfDay = "evening";
+
+    let dayOffset: 0 | 1 | undefined;
+    if (/(hom nay|chieu nay|sang nay|toi nay|bay gio)/.test(norm)) dayOffset = 0;
+    else if (/(ngay mai|mai)/.test(norm)) dayOffset = 1;
+
+    return {
+      intent: "FIND_RIDE",
+      originHotspotId,
+      destHotspotId,
+      timeOfDay,
+      dayOffset,
+      freeOnly: /(mien phi|0d|0 dong|free)/.test(norm),
+      requireHelmet: /(mu|non)/.test(norm),
+      sameGenderOnly: /(cung gioi|chi nu|chi nam)/.test(norm),
+    };
+  }
+
+  return { intent: "QA" };
+}

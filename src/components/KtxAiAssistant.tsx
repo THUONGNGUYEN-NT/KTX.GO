@@ -1,34 +1,51 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { askKtxGoAssistant } from "@/lib/services/ai";
+import { startOrGetConversation } from "@/lib/services/chat";
+import type { RideWithDriver } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Bot, Send } from "lucide-react";
+import { Bot, ExternalLink, MessageSquare, Send, Star } from "lucide-react";
+
+type DashboardTab = "FEED" | "CREATE" | "INBOX" | "HISTORY" | "AI" | "PROFILE";
 
 interface QaMessage {
   role: "user" | "assistant";
   text: string;
+  matchedRides?: RideWithDriver[];
+  actionTab?: {
+    label: string;
+    tab: "FEED" | "CREATE" | "INBOX" | "HISTORY" | "PROFILE";
+  };
+}
+
+interface KtxAiAssistantProps {
+  onNavigateTab?: (tab: DashboardTab) => void;
 }
 
 const SAMPLE_QUESTIONS = [
+  "Có chuyến nào từ KTX Khu B đi UIT hôm nay không?",
   "Hủy chuyến sát giờ bị trừ bao nhiêu điểm?",
   "Check-in GPS 200m hoạt động thế nào?",
   "Xe bị xẹp lốp có khiếu nại No-Show được không?",
-  "Trung tâm KTX có chịu trách nhiệm chuyến đi không?",
+  "Tôi muốn đăng chuyến đi nhờ",
 ];
 
-export function KtxAiAssistant() {
+export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
+  const router = useRouter();
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState<QaMessage[]>([
     {
       role: "assistant",
-      text: "Xin chào! Mình là Trợ lý AI quy chế KTXGo. Bạn có thể hỏi về quy chế hủy chuyến 3 mốc, Check-in GPS 200m, No-Show, tiền xăng hoặc quyền lợi an toàn.",
+      text: "Xin chào! Mình là Trợ lý AI KTXGo. Bạn có thể nhờ mình tìm chuyến đi phù hợp (VD: 'Có chuyến nào từ Khu B đi UIT không?') hoặc hỏi về quy chế hủy chuyến, Check-in GPS 200m, No-Show, tiền xăng, gọi thoại/video và bảo mật.",
     },
   ]);
   const [loading, setLoading] = useState(false);
+  const [openingRideId, setOpeningRideId] = useState<string | null>(null);
 
   const handleAsk = async (textToAsk?: string) => {
     const q = (textToAsk ?? question).trim();
@@ -39,8 +56,37 @@ export function KtxAiAssistant() {
     setLoading(true);
 
     const res = await askKtxGoAssistant(q);
-    setMessages((prev) => [...prev, { role: "assistant", text: res.answer }]);
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "assistant",
+        text: res.answer,
+        matchedRides: res.matchedRides,
+        actionTab: res.actionTab,
+      },
+    ]);
     setLoading(false);
+  };
+
+  const handleOpenRideChat = async (ride: RideWithDriver) => {
+    setOpeningRideId(ride.id);
+    const res = await startOrGetConversation(
+      ride.id,
+      ride.origin_hotspot_id,
+      ride.dest_hotspot_id
+    );
+    setOpeningRideId(null);
+    if (res.ok && res.data?.conversationId) {
+      router.push(`/chat?id=${res.data.conversationId}`);
+      return;
+    }
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "assistant",
+        text: res.message || "Không thể mở chi tiết chuyến đi này.",
+      },
+    ]);
   };
 
   return (
@@ -49,26 +95,96 @@ export function KtxAiAssistant() {
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-0.5">
             <h2 className="text-lg font-bold text-[#0f172a]">
-              Trợ lý AI Hỏi đáp Quy chế KTXGo
+              Trợ lý AI Hỏi đáp &amp; Tìm chuyến KTXGo
             </h2>
           </div>
           <Bot className="h-5 w-5 shrink-0 text-[#0f766e]" />
         </div>
 
-        <div className="h-80 space-y-2.5 overflow-y-auto rounded-lg bg-[#f1f5f9] p-3">
+        <div className="h-96 space-y-3 overflow-y-auto rounded-lg bg-[#f1f5f9] p-3">
           {messages.map((m, idx) => (
             <div
               key={idx}
               className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}
             >
               <div
-                className={`max-w-[82%] rounded-lg px-3 py-2 text-sm font-normal ${
+                className={`max-w-[88%] space-y-2 rounded-xl px-3.5 py-2.5 text-sm font-normal whitespace-pre-line ${
                   m.role === "user"
                     ? "bg-[#0f766e] text-white"
-                    : "bg-white text-[#0f172a]"
+                    : "bg-white text-[#0f172a] shadow-xs"
                 }`}
               >
-                {m.text}
+                <p>{m.text}</p>
+
+                {m.matchedRides && m.matchedRides.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    {m.matchedRides.map((ride) => (
+                      <div
+                        key={ride.id}
+                        className="rounded-lg border border-[#DCE5EE] bg-[#F7FBFA] p-2.5 text-xs space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-bold text-[#182B43]">
+                            {ride.origin_hotspot.name} → {ride.dest_hotspot.name}
+                          </p>
+                          <span className="shrink-0 rounded-md bg-[#DDF5EF] px-2 py-0.5 font-bold text-[#008F78]">
+                            {ride.proposed_fee === 0
+                              ? "0đ Miễn phí"
+                              : `${ride.proposed_fee.toLocaleString("vi-VN")}đ`}
+                          </span>
+                        </div>
+                        <p className="text-[#475569]">
+                          Giờ đi:{" "}
+                          <strong className="text-[#182B43]">
+                            {new Date(ride.departure_time).toLocaleString("vi-VN")}
+                          </strong>{" "}
+                          · Chủ xe: <strong className="text-[#182B43]">{ride.driver.full_name}</strong>{" "}
+                          <span className="inline-flex items-center gap-0.5 text-[#9A6B06]">
+                            <Star className="h-3 w-3 fill-[#F4B942] text-[#F4B942]" />
+                            {ride.driver.rating_avg.toFixed(1)}
+                          </span>
+                          {ride.has_extra_helmet ? " · Có mũ phụ" : ""}
+                        </p>
+                        <div className="flex flex-wrap gap-2 pt-0.5">
+                          <button
+                            type="button"
+                            disabled={openingRideId === ride.id}
+                            onClick={() => void handleOpenRideChat(ride)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#008F78] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#087F72] disabled:opacity-50"
+                          >
+                            <MessageSquare className="h-3 w-3" />
+                            {openingRideId === ride.id
+                              ? "Đang mở..."
+                              : "Xem chi tiết & Nhắn tin"}
+                          </button>
+                          {onNavigateTab && (
+                            <button
+                              type="button"
+                              onClick={() => onNavigateTab("FEED")}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5EE] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#182B43] hover:bg-[#DDF5EF]/60"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              Xem trên Bảng tin
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {m.actionTab && onNavigateTab && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab(m.actionTab!.tab)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#008F78]/30 bg-[#DDF5EF] px-3 py-1.5 text-xs font-bold text-[#008F78] hover:bg-[#008F78] hover:text-white transition-colors"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      {m.actionTab.label}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -88,7 +204,7 @@ export function KtxAiAssistant() {
             ))}
           </div>
           <p className="text-xs font-normal text-[#475569]">
-            Chọn nhanh câu hỏi mẫu hoặc tự nhập thắc mắc của bạn bên dưới.
+            Chọn nhanh câu hỏi mẫu hoặc tự nhập câu hỏi (hỗ trợ gõ không dấu, viết tắt).
           </p>
         </div>
 
@@ -99,13 +215,13 @@ export function KtxAiAssistant() {
           }}
           className="space-y-1.5"
         >
-          <Label htmlFor="ai-question">Câu hỏi của bạn</Label>
+          <Label htmlFor="ai-question">Câu hỏi hoặc yêu cầu tìm chuyến</Label>
           <div className="flex items-center gap-2">
             <Input
               id="ai-question"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Hỏi về quy chế hủy chuyến, GPS, No-Show..."
+              placeholder="VD: Có chuyến từ khu B đi UIT chiều nay không? hoặc Hủy chuyến bị trừ mấy điểm?"
             />
             <Button type="submit" disabled={loading} className="shrink-0">
               <Send className="h-4 w-4" />
@@ -113,8 +229,8 @@ export function KtxAiAssistant() {
           </div>
           <p className="text-xs font-normal text-[#475569]">
             {loading
-              ? "Trợ lý AI đang trả lời..."
-              : "Giải đáp tức thì mọi quy định vận hành của KTXGo."}
+              ? "Trợ lý AI đang quét dữ liệu..."
+              : "Tự động gợi ý tin đăng khả dụng & giải đáp toàn bộ quy chế KTXGo."}
           </p>
         </form>
       </Card>

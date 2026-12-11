@@ -573,7 +573,7 @@ export function KtxGoDashboard({
 
       {tab === "HISTORY" && <ActivityHistory />}
 
-      {tab === "AI" && <KtxAiAssistant />}
+      {tab === "AI" && <KtxAiAssistant onNavigateTab={setTab} />}
 
       {tab === "PROFILE" && (
         <div className="mx-auto max-w-2xl space-y-4">
