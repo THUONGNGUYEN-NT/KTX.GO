@@ -10,7 +10,7 @@ import {
 } from "@/lib/theme";
 
 export function useKtxTheme() {
-  const [theme, setTheme] = useState<KtxThemeId>("emerald");
+  const [theme, setTheme] = useState<KtxThemeId>("campus-teal");
 
   useEffect(() => {
     const initial = getSavedTheme();
@@ -76,7 +76,7 @@ export function ThemeSwitcherButton() {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-64 rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-2.5 shadow-xl">
+        <div className="absolute right-0 z-50 mt-2 w-72 rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-2.5 shadow-xl">
           <p className="px-2 pb-2 text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
             Chọn phong cách màu sắc (5)
           </p>
