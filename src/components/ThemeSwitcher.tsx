@@ -78,7 +78,7 @@ export function ThemeSwitcherButton() {
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-72 rounded-[16px] border border-[#E2EAF2] bg-[#FFFFFF] p-2.5 shadow-xl">
           <p className="px-2 pb-2 text-[11px] font-bold uppercase tracking-wider text-[#60758A]">
-            Chọn phong cách màu sắc (5)
+            Chọn giao diện
           </p>
           <div className="space-y-1">
             {KTX_THEMES.map((item) => {
@@ -124,7 +124,7 @@ export function ThemeSwitcherButton() {
 export function ThemePickerGrid() {
   const { theme, selectTheme } = useKtxTheme();
   return (
-    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       {KTX_THEMES.map((item) => {
         const active = item.id === theme;
         return (

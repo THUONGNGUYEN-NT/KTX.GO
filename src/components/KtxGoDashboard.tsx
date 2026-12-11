@@ -674,7 +674,7 @@ export function KtxGoDashboard({
           <Card className="space-y-3">
             <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#0f172a]">
               <Palette className="h-4 w-4 text-[#0f766e]" />
-              Phong cách màu sắc giao diện (5 lựa chọn)
+              Giao diện sáng / tối
             </h3>
             <p className="text-xs text-[#475569]">
               Chọn bảng màu yêu thích — giao diện sẽ thay đổi tức thì và tự lưu cho các lần truy cập sau.
