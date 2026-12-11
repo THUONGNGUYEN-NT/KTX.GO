@@ -8,10 +8,10 @@ export interface KtxRingtoneOption {
 export const KTX_RINGTONE_STORAGE_KEY = "ktxgo_ringtone";
 
 export const KTX_RINGTONES: KtxRingtoneOption[] = [
-  { id: "ktxgo", name: "Chuông KTXGo (Mặc định)" },
-  { id: "messenger", name: "Chuông Sáng (Messenger)" },
-  { id: "classic", name: "Chuông Điện Thoại Cổ Điển" },
-  { id: "gentle", name: "Chuông Nhẹ Nhàng" },
+  { id: "ktxgo", name: "Reflection (Hiện đại kiểu iPhone)" },
+  { id: "messenger", name: "Chill Pop (Kiểu Messenger / Zalo)" },
+  { id: "gentle", name: "Kalimba Ấm Áp (Nhẹ nhàng)" },
+  { id: "classic", name: "KTXGo Pluck (Tươi vui)" },
 ];
 
 let audioCtx: AudioContext | null = null;
@@ -47,39 +47,70 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-function playTone(
+/**
+ * Tạo tiếng chuông/marimba hiện đại có hòa âm, bộ lọc ấm và tiếng vang nhẹ (reverb/delay).
+ */
+function playModernChime(
   ctx: AudioContext,
   freq: number,
   startOffsetSec: number,
   durationSec: number,
-  volume = 0.5,
-  type: OscillatorType = "sine"
+  volume = 0.45,
+  warmCutoff = 3200
 ) {
   const start = ctx.currentTime + startOffsetSec;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, start);
 
-  gain.gain.setValueAtTime(0.001, start);
-  gain.gain.linearRampToValueAtTime(volume, start + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.001, start + durationSec);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.setValueAtTime(warmCutoff, start);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(700, warmCutoff * 0.4), start + durationSec);
 
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(start);
-  osc.stop(start + durationSec + 0.02);
+  const masterGain = ctx.createGain();
+  masterGain.gain.setValueAtTime(0.0001, start);
+  masterGain.gain.linearRampToValueAtTime(volume, start + 0.012);
+  masterGain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
+
+  // Echo nhẹ tạo chiều sâu hiện đại
+  const delay = ctx.createDelay(0.5);
+  delay.delayTime.value = 0.16;
+  const echoGain = ctx.createGain();
+  echoGain.gain.value = 0.22;
+
+  // Fundamental + harmonic 2x & 3x cho tiếng marimba/bell tròn âm
+  const harmonics: Array<{ mult: number; amp: number; type: OscillatorType }> = [
+    { mult: 1, amp: 1.0, type: "sine" },
+    { mult: 2, amp: 0.28, type: "triangle" },
+    { mult: 3, amp: 0.1, type: "sine" },
+  ];
+
+  for (const h of harmonics) {
+    const osc = ctx.createOscillator();
+    const hGain = ctx.createGain();
+    osc.type = h.type;
+    osc.frequency.setValueAtTime(freq * h.mult, start);
+    hGain.gain.value = h.amp;
+    osc.connect(hGain);
+    hGain.connect(filter);
+    osc.start(start);
+    osc.stop(start + durationSec + 0.05);
+  }
+
+  filter.connect(masterGain);
+  masterGain.connect(ctx.destination);
+  masterGain.connect(delay);
+  delay.connect(echoGain);
+  echoGain.connect(ctx.destination);
 }
 
 /**
- * Âm thanh thông báo tin nhắn mới.
+ * Âm thanh thông báo tin nhắn mới (êm, hiện đại).
  */
 export function playMessageSound() {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
-    playTone(ctx, 660, 0, 0.12, 0.35, "sine");
-    playTone(ctx, 880, 0.09, 0.18, 0.38, "sine");
+    playModernChime(ctx, 783.99, 0, 0.22, 0.28, 3600);
+    playModernChime(ctx, 1174.66, 0.08, 0.3, 0.32, 4200);
   } catch {
     // Ignore autoplay restriction before user interaction
   }
@@ -92,46 +123,58 @@ export function playRingtoneBurst(ringtoneId?: KtxRingtoneId) {
     const id = ringtoneId ?? getSavedRingtone();
 
     if (id === "messenger") {
-      playTone(ctx, 880, 0, 0.16, 0.55, "triangle");
-      playTone(ctx, 1174.66, 0.16, 0.22, 0.58, "triangle");
-      playTone(ctx, 880, 0.45, 0.16, 0.55, "triangle");
-      playTone(ctx, 1318.51, 0.61, 0.28, 0.6, "triangle");
-      return;
-    }
-
-    if (id === "classic") {
-      for (let i = 0; i < 6; i += 1) {
-        playTone(ctx, 480, i * 0.1, 0.09, 0.45, "square");
-        playTone(ctx, 620, i * 0.1 + 0.04, 0.09, 0.45, "square");
-      }
+      // Chill Pop (kiểu Messenger / Zalo hiện đại)
+      playModernChime(ctx, 659.25, 0.0, 0.42, 0.42, 3400); // E5
+      playModernChime(ctx, 830.61, 0.13, 0.42, 0.42, 3600); // G#5
+      playModernChime(ctx, 987.77, 0.26, 0.48, 0.46, 3800); // B5
+      playModernChime(ctx, 1318.51, 0.4, 0.65, 0.5, 4200); // E6
+      playModernChime(ctx, 1108.73, 0.65, 0.55, 0.42, 3600); // C#6
+      playModernChime(ctx, 987.77, 0.85, 0.65, 0.42, 3400); // B5
       return;
     }
 
     if (id === "gentle") {
-      playTone(ctx, 349.23, 0, 0.26, 0.45, "sine");
-      playTone(ctx, 440, 0.14, 0.26, 0.48, "sine");
-      playTone(ctx, 523.25, 0.28, 0.28, 0.5, "sine");
-      playTone(ctx, 659.25, 0.42, 0.4, 0.52, "sine");
+      // Kalimba ấm áp (hợp âm Cmaj9)
+      playModernChime(ctx, 523.25, 0.0, 0.55, 0.4, 2400); // C5
+      playModernChime(ctx, 659.25, 0.16, 0.55, 0.42, 2600); // E5
+      playModernChime(ctx, 783.99, 0.32, 0.55, 0.42, 2800); // G5
+      playModernChime(ctx, 987.77, 0.48, 0.6, 0.45, 3000); // B5
+      playModernChime(ctx, 880.0, 0.72, 0.55, 0.4, 2600); // A5
+      playModernChime(ctx, 783.99, 0.9, 0.7, 0.4, 2400); // G5
       return;
     }
 
-    // Default "ktxgo": Giai điệu 4 nốt to, rõ ràng
-    playTone(ctx, 523.25, 0, 0.18, 0.55, "triangle");
-    playTone(ctx, 659.25, 0.15, 0.18, 0.58, "triangle");
-    playTone(ctx, 783.99, 0.3, 0.2, 0.6, "triangle");
-    playTone(ctx, 1046.5, 0.48, 0.38, 0.62, "triangle");
+    if (id === "classic") {
+      // KTXGo Pluck tươi vui (hợp âm D major)
+      playModernChime(ctx, 587.33, 0.0, 0.36, 0.45, 3600); // D5
+      playModernChime(ctx, 739.99, 0.14, 0.36, 0.45, 3800); // F#5
+      playModernChime(ctx, 880.0, 0.28, 0.4, 0.48, 4000); // A5
+      playModernChime(ctx, 1174.66, 0.42, 0.55, 0.52, 4400); // D6
+      playModernChime(ctx, 880.0, 0.68, 0.4, 0.42, 3600); // A5
+      playModernChime(ctx, 1174.66, 0.84, 0.65, 0.48, 4200); // D6
+      return;
+    }
+
+    // Default "ktxgo": Reflection (Marimba hiện đại kiểu iPhone)
+    playModernChime(ctx, 783.99, 0.0, 0.45, 0.46, 3600); // G5
+    playModernChime(ctx, 987.77, 0.15, 0.45, 0.46, 3800); // B5
+    playModernChime(ctx, 1174.66, 0.3, 0.5, 0.48, 4000); // D6
+    playModernChime(ctx, 1567.98, 0.46, 0.62, 0.52, 4400); // G6
+    playModernChime(ctx, 1479.98, 0.7, 0.48, 0.46, 4000); // F#6
+    playModernChime(ctx, 1174.66, 0.88, 0.55, 0.44, 3600); // D6
+    playModernChime(ctx, 987.77, 1.06, 0.7, 0.42, 3200); // B5
   } catch {
     // Ignore autoplay restriction
   }
 }
 
 /**
- * Bắt đầu đổ chuông cuộc gọi đến (âm lượng lớn, rõ ràng).
+ * Bắt đầu đổ chuông cuộc gọi đến.
  */
 export function startRingtone(ringtoneId?: KtxRingtoneId) {
   stopRingtone();
   playRingtoneBurst(ringtoneId);
-  ringInterval = setInterval(() => playRingtoneBurst(ringtoneId), 1600);
+  ringInterval = setInterval(() => playRingtoneBurst(ringtoneId), 2300);
 }
 
 /**
@@ -148,14 +191,14 @@ function playRingbackBurst() {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
-    playTone(ctx, 440, 0, 0.75, 0.28, "sine");
+    playModernChime(ctx, 440, 0, 0.65, 0.22, 1800);
   } catch {
     // Ignore
   }
 }
 
 /**
- * Tiếng "tút... tút..." chờ máy cho phía người gọi.
+ * Tiếng "tút... tút..." êm ái chờ máy cho phía người gọi.
  */
 export function startRingbackTone() {
   stopRingbackTone();
