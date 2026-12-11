@@ -22,6 +22,7 @@ interface LoadedChat {
     image_url: string | null;
     created_at: string;
   }[];
+  hasMoreOlder: boolean;
   matchStatus: MatchStatus;
   driverConfirmedAt: string | null;
   passengerConfirmedAt: string | null;
@@ -60,13 +61,18 @@ function ChatContent() {
         const ride = db.rides.find((r) => r.id === conv.ride_id);
         const pickup = HOTSPOTS_SEED.find((h) => h.id === conv.pickup_hotspot_id);
         const dropoff = HOTSPOTS_SEED.find((h) => h.id === conv.dropoff_hotspot_id);
-        const messages = db.messages.filter((m) => m.conversation_id === id);
+        const allConvMsgs = db.messages
+          .filter((m) => m.conversation_id === id)
+          .sort((a, b) => b.created_at.localeCompare(a.created_at));
+        const hasMoreOlder = allConvMsgs.length > 40;
+        const messages = allConvMsgs.slice(0, 40).reverse();
         setData({
           conversationId: conv.id,
           currentUserId: localUid,
           peerId: conv.driver_id === localUid ? conv.passenger_id : conv.driver_id,
           isDriver: conv.driver_id === localUid,
           messages,
+          hasMoreOlder,
           matchStatus: conv.match_status,
           driverConfirmedAt: conv.driver_confirmed_at,
           passengerConfirmedAt: conv.passenger_confirmed_at,
@@ -113,12 +119,17 @@ function ChatContent() {
         return;
       }
 
-      const { data: messages } = await supabase
+      const { data: rawMessages } = await supabase
         .from("messages")
         .select("id, sender_id, content, image_url, created_at")
         .eq("conversation_id", id)
         .is("deleted_at", null)
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: false })
+        .limit(41);
+
+      const descMessages = rawMessages || [];
+      const hasMoreOlder = descMessages.length > 40;
+      const messages = descMessages.slice(0, 40).reverse();
 
       const ride = conv.ride as unknown as { departure_time: string };
       const pickup = conv.pickup as unknown as { name: string; lat: number; lng: number };
@@ -129,7 +140,8 @@ function ChatContent() {
         currentUserId: user.id,
         peerId: conv.driver_id === user.id ? conv.passenger_id : conv.driver_id,
         isDriver: conv.driver_id === user.id,
-        messages: messages || [],
+        messages,
+        hasMoreOlder,
         matchStatus: conv.match_status as MatchStatus,
         driverConfirmedAt: conv.driver_confirmed_at,
         passengerConfirmedAt: conv.passenger_confirmed_at,
@@ -178,6 +190,7 @@ function ChatContent() {
       peerId={data.peerId}
       isDriver={data.isDriver}
       initialMessages={data.messages}
+      initialHasMoreOlder={data.hasMoreOlder}
       initialMatchStatus={data.matchStatus}
       initialDriverConfirmedAt={data.driverConfirmedAt}
       initialPassengerConfirmedAt={data.passengerConfirmedAt}

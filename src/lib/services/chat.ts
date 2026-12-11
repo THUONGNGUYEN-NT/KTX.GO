@@ -360,3 +360,41 @@ export async function clearConversationMessages(
       "Đã xóa nội dung đoạn chat khỏi giao diện hai bên (hệ thống lưu trữ 30 ngày để hỗ trợ xử lý báo cáo vi phạm).",
   };
 }
+
+export async function loadOlderMessages(
+  conversationId: string,
+  beforeIso: string,
+  limit = 40
+): Promise<{ messages: SentMessageRow[]; hasMore: boolean }> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const older = db.messages
+      .filter(
+        (m) => m.conversation_id === conversationId && m.created_at < beforeIso
+      )
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const hasMore = older.length > limit;
+    return {
+      messages: older.slice(0, limit).reverse(),
+      hasMore,
+    };
+  }
+
+  const supabase = createClient();
+  const { data } = await supabase
+    .from("messages")
+    .select("id, sender_id, content, image_url, created_at")
+    .eq("conversation_id", conversationId)
+    .is("deleted_at", null)
+    .lt("created_at", beforeIso)
+    .order("created_at", { ascending: false })
+    .limit(limit + 1);
+
+  const rows = (data || []) as SentMessageRow[];
+  const hasMore = rows.length > limit;
+  return {
+    messages: rows.slice(0, limit).reverse(),
+    hasMore,
+  };
+}

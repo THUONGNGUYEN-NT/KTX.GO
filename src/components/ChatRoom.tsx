@@ -7,6 +7,7 @@ import {
   clearConversationMessages,
   confirmTwoWayMatch,
   deleteMessage,
+  loadOlderMessages,
   sendMessage,
 } from "@/lib/services/chat";
 import {
@@ -68,6 +69,7 @@ interface ChatRoomProps {
   peerId: string;
   isDriver: boolean;
   initialMessages: ChatMessage[];
+  initialHasMoreOlder?: boolean;
   initialMatchStatus: MatchStatus;
   initialDriverConfirmedAt: string | null;
   initialPassengerConfirmedAt: string | null;
@@ -118,6 +120,7 @@ export function ChatRoom({
   peerId,
   isDriver,
   initialMessages,
+  initialHasMoreOlder = false,
   initialMatchStatus,
   initialDriverConfirmedAt,
   initialPassengerConfirmedAt,
@@ -132,6 +135,10 @@ export function ChatRoom({
   autoAcceptCall = false,
 }: ChatRoomProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
+  const [hasMoreOlder, setHasMoreOlder] = useState(initialHasMoreOlder);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const skipNextAutoScrollRef = useRef(false);
   const [matchStatus, setMatchStatus] = useState<MatchStatus>(initialMatchStatus);
   const [driverConfirmedAt, setDriverConfirmedAt] = useState(initialDriverConfirmedAt);
   const [passengerConfirmedAt, setPassengerConfirmedAt] = useState(
@@ -222,8 +229,43 @@ export function ChatRoom({
   }, [callState, currentUserId]);
 
   useEffect(() => {
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false;
+      return;
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
   }, [messages.length]);
+
+  const handleLoadOlder = async () => {
+    if (!hasMoreOlder || loadingOlder || messages.length === 0) return;
+    const el = scrollContainerRef.current;
+    const prevHeight = el?.scrollHeight ?? 0;
+    setLoadingOlder(true);
+    const olderRes = await loadOlderMessages(
+      conversationId,
+      messages[0].created_at,
+      40
+    );
+    setHasMoreOlder(olderRes.hasMore);
+    if (olderRes.messages.length > 0) {
+      skipNextAutoScrollRef.current = true;
+      for (const m of olderRes.messages) {
+        seenIdsRef.current.add(m.id);
+      }
+      setMessages((prev) => {
+        const existingIds = new Set(prev.map((m) => m.id));
+        const uniqueOlder = olderRes.messages.filter((m) => !existingIds.has(m.id));
+        return [...uniqueOlder, ...prev];
+      });
+      requestAnimationFrame(() => {
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop =
+            scrollContainerRef.current.scrollHeight - prevHeight;
+        }
+      });
+    }
+    setLoadingOlder(false);
+  };
 
   const cleanupCall = () => {
     stopRingtone();
@@ -298,7 +340,8 @@ export function ChatRoom({
           .select("id, sender_id, content, image_url, created_at")
           .eq("conversation_id", conversationId)
           .is("deleted_at", null)
-          .order("created_at", { ascending: true }),
+          .order("created_at", { ascending: false })
+          .limit(40),
         supabase
           .from("conversations")
           .select(
@@ -309,8 +352,9 @@ export function ChatRoom({
       ]);
 
       if (latestMsgs) {
+        const latestChrono = [...(latestMsgs as ChatMessage[])].reverse();
         let hasNewIncoming = false;
-        for (const m of latestMsgs as ChatMessage[]) {
+        for (const m of latestChrono) {
           if (!seenIdsRef.current.has(m.id)) {
             seenIdsRef.current.add(m.id);
             if (m.sender_id !== currentUserId) hasNewIncoming = true;
@@ -319,7 +363,11 @@ export function ChatRoom({
         if (hasNewIncoming) {
           playMessageSound();
         }
-        setMessages(latestMsgs as ChatMessage[]);
+        setMessages((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const additions = latestChrono.filter((m) => !existingIds.has(m.id));
+          return additions.length > 0 ? [...prev, ...additions] : prev;
+        });
       }
       if (latestConv) {
         setMatchStatus(latestConv.match_status as MatchStatus);
@@ -1261,8 +1309,28 @@ export function ChatRoom({
             </div>
           </div>
 
-          {/* Message Stream */}
-          <div className="h-96 space-y-2.5 overflow-y-auto bg-[#f8fafc] px-4 py-3">
+          {/* Message Stream (Cursor Pagination: tải 40 tin gần nhất, cuộn lên tải tiếp) */}
+          <div
+            ref={scrollContainerRef}
+            onScroll={(e) => {
+              if (e.currentTarget.scrollTop <= 40) {
+                void handleLoadOlder();
+              }
+            }}
+            className="h-96 space-y-2.5 overflow-y-auto bg-[#f8fafc] px-4 py-3"
+          >
+            {hasMoreOlder && (
+              <div className="flex justify-center pb-1">
+                <button
+                  type="button"
+                  disabled={loadingOlder}
+                  onClick={() => void handleLoadOlder()}
+                  className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-[#008F78] hover:bg-[#DDF5EF]/60 disabled:opacity-50"
+                >
+                  {loadingOlder ? "Đang tải tin nhắn cũ..." : "Tải thêm tin nhắn cũ"}
+                </button>
+              </div>
+            )}
             {messages.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-center text-xs text-[#475569]">
                 <p className="font-semibold text-[#0f172a]">

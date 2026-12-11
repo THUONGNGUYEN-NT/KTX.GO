@@ -516,3 +516,39 @@ end;
 $$;
 
 grant execute on function public.expire_overdue_rides() to authenticated;
+
+-- 12. SUPABASE STORAGE BUCKET "chat-images" (Lưu ảnh chat & minh chứng trên Cloud thay vì Base64)
+insert into storage.buckets (id, name, public)
+values ('chat-images', 'chat-images', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Authenticated users can upload chat-images" on storage.objects;
+create policy "Authenticated users can upload chat-images"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'chat-images');
+
+drop policy if exists "Public can read chat-images" on storage.objects;
+create policy "Public can read chat-images"
+  on storage.objects for select to public
+  using (bucket_id = 'chat-images');
+
+drop policy if exists "Users can delete own chat-images" on storage.objects;
+create policy "Users can delete own chat-images"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'chat-images' and owner = auth.uid());
+
+-- 13. PG_CRON TỰ ĐỘNG DỌN TIN NHẮN ĐÃ XÓA QUÁ 30 NGÀY MỖI NGÀY LÚC 02:00 UTC (09:00 VN)
+do $$
+begin
+  create extension if not exists pg_cron;
+  perform cron.unschedule('ktxgo-purge-deleted-messages')
+  where exists (select 1 from cron.job where jobname = 'ktxgo-purge-deleted-messages');
+  perform cron.schedule(
+    'ktxgo-purge-deleted-messages',
+    '0 2 * * *',
+    'select public.purge_expired_deleted_messages();'
+  );
+exception
+  when others then
+    raise notice 'Bỏ qua pg_cron nếu gói Supabase chưa bật extension pg_cron: %', sqlerrm;
+end $$;
