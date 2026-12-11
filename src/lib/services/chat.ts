@@ -132,6 +132,23 @@ export async function sendMessage(
   const localUid = getBrowserSessionUid();
   if (localUid) {
     const db = readBrowserDb();
+    const conv = db.conversations.find((c) => c.id === conversationId);
+    const ride = conv ? db.rides.find((r) => r.id === conv.ride_id) : null;
+    const isOverdue =
+      ride && Date.now() - new Date(ride.departure_time).getTime() > 2 * 60 * 60 * 1000;
+    if (
+      conv &&
+      (isOverdue ||
+        conv.match_status === "CANCELLED" ||
+        conv.match_status === "NO_SHOW" ||
+        conv.match_status === "EXPIRED")
+    ) {
+      return {
+        ok: false,
+        message: "Cuộc hội thoại đã đóng (quá 2 giờ sau giờ khởi hành). Không thể nhắn tin hoặc gọi thoại.",
+      };
+    }
+
     const row = {
       id: newBrowserUuid(),
       conversation_id: conversationId,
@@ -162,6 +179,30 @@ export async function sendMessage(
   } = await supabase.auth.getUser();
 
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
+
+  const { data: convMeta } = await supabase
+    .from("conversations")
+    .select("match_status, ride:rides!inner(departure_time)")
+    .eq("id", conversationId)
+    .maybeSingle();
+
+  if (convMeta) {
+    const rideObj = convMeta.ride as unknown as { departure_time?: string } | null;
+    const isOverdue =
+      rideObj?.departure_time &&
+      Date.now() - new Date(rideObj.departure_time).getTime() > 2 * 60 * 60 * 1000;
+    if (
+      isOverdue ||
+      convMeta.match_status === "CANCELLED" ||
+      convMeta.match_status === "NO_SHOW" ||
+      convMeta.match_status === "EXPIRED"
+    ) {
+      return {
+        ok: false,
+        message: "Cuộc hội thoại đã đóng (quá 2 giờ sau giờ khởi hành). Không thể nhắn tin hoặc gọi thoại.",
+      };
+    }
+  }
 
   const { data, error } = await supabase
     .from("messages")

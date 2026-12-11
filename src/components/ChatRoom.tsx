@@ -698,7 +698,21 @@ export function ChatRoom({
     });
   };
 
+  const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+  const isOverdueTwoHours = nowMs - new Date(departureTime).getTime() > TWO_HOURS_MS;
+  const isConversationClosed =
+    isOverdueTwoHours ||
+    matchStatus === "CANCELLED" ||
+    matchStatus === "NO_SHOW" ||
+    matchStatus === "EXPIRED";
+
   const handleStartCall = async () => {
+    if (callStateRef.current === "IDLE" && isConversationClosed) {
+      setStatusNotice(
+        "Cuộc hội thoại đã đóng (quá 2 giờ sau giờ khởi hành hoặc chuyến đã hủy/hết hạn), không thể gọi thoại."
+      );
+      return;
+    }
     if (callStateRef.current !== "IDLE") {
       const prevState = callStateRef.current;
       const started = callStartedAtRef.current;
@@ -1073,8 +1087,9 @@ export function ChatRoom({
           <div className="flex shrink-0 items-center gap-2">
             <Button
               variant="secondary"
+              disabled={isConversationClosed && callState === "IDLE"}
               onClick={handleStartCall}
-              className="px-3 py-1.5"
+              className="px-3 py-1.5 disabled:opacity-50"
             >
               {callState !== "IDLE" ? (
                 <PhoneOff className="h-4 w-4" />
@@ -1321,9 +1336,14 @@ export function ChatRoom({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                disabled={isConversationClosed && callState === "IDLE"}
                 onClick={handleStartCall}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0fdfa] text-[#0f766e] transition hover:bg-[#ccf1eb]"
-                title="Gọi thoại"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0fdfa] text-[#0f766e] transition hover:bg-[#ccf1eb] disabled:cursor-not-allowed disabled:opacity-40"
+                title={
+                  isConversationClosed
+                    ? "Cuộc hội thoại đã đóng (quá 2 giờ)"
+                    : "Gọi thoại"
+                }
                 aria-label="Gọi thoại"
               >
                 <Phone className="h-4 w-4" />
@@ -1500,8 +1520,13 @@ export function ChatRoom({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Quick Replies + Messenger Input Bar */}
-          <div className="space-y-2.5 border-t border-slate-200 bg-white px-4 py-3">
+          {/* Quick Replies + Messenger Input Bar (đóng khi quá 2 giờ hoặc chuyến đã hủy/hết hạn) */}
+          {isConversationClosed ? (
+            <div className="border-t border-slate-200 bg-[#f8fafc] px-4 py-3 text-center text-xs font-medium text-[#60758A]">
+              Cuộc hội thoại đã đóng (quá 2 giờ sau giờ khởi hành hoặc chuyến đã kết thúc/hủy). Không thể nhắn tin hoặc gọi thoại thêm.
+            </div>
+          ) : (
+            <div className="space-y-2.5 border-t border-slate-200 bg-white px-4 py-3">
             <div className="flex flex-wrap gap-1.5">
               {QUICK_REPLIES.map((q) => (
                 <button
@@ -1588,12 +1613,13 @@ export function ChatRoom({
                 </p>
               )}
             </form>
-          </div>
+            </div>
+          )}
         </Card>
 
         {/* Action Panel (Right on Web) */}
         <Card className="space-y-3 lg:col-span-5">
-          {(matchStatus === "CHATTING" || matchStatus === "CONFIRMED") && (
+          {!isConversationClosed && (matchStatus === "CHATTING" || matchStatus === "CONFIRMED") && (
             <div className="space-y-2 rounded-xl border border-[#DCE5EE] bg-[#F7FBFA] p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#182B43]">
@@ -1654,7 +1680,7 @@ export function ChatRoom({
             </div>
           )}
 
-          {matchStatus === "CHATTING" && (
+          {!isConversationClosed && matchStatus === "CHATTING" && (
             <div className="space-y-1.5">
               <Button
                 disabled={myConfirmed}
