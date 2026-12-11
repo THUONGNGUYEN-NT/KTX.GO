@@ -367,11 +367,21 @@ const HOTSPOT_ALIASES: Record<number, string[]> = {
 };
 
 export interface ParsedRideIntent {
-  intent: "FIND_RIDE" | "POST_RIDE" | "QA";
+  intent:
+    | "FIND_RIDE"
+    | "ROUTE_COMPATIBILITY"
+    | "POST_RIDE"
+    | "LIVE_STATS"
+    | "MY_STATUS"
+    | "FEE_SUGGESTION"
+    | "HOTSPOTS_LIST"
+    | "QA";
   originHotspotId?: number;
   destHotspotId?: number;
   timeOfDay?: "morning" | "afternoon" | "evening";
   dayOffset?: 0 | 1;
+  hourStart?: number;
+  hourEnd?: number;
   freeOnly?: boolean;
   requireHelmet?: boolean;
   sameGenderOnly?: boolean;
@@ -397,6 +407,39 @@ function findHotspotsInText(normText: string, hotspots: Hotspot[]): Array<{ id: 
   return hits.sort((a, b) => a.index - b.index);
 }
 
+function extractHourRange(norm: string): {
+  hourStart?: number;
+  hourEnd?: number;
+} {
+  // Khớp khoảng giờ: "tu 7h den 9h", "7h - 10h", "7 gio den 9 gio"
+  const rangeMatch = norm.match(
+    /(?:tu\s+)?(\d{1,2})\s*(?:h|gio|:)\s*(\d{1,2})?\s*(?:den|toi|-)\s*(\d{1,2})\s*(?:h|gio|:)?\s*(\d{1,2})?/
+  );
+  if (rangeMatch) {
+    const h1 = Number(rangeMatch[1]) + (rangeMatch[2] ? Number(rangeMatch[2]) / 60 : 0);
+    const h2 = Number(rangeMatch[3]) + (rangeMatch[4] ? Number(rangeMatch[4]) / 60 : 0);
+    if (h1 >= 0 && h1 <= 24 && h2 >= 0 && h2 <= 24) {
+      return { hourStart: Math.min(h1, h2), hourEnd: Math.max(h1, h2) };
+    }
+  }
+
+  // Khớp 1 mốc giờ: "7h", "7h30", "14 gio", "8:15"
+  const singleMatch = norm.match(/(\d{1,2})\s*(?:h|gio|:)\s*(\d{1,2})?/);
+  if (singleMatch) {
+    let h = Number(singleMatch[1]) + (singleMatch[2] ? Number(singleMatch[2]) / 60 : 0);
+    if (/(chieu|toi)/.test(norm) && h >= 1 && h <= 11) {
+      h += 12;
+    }
+    if (h >= 0 && h <= 24) {
+      return {
+        hourStart: Math.max(0, h - 1.5),
+        hourEnd: Math.min(24, h + 1.5),
+      };
+    }
+  }
+  return {};
+}
+
 export function parseRideIntent(
   query: string,
   hotspots: Hotspot[] = HOTSPOTS_SEED
@@ -404,7 +447,62 @@ export function parseRideIntent(
   const norm = normalizeVietnamese(query);
   if (!norm) return { intent: "QA" };
 
-  // Kiểm tra ý định ĐĂNG CHUYẾN
+  const hits = findHotspotsInText(norm, hotspots);
+  let originHotspotId: number | undefined;
+  let destHotspotId: number | undefined;
+  if (hits.length >= 2) {
+    originHotspotId = hits[0].id;
+    destHotspotId = hits[1].id;
+  } else if (hits.length === 1) {
+    const before = norm.slice(0, hits[0].index);
+    if (/\btu\s*$/.test(before) || /\bo\s*$/.test(before)) {
+      originHotspotId = hits[0].id;
+    } else {
+      destHotspotId = hits[0].id;
+    }
+  }
+
+  // 1. Hỏi về khả năng ghép tuyến ("đi từ A đến B thì ghép được với ai / từ đâu đến đâu")
+  if (
+    /(ghep.*(tu dau|voi ai|duoc khong|tuyen nao)|di tu .* (den|toi|qua) .* (ghep|voi nguoi))/.test(
+      norm
+    )
+  ) {
+    return {
+      intent: "ROUTE_COMPATIBILITY",
+      originHotspotId,
+      destHotspotId,
+    };
+  }
+
+  // 2. Hỏi về điểm uy tín / trạng thái tài khoản của bản thân
+  if (/(diem uy tin cua toi|tai khoan cua toi|toi co bi khoa|trang thai cua toi|ho so cua toi)/.test(norm)) {
+    return { intent: "MY_STATUS" };
+  }
+
+  // 3. Hỏi về danh sách các điểm đón/trả trong hệ thống
+  if (/(nhung diem don|cac diem don|diem nao|danh sach diem|hotspot)/.test(norm)) {
+    return { intent: "HOTSPOTS_LIST" };
+  }
+
+  // 4. Hỏi giá xăng gợi ý cho tuyến
+  if (
+    (originHotspotId || destHotspotId) &&
+    /(gia xang|goi y gia|bao nhieu tien|gia cuoc)/.test(norm)
+  ) {
+    return {
+      intent: "FEE_SUGGESTION",
+      originHotspotId,
+      destHotspotId,
+    };
+  }
+
+  // 5. Hỏi thống kê chuyến đang mở theo thời gian thực
+  if (/(bao nhieu chuyen|co may chuyen|thong ke chuyen|chuyen dang mo)/.test(norm)) {
+    return { intent: "LIVE_STATS" };
+  }
+
+  // 6. Ý định ĐĂNG CHUYẾN
   const wantsPost =
     /(dang chuyen|dang tin|tao chuyen|cho di nho|cho di ke|dang bai)/.test(norm) &&
     !/(dieu kien|quy dinh|quy che|co duoc|phai lam sao)/.test(norm);
@@ -412,9 +510,9 @@ export function parseRideIntent(
     return { intent: "POST_RIDE" };
   }
 
-  // Kiểm tra ý định TÌM CHUYẾN
+  // 7. Ý định TÌM CHUYẾN theo tuyến / khung giờ
   const hasRideVerb =
-    /(tim chuyen|tim xe|co chuyen|co xe|ai di|chuyen nao|di nho|di ke|cho em di|muon di|qua|toi|tu .* (di|den|qua|toi))/.test(
+    /(tim chuyen|tim xe|co chuyen|co xe|ai di|chuyen nao|di nho|di ke|cho em di|muon di|goi y chuyen|khung gio|luc \d|tu \d+h|tu .* (di|den|qua|toi))/.test(
       norm
     );
   const isRegQuestion =
@@ -422,23 +520,8 @@ export function parseRideIntent(
       norm
     );
 
-  const hits = findHotspotsInText(norm, hotspots);
-  if (!isRegQuestion && (hasRideVerb || hits.length >= 2)) {
-    let originHotspotId: number | undefined;
-    let destHotspotId: number | undefined;
-
-    if (hits.length >= 2) {
-      originHotspotId = hits[0].id;
-      destHotspotId = hits[1].id;
-    } else if (hits.length === 1) {
-      const before = norm.slice(0, hits[0].index);
-      if (/\btu\s*$/.test(before) || /\bo\s*$/.test(before)) {
-        originHotspotId = hits[0].id;
-      } else {
-        destHotspotId = hits[0].id;
-      }
-    }
-
+  const { hourStart, hourEnd } = extractHourRange(norm);
+  if (!isRegQuestion && (hasRideVerb || hits.length >= 2 || hourStart !== undefined)) {
     let timeOfDay: "morning" | "afternoon" | "evening" | undefined;
     if (/(sang|trua)/.test(norm)) timeOfDay = "morning";
     else if (/chieu/.test(norm)) timeOfDay = "afternoon";
@@ -454,6 +537,8 @@ export function parseRideIntent(
       destHotspotId,
       timeOfDay,
       dayOffset,
+      hourStart,
+      hourEnd,
       freeOnly: /(mien phi|0d|0 dong|free)/.test(norm),
       requireHelmet: /(mu|non)/.test(norm),
       sameGenderOnly: /(cung gioi|chi nu|chi nam)/.test(norm),

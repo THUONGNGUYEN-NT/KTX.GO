@@ -46,6 +46,10 @@ Deno.serve(async (req: Request) => {
 
     if (task === "qa") {
       const question = String(body.question || "").trim();
+      const realtimeContext = String(body.realtimeContext || "").trim();
+      const userContent = realtimeContext
+        ? `[Dữ liệu KTXGo thời gian thực]: ${realtimeContext}\n\n[Câu hỏi người dùng]: ${question}`
+        : question;
       const resp = await fetch(NVIDIA_ENDPOINT, {
         method: "POST",
         headers: {
@@ -56,10 +60,10 @@ Deno.serve(async (req: Request) => {
           model: "meta/llama-3.1-8b-instruct",
           messages: [
             { role: "system", content: KTXGO_SYSTEM_PROMPT },
-            { role: "user", content: question },
+            { role: "user", content: userContent },
           ],
           temperature: 0.2,
-          max_tokens: 400,
+          max_tokens: 450,
         }),
       });
       const json = await resp.json();

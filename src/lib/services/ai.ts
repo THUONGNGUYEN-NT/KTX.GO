@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/client";
 import { filterRides } from "@/lib/services/rides";
+import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
 import { matchKtxGoKnowledgeBase, parseRideIntent } from "@/lib/ai/ktxgo-nlp";
 import type { RideWithDriver } from "@/types/database";
 
@@ -149,13 +150,33 @@ function matchesTimeAndExtra(
       return false;
     }
   }
-  if (intent.timeOfDay) {
+  if (intent.hourStart !== undefined && intent.hourEnd !== undefined) {
+    const hDec = dep.getHours() + dep.getMinutes() / 60;
+    if (hDec < intent.hourStart || hDec > intent.hourEnd) return false;
+  } else if (intent.timeOfDay) {
     const h = dep.getHours();
     if (intent.timeOfDay === "morning" && (h < 5 || h >= 12)) return false;
     if (intent.timeOfDay === "afternoon" && (h < 12 || h >= 18)) return false;
     if (intent.timeOfDay === "evening" && h < 18) return false;
   }
   return true;
+}
+
+async function buildRealtimeSummary(): Promise<string> {
+  try {
+    const res = await filterRides({});
+    const openRides = res.ok && res.data ? res.data : [];
+    const preview = openRides
+      .slice(0, 6)
+      .map(
+        (r) =>
+          `${r.origin_hotspot.name} -> ${r.dest_hotspot.name} (${new Date(r.departure_time).toLocaleString("vi-VN")}, ${r.proposed_fee}đ, Chủ xe ${r.driver.full_name})`
+      )
+      .join("; ");
+    return `Hiện có ${openRides.length} chuyến OPEN trên hệ thống. ${preview ? `Một số chuyến: ${preview}` : ""}`;
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -173,8 +194,118 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
     };
   }
 
-  // 1. Nhận diện ý định Tìm chuyến / Đăng chuyến
+  // 1. Nhận diện ý định thông minh + truy vấn DB thời gian thực
   const parsed = parseRideIntent(q);
+
+  if (parsed.intent === "ROUTE_COMPATIBILITY") {
+    const originName =
+      HOTSPOTS_SEED.find((h) => h.id === parsed.originHotspotId)?.name || "Điểm xuất phát";
+    const destName =
+      HOTSPOTS_SEED.find((h) => h.id === parsed.destHotspotId)?.name || "Điểm đến";
+
+    const res = await filterRides({
+      originHotspotId: parsed.originHotspotId,
+      destHotspotId: parsed.destHotspotId,
+    });
+    const liveMatches = res.ok && res.data ? res.data : [];
+
+    const explanation =
+      `Khi bạn đi từ **${originName}** đến **${destName}**, hệ thống KTXGo cho phép ghép với cả 3 nhóm Chủ xe sau:\n` +
+      `1. **Khớp chính xác:** Chủ xe đi đúng tuyến ${originName} → ${destName}.\n` +
+      `2. **Cùng điểm đón, xuống dọc đường:** Chủ xe xuất phát từ ${originName}, đi ngang qua ${destName} rồi tới các điểm xa hơn trong Làng Đại học (VD: ĐH Bách Khoa, ĐH CNTT, KHTN, Nhân văn, Quốc tế, Nhà Văn hóa SV, Thư viện Trung tâm...).\n` +
+      `3. **Đón dọc đường & trả dọc đường:** Chủ xe xuất phát từ khu vực lân cận (VD: Cụm tòa C-D KTX Khu B) có chọn ${originName} và ${destName} trên lộ trình.\n\n` +
+      (liveMatches.length > 0
+        ? `Hiện tại đang có **${liveMatches.length} tin đăng** phù hợp để bạn ghép ngay bên dưới:`
+        : `Hiện chưa có tin mở đúng tuyến này trên bảng tin, bạn có thể theo dõi trên Bảng tin Tìm chuyến.`);
+
+    return {
+      source: "local",
+      answer: explanation,
+      matchedRides: liveMatches.slice(0, 4),
+      actionTab: { label: "Mở Bảng tin Tìm chuyến", tab: "FEED" },
+    };
+  }
+
+  if (parsed.intent === "HOTSPOTS_LIST") {
+    const listText = HOTSPOTS_SEED.map((h, i) => `${i + 1}. ${h.name} (${h.zone_group})`).join("\n");
+    return {
+      source: "local",
+      answer: `Hệ thống KTXGo hiện có ${HOTSPOTS_SEED.length} điểm đón/trả chuẩn trong khu vực ĐHQG-HCM:\n${listText}`,
+      actionTab: { label: "Tìm chuyến theo điểm", tab: "FEED" },
+    };
+  }
+
+  if (parsed.intent === "FEE_SUGGESTION") {
+    const supabase = createClient();
+    const originName =
+      HOTSPOTS_SEED.find((h) => h.id === parsed.originHotspotId)?.name || "Điểm đi";
+    const destName =
+      HOTSPOTS_SEED.find((h) => h.id === parsed.destHotspotId)?.name || "Điểm đến";
+    if (parsed.originHotspotId && parsed.destHotspotId) {
+      const { data: sug } = await supabase
+        .from("route_suggestions")
+        .select("suggested_fee_min, suggested_fee_max")
+        .eq("origin_hotspot_id", parsed.originHotspotId)
+        .eq("dest_hotspot_id", parsed.destHotspotId)
+        .maybeSingle();
+      if (sug) {
+        return {
+          source: "local",
+          answer: `Khoảng giá xăng gợi ý cho tuyến ${originName} → ${destName} là **${sug.suggested_fee_min.toLocaleString("vi-VN")}đ – ${sug.suggested_fee_max.toLocaleString("vi-VN")}đ** (Chủ xe cũng có thể chọn 0đ Miễn phí).`,
+        };
+      }
+    }
+    return {
+      source: "local",
+      answer:
+        "Các tuyến nội khu ĐHQG-HCM thường có mức gợi ý chia sẻ xăng từ 0đ (Miễn phí) đến 5.000đ – 15.000đ tùy khoảng cách. KTXGo hoàn toàn không thu hoa hồng.",
+    };
+  }
+
+  if (parsed.intent === "MY_STATUS") {
+    const supabase = createClient();
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData.user) {
+      return {
+        source: "local",
+        answer: "Bạn cần đăng nhập để kiểm tra điểm uy tín và trạng thái tài khoản.",
+      };
+    }
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("full_name, trust_score, is_verified_student, is_permanently_banned, locked_until, license_plate")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+    if (!prof) {
+      return { source: "local", answer: "Chưa tìm thấy hồ sơ sinh viên của bạn." };
+    }
+    const lockInfo = prof.is_permanently_banned
+      ? "Đang bị khóa vĩnh viễn"
+      : prof.locked_until && new Date(prof.locked_until).getTime() > Date.now()
+        ? `Đang tạm khóa đến ${new Date(prof.locked_until).toLocaleString("vi-VN")}`
+        : "Đang hoạt động bình thường";
+    return {
+      source: "local",
+      answer: `Thông tin tài khoản **${prof.full_name}**:\n• Trạng thái: ${lockInfo}\n• Xác thực: ${prof.is_verified_student ? "Đã duyệt" : "Chờ duyệt"}\n• Điểm Uy Tín: **${prof.trust_score}/5.0**\n• Vai trò Chủ xe: ${prof.license_plate ? `Đã đăng ký (${prof.license_plate})` : "Chưa đăng ký xe"}`,
+      actionTab: { label: "Mở trang Hồ sơ", tab: "PROFILE" },
+    };
+  }
+
+  if (parsed.intent === "LIVE_STATS") {
+    const res = await filterRides({});
+    const openRides = res.ok && res.data ? res.data : [];
+    const freeCount = openRides.filter((r) => r.proposed_fee === 0).length;
+    const helmetCount = openRides.filter((r) => r.has_extra_helmet).length;
+    return {
+      source: "local",
+      answer:
+        openRides.length > 0
+          ? `Hiện tại hệ thống đang có **${openRides.length} chuyến đi đang mở** (${freeCount} chuyến 0đ miễn phí, ${helmetCount} chuyến có sẵn mũ bảo hiểm phụ). Dưới đây là các chuyến gần nhất:`
+          : "Hiện tại chưa có chuyến đi nào đang mở trên bảng tin.",
+      matchedRides: openRides.slice(0, 4),
+      actionTab: { label: "Mở Bảng tin Tìm chuyến", tab: "FEED" },
+    };
+  }
 
   if (parsed.intent === "POST_RIDE") {
     return {
@@ -259,11 +390,12 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
     };
   }
 
-  // 3. Fallback sang NVIDIA NIM Edge Function cho các câu hỏi mở
+  // 3. Fallback sang NVIDIA NIM Edge Function kèm dữ liệu DB thời gian thực
   try {
+    const realtimeContext = await buildRealtimeSummary();
     const supabase = createClient();
     const { data, error } = await supabase.functions.invoke("nvidia-ai", {
-      body: { task: "qa", question: q },
+      body: { task: "qa", question: q, realtimeContext },
     });
     if (
       !error &&
