@@ -17,18 +17,19 @@
 }
 
 [data-theme="dark-night"] {
-  --ktx-primary: #27dcc0;
-  --ktx-primary-dark: #58b9aa;
-  --ktx-secondary: #58b9aa;
-  --ktx-mint: #1d3e44;
-  --ktx-bg: #101c2c;
-  --ktx-surface: #1b2b3d;
-  --ktx-surface-2: #24384c;
-  --ktx-navy: #eaf3f7;
-  --ktx-text-muted: #a8bac8;
+  --ktx-primary: #4c9c91;
+  --ktx-primary-dark: #3d8278;
+  --ktx-secondary: #65b9a5;
+  --ktx-mint: #1e3a3d;
+  --ktx-bg: #101d2b;
+  --ktx-sidebar: #172536;
+  --ktx-surface: #1b2b3b;
+  --ktx-surface-2: #263b4d;
+  --ktx-navy: #f4f8fa;
+  --ktx-text-muted: #b6c5d1;
   --ktx-accent: #fbbf24;
   --ktx-danger: #fb7185;
-  --ktx-border: #30475c;
+  --ktx-border: #2d4356;
 }
 
 body {
@@ -85,18 +86,29 @@ body {
   border-color: var(--ktx-border) !important;
 }
 
-/* Chế độ tối Dark Night – Xanh đêm hiện đại */
+/* Chế độ tối Deep Ocean – Xanh biển đậm */
+[data-theme="dark-night"] aside,
+[data-theme="dark-night"] .lg\:bg-\[\#FFFFFF\] {
+  background-color: var(--ktx-sidebar) !important;
+  border-color: var(--ktx-border) !important;
+}
 [data-theme="dark-night"] .bg-white,
 [data-theme="dark-night"] .bg-white\/95 {
   background-color: var(--ktx-surface) !important;
 }
 [data-theme="dark-night"] .bg-slate-50,
 [data-theme="dark-night"] .bg-slate-100,
+[data-theme="dark-night"] .bg-\[\#f1f5f9\],
+[data-theme="dark-night"] .bg-\[\#f0fdfa\],
+[data-theme="dark-night"] .bg-\[\#f8fafc\],
 [data-theme="dark-night"] .bg-\[\#F7FBFA\],
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/50,
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/60,
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/70 {
   background-color: var(--ktx-surface-2) !important;
+}
+[data-theme="dark-night"] .bg-\[\#ccf1eb\] {
+  background-color: var(--ktx-mint) !important;
 }
 [data-theme="dark-night"] .border-slate-200,
 [data-theme="dark-night"] .border-slate-100 {
@@ -113,7 +125,7 @@ body {
 }
 [data-theme="dark-night"] .bg-\[\#008F78\],
 [data-theme="dark-night"] .bg-\[\#0f766e\] {
-  color: #101c2c !important;
+  color: #ffffff !important;
 }
 [data-theme="dark-night"] input,
 [data-theme="dark-night"] select,
