@@ -14,8 +14,10 @@ interface LoadedChat {
   conversationId: string;
   currentUserId: string;
   currentUserName: string;
+  currentUserAvatar: string | null;
   peerId: string;
   peerName: string;
+  peerAvatar: string | null;
   isDriver: boolean;
   messages: {
     id: string;
@@ -42,6 +44,9 @@ function ChatContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
   const acceptCall = searchParams.get("acceptCall") === "1";
+  const initialCallId = searchParams.get("callId");
+  const initialCallType =
+    searchParams.get("callType") === "video" ? "video" : "audio";
   const [data, setData] = useState<LoadedChat | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,8 +82,10 @@ function ChatContent() {
           conversationId: conv.id,
           currentUserId: localUid,
           currentUserName: `${meProf?.full_name || "Bạn"} (${myRoleLabel})`,
+          currentUserAvatar: meProf?.avatar_url ?? null,
           peerId,
           peerName: `${peerProf?.full_name || "Bạn đồng hành"} (${peerRoleLabel})`,
+          peerAvatar: peerProf?.avatar_url ?? null,
           isDriver: conv.driver_id === localUid,
           messages,
           hasMoreOlder,
@@ -118,8 +125,8 @@ function ChatContent() {
           ride:rides!inner(departure_time),
           pickup:hotspots!conversations_pickup_hotspot_id_fkey(name, lat, lng),
           dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name),
-          driver:profiles!conversations_driver_id_fkey(full_name),
-          passenger:profiles!conversations_passenger_id_fkey(full_name)
+          driver:profiles!conversations_driver_id_fkey(full_name, avatar_url),
+          passenger:profiles!conversations_passenger_id_fkey(full_name, avatar_url)
         `
         )
         .eq("id", id)
@@ -145,8 +152,14 @@ function ChatContent() {
       const ride = conv.ride as unknown as { departure_time: string };
       const pickup = conv.pickup as unknown as { name: string; lat: number; lng: number };
       const dropoff = conv.dropoff as unknown as { name: string };
-      const driverProf = conv.driver as unknown as { full_name?: string } | null;
-      const passengerProf = conv.passenger as unknown as { full_name?: string } | null;
+      const driverProf = conv.driver as unknown as {
+        full_name?: string;
+        avatar_url?: string | null;
+      } | null;
+      const passengerProf = conv.passenger as unknown as {
+        full_name?: string;
+        avatar_url?: string | null;
+      } | null;
       const isDriver = conv.driver_id === user.id;
 
       const peerRoleLabel = isDriver ? "Đi nhờ" : "Chủ xe";
@@ -162,8 +175,14 @@ function ChatContent() {
         conversationId: conv.id,
         currentUserId: user.id,
         currentUserName: `${myRawName} (${myRoleLabel})`,
+        currentUserAvatar: isDriver
+          ? driverProf?.avatar_url ?? null
+          : passengerProf?.avatar_url ?? null,
         peerId: isDriver ? conv.passenger_id : conv.driver_id,
         peerName: `${peerRawName} (${peerRoleLabel})`,
+        peerAvatar: isDriver
+          ? passengerProf?.avatar_url ?? null
+          : driverProf?.avatar_url ?? null,
         isDriver,
         messages,
         hasMoreOlder,
@@ -213,8 +232,10 @@ function ChatContent() {
       conversationId={data.conversationId}
       currentUserId={data.currentUserId}
       currentUserName={data.currentUserName}
+      currentUserAvatar={data.currentUserAvatar}
       peerId={data.peerId}
       peerName={data.peerName}
+      peerAvatar={data.peerAvatar}
       isDriver={data.isDriver}
       initialMessages={data.messages}
       initialHasMoreOlder={data.hasMoreOlder}
@@ -230,6 +251,8 @@ function ChatContent() {
       departureTime={data.departureTime}
       shareToken={data.shareToken}
       autoAcceptCall={acceptCall}
+      initialCallId={initialCallId}
+      initialCallType={initialCallType}
     />
   );
 }

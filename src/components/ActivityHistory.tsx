@@ -6,17 +6,32 @@ import {
   getUserActivityHistory,
   type ActivityHistoryData,
 } from "@/lib/services/history";
+import { fetchCallHistory, type CallRecord } from "@/lib/services/calls";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
+
+function formatCallSec(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 export function ActivityHistory() {
   const [data, setData] = useState<ActivityHistoryData | null>(null);
+  const [calls, setCalls] = useState<CallRecord[]>([]);
+  const [callUid, setCallUid] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
-    const res = await getUserActivityHistory();
+    const [res, callRes] = await Promise.all([
+      getUserActivityHistory(),
+      fetchCallHistory(40),
+    ]);
     setData(res);
+    setCalls(callRes.calls);
+    setCallUid(callRes.currentUserId);
     setLoading(false);
   }, []);
 
@@ -155,6 +170,104 @@ export function ActivityHistory() {
                     </p>
                   </div>
                 ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Lịch sử cuộc gọi (Thoại & Video 1:1) */}
+          <Card className="space-y-3 lg:col-span-2">
+            <div className="space-y-0.5">
+              <h3 className="text-base font-bold text-[#0f172a]">
+                Lịch sử cuộc gọi ({calls.length})
+              </h3>
+              <p className="text-xs font-normal text-[#475569]">
+                Lưu lại các cuộc gọi đi, cuộc gọi đến, cuộc gọi nhỡ, từ chối và máy bận giữa hai sinh viên.
+              </p>
+            </div>
+
+            {calls.length === 0 ? (
+              <p className="text-xs font-normal text-[#475569]">
+                Chưa có cuộc gọi nào được ghi nhận.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {calls.map((c) => {
+                  const isOutgoing = c.caller_id === callUid;
+                  const otherName = isOutgoing
+                    ? c.receiver_name || "Người nhận"
+                    : c.caller_name || "Người gọi";
+                  const isMissed =
+                    c.call_status === "missed" ||
+                    c.call_status === "rejected" ||
+                    c.call_status === "busy" ||
+                    c.call_status === "cancelled" ||
+                    c.call_status === "failed";
+                  const statusLabel =
+                    c.call_status === "missed"
+                      ? isOutgoing
+                        ? "Không trả lời"
+                        : "Cuộc gọi nhỡ"
+                      : c.call_status === "rejected"
+                        ? "Đã từ chối"
+                        : c.call_status === "busy"
+                          ? "Máy bận"
+                          : c.call_status === "cancelled"
+                            ? "Đã hủy"
+                            : c.call_status === "failed"
+                              ? "Lỗi kết nối"
+                              : c.call_status === "ended"
+                                ? `Đã gọi ${formatCallSec(c.duration_seconds)}`
+                                : c.call_status;
+
+                  return (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between gap-3 rounded-lg bg-[#f1f5f9] p-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <div
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                            isMissed
+                              ? "bg-rose-100 text-rose-600"
+                              : "bg-[#ccf1eb] text-[#0f766e]"
+                          }`}
+                        >
+                          {isMissed ? (
+                            <PhoneMissed className="h-4 w-4" />
+                          ) : isOutgoing ? (
+                            <PhoneOutgoing className="h-4 w-4" />
+                          ) : (
+                            <PhoneIncoming className="h-4 w-4" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-[#0f172a]">
+                            {otherName}
+                          </p>
+                          <p className="inline-flex items-center gap-1 text-xs text-[#475569]">
+                            {c.call_type === "video" ? (
+                              <Video className="h-3 w-3 text-[#0f766e]" />
+                            ) : (
+                              <Phone className="h-3 w-3 text-[#0f766e]" />
+                            )}
+                            <span>
+                              {c.call_type === "video" ? "Video" : "Thoại"} • {statusLabel}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-[#60758A]">
+                            {new Date(c.created_at).toLocaleString("vi-VN")}
+                          </p>
+                        </div>
+                      </div>
+                      <Link
+                        href={`/chat?id=${c.conversation_id}`}
+                        className="shrink-0 rounded-lg bg-white px-2.5 py-1.5 text-xs font-bold text-[#0f766e] hover:bg-[#ccf1eb]"
+                      >
+                        Mở chat
+                      </Link>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </Card>

@@ -30,6 +30,14 @@ import { uploadChatImage } from "@/lib/utils/image-upload";
 import { moderateContentWithAi } from "@/lib/services/ai";
 import { triggerWebPush } from "@/lib/services/push";
 import { calculateHaversineDistanceMeters } from "@/lib/utils/gps";
+import {
+  acceptCallAtomic,
+  fetchIceServers,
+  getOrCreateDeviceId,
+  initiateCall,
+  transitionCallState,
+  type CallType,
+} from "@/lib/services/calls";
 import type { MatchStatus } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,6 +57,9 @@ import {
   Trash2,
   Mic,
   MicOff,
+  Video,
+  VideoOff,
+  SwitchCamera,
   Minimize2,
   Maximize2,
   User,
@@ -69,8 +80,10 @@ interface ChatRoomProps {
   conversationId: string;
   currentUserId: string;
   currentUserName?: string;
+  currentUserAvatar?: string | null;
   peerId: string;
   peerName?: string;
+  peerAvatar?: string | null;
   isDriver: boolean;
   initialMessages: ChatMessage[];
   initialHasMoreOlder?: boolean;
@@ -86,6 +99,8 @@ interface ChatRoomProps {
   departureTime: string;
   shareToken: string | null;
   autoAcceptCall?: boolean;
+  initialCallId?: string | null;
+  initialCallType?: CallType;
 }
 
 type CallState = "IDLE" | "CALLING" | "RINGING" | "CONNECTED";
@@ -122,8 +137,10 @@ export function ChatRoom({
   conversationId,
   currentUserId,
   currentUserName = "Bạn",
+  currentUserAvatar = null,
   peerId,
   peerName = "Bạn đồng hành",
+  peerAvatar = null,
   isDriver,
   initialMessages,
   initialHasMoreOlder = false,
@@ -139,6 +156,8 @@ export function ChatRoom({
   departureTime,
   shareToken,
   autoAcceptCall = false,
+  initialCallId = null,
+  initialCallType = "audio",
 }: ChatRoomProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [hasMoreOlder, setHasMoreOlder] = useState(initialHasMoreOlder);
@@ -158,14 +177,27 @@ export function ChatRoom({
   const [uploadingImage, setUploadingImage] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [callState, setCallState] = useState<CallState>("IDLE");
+  const [callPhaseLabel, setCallPhaseLabel] = useState<string>("");
+  const [callType, setCallType] = useState<CallType>(initialCallType);
   const [isMuted, setIsMuted] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [callMinimized, setCallMinimized] = useState(false);
   const [callStartedAt, setCallStartedAt] = useState<number | null>(null);
   const [peerTyping, setPeerTyping] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peerTypingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const callStateRef = useRef<CallState>("IDLE");
+  const callTypeRef = useRef<CallType>(initialCallType);
+  const activeCallIdRef = useRef<string | null>(initialCallId);
   const callStartedAtRef = useRef<number | null>(null);
+  const ringTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const iceServersRef = useRef<RTCIceServer[]>([
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+  ]);
 
   useEffect(() => {
     callStateRef.current = callState;
@@ -280,6 +312,10 @@ export function ChatRoom({
   const cleanupCall = () => {
     stopRingtone();
     stopRingbackTone();
+    if (ringTimeoutRef.current) {
+      clearTimeout(ringTimeoutRef.current);
+      ringTimeoutRef.current = null;
+    }
     if (remoteGainCtxRef.current) {
       remoteGainCtxRef.current.close().catch(() => {});
       remoteGainCtxRef.current = null;
@@ -288,20 +324,46 @@ export function ChatRoom({
     pcRef.current = null;
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
+    if (localVideoRef.current) localVideoRef.current.srcObject = null;
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     setIsMuted(false);
+    setIsCameraOff(false);
     setCallMinimized(false);
+    setCallPhaseLabel("");
+    activeCallIdRef.current = null;
     callStartedAtRef.current = null;
     setCallStartedAt(null);
     callStateRef.current = "IDLE";
     setCallState("IDLE");
   };
 
+  const markWebRtcConnected = () => {
+    if (callStateRef.current === "CONNECTED" && callStartedAtRef.current) return;
+    stopRingtone();
+    stopRingbackTone();
+    if (ringTimeoutRef.current) {
+      clearTimeout(ringTimeoutRef.current);
+      ringTimeoutRef.current = null;
+    }
+    const startedNow = callStartedAtRef.current ?? Date.now();
+    callStartedAtRef.current = startedNow;
+    callStateRef.current = "CONNECTED";
+    setCallStartedAt(startedNow);
+    setCallState("CONNECTED");
+    setCallPhaseLabel("Đã kết nối");
+    setStatusNotice(
+      callTypeRef.current === "video"
+        ? "Cuộc gọi video đã kết nối."
+        : "Cuộc gọi thoại đã kết nối."
+    );
+    if (activeCallIdRef.current) {
+      void transitionCallState(activeCallIdRef.current, "connected");
+    }
+  };
+
   const createPeerConnection = () => {
     const pc = new RTCPeerConnection({
-      iceServers: [
-        { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" },
-      ],
+      iceServers: iceServersRef.current,
     });
     pcRef.current = pc;
 
@@ -314,6 +376,10 @@ export function ChatRoom({
     pc.ontrack = (event) => {
       const stream = event.streams[0];
       if (!stream) return;
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = stream;
+        remoteVideoRef.current.play().catch(() => {});
+      }
       if (remoteAudioRef.current) {
         remoteAudioRef.current.srcObject = stream;
         remoteAudioRef.current.volume = 1.0;
@@ -325,7 +391,7 @@ export function ChatRoom({
           window.AudioContext ||
           (window as unknown as { webkitAudioContext?: typeof AudioContext })
             .webkitAudioContext;
-        if (Ctx) {
+        if (Ctx && !remoteGainCtxRef.current) {
           const boostCtx = new Ctx();
           remoteGainCtxRef.current = boostCtx;
           const src = boostCtx.createMediaStreamSource(stream);
@@ -345,6 +411,23 @@ export function ChatRoom({
         }
       }
     };
+
+    const handleConnectionChange = () => {
+      const cState = pc.connectionState;
+      const iState = pc.iceConnectionState;
+      if (cState === "connected" || iState === "connected" || iState === "completed") {
+        markWebRtcConnected();
+      } else if (cState === "failed" || iState === "failed") {
+        const failedId = activeCallIdRef.current;
+        if (failedId) {
+          void transitionCallState(failedId, "failed", "ice_failed");
+        }
+        cleanupCall();
+        setStatusNotice("Kết nối WebRTC thất bại (kiểm tra mạng hoặc cấu hình TURN server).");
+      }
+    };
+    pc.onconnectionstatechange = handleConnectionChange;
+    pc.oniceconnectionstatechange = handleConnectionChange;
 
     pc.onicecandidate = (event) => {
       if (event.candidate && callChannelRef.current) {
@@ -548,45 +631,70 @@ export function ChatRoom({
 
         if (payload.type === "call-ring") {
           if (callStateRef.current !== "IDLE") return;
+          if (payload.callId) activeCallIdRef.current = payload.callId;
+          const incomingType: CallType = payload.callType === "video" ? "video" : "audio";
+          callTypeRef.current = incomingType;
+          setCallType(incomingType);
           callStateRef.current = "RINGING";
           setCallState("RINGING");
+          setCallPhaseLabel(
+            incomingType === "video" ? "Cuộc gọi video đến..." : "Cuộc gọi thoại đến..."
+          );
           startRingtone();
-          setStatusNotice("Có cuộc gọi thoại đến! Bấm Nghe máy để trả lời.");
+          setStatusNotice(
+            incomingType === "video"
+              ? "Có cuộc gọi video đến! Bấm Nghe máy để trả lời."
+              : "Có cuộc gọi thoại đến! Bấm Nghe máy để trả lời."
+          );
           return;
         }
 
         if (payload.type === "call-accept") {
           stopRingtone();
           stopRingbackTone();
-          const startedNow = callStartedAtRef.current ?? Date.now();
-          callStartedAtRef.current = startedNow;
+          if (ringTimeoutRef.current) {
+            clearTimeout(ringTimeoutRef.current);
+            ringTimeoutRef.current = null;
+          }
+          if (payload.callId) activeCallIdRef.current = payload.callId;
           callStateRef.current = "CONNECTED";
-          setCallStartedAt(startedNow);
           setCallState("CONNECTED");
-          setStatusNotice("Cuộc gọi thoại đã kết nối.");
+          setCallPhaseLabel("Đang thiết lập kết nối WebRTC...");
+          setStatusNotice("Đối phương đã nhận máy, đang thiết lập kết nối WebRTC...");
+          if (activeCallIdRef.current) {
+            void transitionCallState(activeCallIdRef.current, "connecting");
+          }
           try {
+            const ice = await fetchIceServers();
+            iceServersRef.current = ice.iceServers;
             const pc = pcRef.current || createPeerConnection();
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
             callChannel.send({
               type: "broadcast",
               event: "webrtc-signal",
-              payload: { type: "offer", from: currentUserId, offer },
+              payload: {
+                type: "offer",
+                callId: activeCallIdRef.current,
+                from: currentUserId,
+                offer,
+              },
             });
           } catch {
-            // Keep CONNECTED state so call duration & log still work
+            setCallPhaseLabel("Lỗi thiết lập WebRTC");
           }
           return;
         }
 
         if (payload.type === "offer") {
-          const startedNow = callStartedAtRef.current ?? Date.now();
-          callStartedAtRef.current = startedNow;
+          if (payload.callId) activeCallIdRef.current = payload.callId;
           callStateRef.current = "CONNECTED";
-          setCallStartedAt(startedNow);
           setCallState("CONNECTED");
-          setStatusNotice("Cuộc gọi thoại đã kết nối.");
+          setCallPhaseLabel("Đang thiết lập kết nối WebRTC...");
+          setStatusNotice("Đang thiết lập kết nối WebRTC...");
           try {
+            const ice = await fetchIceServers();
+            iceServersRef.current = ice.iceServers;
             const pc = pcRef.current || createPeerConnection();
             await pc.setRemoteDescription(new RTCSessionDescription(payload.offer));
             const answer = await pc.createAnswer();
@@ -594,10 +702,15 @@ export function ChatRoom({
             callChannel.send({
               type: "broadcast",
               event: "webrtc-signal",
-              payload: { type: "answer", from: currentUserId, answer },
+              payload: {
+                type: "answer",
+                callId: activeCallIdRef.current,
+                from: currentUserId,
+                answer,
+              },
             });
           } catch {
-            // Keep CONNECTED state
+            setCallPhaseLabel("Lỗi thiết lập WebRTC");
           }
           return;
         }
@@ -744,29 +857,76 @@ export function ChatRoom({
     matchStatus === "NO_SHOW" ||
     matchStatus === "EXPIRED";
 
-  const handleStartCall = async () => {
+  const handleToggleCamera = () => {
+    const nextOff = !isCameraOff;
+    setIsCameraOff(nextOff);
+    localStreamRef.current?.getVideoTracks().forEach((track) => {
+      track.enabled = !nextOff;
+    });
+  };
+
+  const handleSwitchCamera = async () => {
+    const nextFacing = facingMode === "user" ? "environment" : "user";
+    setFacingMode(nextFacing);
+    try {
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: nextFacing },
+      });
+      const newTrack = newStream.getVideoTracks()[0];
+      if (!newTrack) return;
+      const oldTrack = localStreamRef.current?.getVideoTracks()[0];
+      if (oldTrack && localStreamRef.current) {
+        localStreamRef.current.removeTrack(oldTrack);
+        oldTrack.stop();
+      }
+      localStreamRef.current?.addTrack(newTrack);
+      if (localVideoRef.current && localStreamRef.current) {
+        localVideoRef.current.srcObject = localStreamRef.current;
+      }
+      const sender = pcRef.current
+        ?.getSenders()
+        .find((s) => s.track?.kind === "video");
+      if (sender) {
+        await sender.replaceTrack(newTrack);
+      }
+    } catch {
+      setStatusNotice("Thiết bị không hỗ trợ đổi camera hoặc chưa cấp quyền camera.");
+    }
+  };
+
+  const handleStartCall = async (requestedType: CallType = "audio") => {
     if (callStateRef.current === "IDLE" && isConversationClosed) {
       setStatusNotice(
-        "Cuộc hội thoại đã đóng (quá 2 giờ sau giờ khởi hành hoặc chuyến đã hủy/hết hạn), không thể gọi thoại."
+        "Cuộc hội thoại đã đóng (quá 2 giờ sau giờ khởi hành hoặc chuyến đã hủy/hết hạn), không thể gọi."
       );
       return;
     }
     if (callStateRef.current !== "IDLE") {
       const prevState = callStateRef.current;
       const started = callStartedAtRef.current;
+      const callId = activeCallIdRef.current;
+      const wasTypeLabel = callTypeRef.current === "video" ? "video" : "thoại";
+
       callChannelRef.current?.send({
         type: "broadcast",
         event: "webrtc-signal",
-        payload: { type: "call-end", from: currentUserId },
+        payload: { type: "call-end", callId, from: currentUserId },
       });
       cleanupCall();
-      setStatusNotice("Đã kết thúc cuộc gọi thoại.");
-      if (prevState === "CONNECTED") {
-        const durationMs = started ? Date.now() - started : 0;
+      setStatusNotice(`Đã kết thúc cuộc gọi ${wasTypeLabel}.`);
+
+      if (prevState === "CONNECTED" && started) {
+        if (callId) {
+          await transitionCallState(callId, "ended", "hangup");
+        }
+        const durationMs = Date.now() - started;
         await postCallLogMessage(
-          `📞 Cuộc gọi thoại đã kết thúc • Đã gọi ${formatCallDurationText(durationMs)}`
+          `📞 Cuộc gọi ${wasTypeLabel} đã kết thúc • Đã gọi ${formatCallDurationText(durationMs)}`
         );
       } else if (prevState === "CALLING") {
+        if (callId) {
+          await transitionCallState(callId, "cancelled", "caller_cancelled");
+        }
         const supabase = createClient();
         const cancelCh = supabase.channel(`user-call-${peerId}`);
         cancelCh.subscribe((status) => {
@@ -774,12 +934,14 @@ export function ChatRoom({
             cancelCh.send({
               type: "broadcast",
               event: "call-cancel",
-              payload: { conversationId, from: currentUserId },
+              payload: { callId, conversationId, from: currentUserId },
             });
             setTimeout(() => supabase.removeChannel(cancelCh), 1000);
           }
         });
-        await postCallLogMessage("📞 Cuộc gọi thoại đã hủy (không có phản hồi)");
+        await postCallLogMessage(`📞 Cuộc gọi ${wasTypeLabel} đã hủy (không có phản hồi)`);
+      } else if (callId) {
+        await transitionCallState(callId, "ended", "hangup_connecting");
       }
       return;
     }
@@ -792,73 +954,166 @@ export function ChatRoom({
       Notification.requestPermission().catch(() => {});
     }
 
+    callTypeRef.current = requestedType;
+    setCallType(requestedType);
+    setCallPhaseLabel("Đang khởi tạo cuộc gọi...");
+
+    const initRes = await initiateCall(conversationId, requestedType);
+    if (!initRes.ok || !initRes.data?.callId) {
+      setStatusNotice(initRes.message);
+      return;
+    }
+    const callId = initRes.data.callId;
+    activeCallIdRef.current = callId;
+
+    const ice = await fetchIceServers();
+    iceServersRef.current = ice.iceServers;
+
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         },
-      });
-      localStreamRef.current = stream;
-      createPeerConnection();
-      callStateRef.current = "CALLING";
-      setCallState("CALLING");
-      startRingbackTone();
-      setStatusNotice("Đang gọi thoại qua ID tài khoản... Chờ đối phương nghe máy.");
-
-      callChannelRef.current?.send({
-        type: "broadcast",
-        event: "webrtc-signal",
-        payload: { type: "call-ring", from: currentUserId },
-      });
-
-      // Gửi tín hiệu đổ chuông trực tiếp tới kênh ID tài khoản của đối phương (nhận được ở mọi trang)
-      const supabase = createClient();
-      const userChannel = supabase.channel(`user-call-${peerId}`);
-      let attempts = 0;
-      let pingTimer: ReturnType<typeof setInterval> | null = null;
-      userChannel.subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          const sendRing = () => {
-            if (callStateRef.current !== "CALLING" || attempts >= 10) {
-              if (pingTimer) clearInterval(pingTimer);
-              supabase.removeChannel(userChannel);
-              return;
-            }
-            attempts += 1;
-            userChannel.send({
-              type: "broadcast",
-              event: "incoming-call",
-              payload: {
-                conversationId,
-                from: currentUserId,
-                callerName: currentUserName,
-              },
-            });
-          };
-          sendRing();
-          pingTimer = setInterval(sendRing, 3000);
-        }
-      });
-
-      void triggerWebPush({
-        recipientUserId: peerId,
-        title: "📞 Cuộc gọi thoại đến — KTXGo",
-        body: `Bạn đồng hành đang gọi (${pickupName} → ${dropoffName}). Nhấn để nghe máy.`,
-        url: `/chat?id=${conversationId}&acceptCall=1`,
-        tag: `ktxgo-call-${conversationId}`,
-        type: "call",
+        video: requestedType === "video" ? { facingMode } : false,
       });
     } catch {
-      cleanupCall();
-      setStatusNotice("Không thể truy cập micro. Hãy cấp quyền Micro trên trình duyệt.");
+      if (requestedType === "video") {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+          });
+          setIsCameraOff(true);
+          setStatusNotice("Không có quyền Camera — chuyển sang chế độ gọi thoại.");
+        } catch {
+          await transitionCallState(callId, "failed", "no_mic_permission");
+          cleanupCall();
+          setStatusNotice("Không thể truy cập micro. Hãy cấp quyền Micro trên trình duyệt.");
+          return;
+        }
+      } else {
+        await transitionCallState(callId, "failed", "no_mic_permission");
+        cleanupCall();
+        setStatusNotice("Không thể truy cập micro. Hãy cấp quyền Micro trên trình duyệt.");
+        return;
+      }
     }
+
+    localStreamRef.current = stream;
+    if (localVideoRef.current && requestedType === "video") {
+      localVideoRef.current.srcObject = stream;
+    }
+    createPeerConnection();
+    callStateRef.current = "CALLING";
+    setCallState("CALLING");
+    setCallPhaseLabel("Đang đổ chuông...");
+    startRingbackTone();
+    setStatusNotice(
+      requestedType === "video"
+        ? "Đang gọi video... Chờ đối phương nghe máy."
+        : "Đang gọi thoại... Chờ đối phương nghe máy."
+    );
+
+    ringTimeoutRef.current = setTimeout(async () => {
+      if (callStateRef.current !== "CALLING") return;
+      await transitionCallState(callId, "missed", "no_answer_timeout");
+      const supabase = createClient();
+      const cancelCh = supabase.channel(`user-call-${peerId}`);
+      cancelCh.subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          cancelCh.send({
+            type: "broadcast",
+            event: "call-cancel",
+            payload: { callId, conversationId, from: currentUserId },
+          });
+          setTimeout(() => supabase.removeChannel(cancelCh), 1000);
+        }
+      });
+      cleanupCall();
+      setStatusNotice("Cuộc gọi nhỡ (đối phương không trả lời sau 45 giây).");
+      await postCallLogMessage(
+        `📞 Cuộc gọi ${requestedType === "video" ? "video" : "thoại"} nhỡ (không trả lời)`
+      );
+    }, 45_000);
+
+    callChannelRef.current?.send({
+      type: "broadcast",
+      event: "webrtc-signal",
+      payload: {
+        type: "call-ring",
+        callId,
+        callType: requestedType,
+        from: currentUserId,
+      },
+    });
+
+    const supabase = createClient();
+    const userChannel = supabase.channel(`user-call-${peerId}`);
+    let attempts = 0;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    userChannel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        const sendRing = () => {
+          if (callStateRef.current !== "CALLING" || attempts >= 12) {
+            if (pingTimer) clearInterval(pingTimer);
+            supabase.removeChannel(userChannel);
+            return;
+          }
+          attempts += 1;
+          userChannel.send({
+            type: "broadcast",
+            event: "incoming-call",
+            payload: {
+              callId,
+              conversationId,
+              from: currentUserId,
+              callerName: currentUserName,
+              callerAvatar: currentUserAvatar,
+              callType: requestedType,
+            },
+          });
+        };
+        sendRing();
+        pingTimer = setInterval(sendRing, 3000);
+      }
+    });
+
+    void triggerWebPush({
+      recipientUserId: peerId,
+      title:
+        requestedType === "video"
+          ? "📹 Cuộc gọi video đến — KTXGo"
+          : "📞 Cuộc gọi thoại đến — KTXGo",
+      body: `${currentUserName} đang gọi cho bạn (${pickupName} → ${dropoffName}). Nhấn để nghe máy.`,
+      url: `/chat?id=${conversationId}&acceptCall=1&callId=${callId}&callType=${requestedType}`,
+      tag: `ktxgo-call-${callId}`,
+      type: "call",
+    });
   };
 
   const handleAcceptIncomingCall = async () => {
     stopRingtone();
     stopRingbackTone();
+    const callId = activeCallIdRef.current;
+    if (callId) {
+      const atomicRes = await acceptCallAtomic(callId);
+      if (!atomicRes.ok) {
+        cleanupCall();
+        setStatusNotice(atomicRes.message);
+        return;
+      }
+    }
+
+    const ice = await fetchIceServers();
+    iceServersRef.current = ice.iceServers;
+    const isVideo = callTypeRef.current === "video";
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -866,34 +1121,63 @@ export function ChatRoom({
           noiseSuppression: true,
           autoGainControl: true,
         },
+        video: isVideo ? { facingMode } : false,
       });
       localStreamRef.current = stream;
+      if (localVideoRef.current && isVideo) {
+        localVideoRef.current.srcObject = stream;
+      }
       createPeerConnection();
-      setStatusNotice("Đã nghe máy, đang kết nối âm thanh...");
+      setStatusNotice("Đã nghe máy, đang thiết lập kết nối WebRTC...");
     } catch {
-      setStatusNotice("Đã nghe máy (không có micro — chỉ nghe âm thanh).");
+      try {
+        const audioOnly = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        localStreamRef.current = audioOnly;
+        setIsCameraOff(true);
+        createPeerConnection();
+        setStatusNotice("Đã nghe máy (không có quyền camera — chỉ dùng micro).");
+      } catch {
+        setStatusNotice("Đã nghe máy (không có micro — chế độ chỉ nghe).");
+      }
     }
-    const startedNow = callStartedAtRef.current ?? Date.now();
-    callStartedAtRef.current = startedNow;
+
     callStateRef.current = "CONNECTED";
-    setCallStartedAt(startedNow);
     setCallState("CONNECTED");
+    setCallPhaseLabel("Đang thiết lập kết nối WebRTC...");
+    if (callId) {
+      void transitionCallState(callId, "connecting");
+    }
     callChannelRef.current?.send({
       type: "broadcast",
       event: "webrtc-signal",
-      payload: { type: "call-accept", from: currentUserId },
+      payload: {
+        type: "call-accept",
+        callId,
+        from: currentUserId,
+        deviceId: getOrCreateDeviceId(),
+      },
     });
   };
 
   const handleRejectIncomingCall = async () => {
+    const callId = activeCallIdRef.current;
+    if (callId) {
+      await transitionCallState(callId, "rejected", "receiver_rejected");
+    }
     callChannelRef.current?.send({
       type: "broadcast",
       event: "webrtc-signal",
-      payload: { type: "call-end", from: currentUserId },
+      payload: { type: "call-end", callId, from: currentUserId },
     });
     cleanupCall();
     setStatusNotice("Đã từ chối cuộc gọi.");
-    await postCallLogMessage("📞 Đã từ chối cuộc gọi thoại");
+    await postCallLogMessage("📞 Đã từ chối cuộc gọi");
   };
 
   useEffect(() => {
@@ -1140,7 +1424,7 @@ export function ChatRoom({
             <Button
               variant="secondary"
               disabled={isConversationClosed && callState === "IDLE"}
-              onClick={handleStartCall}
+              onClick={() => void handleStartCall("audio")}
               className="px-3 py-1.5 disabled:opacity-50"
             >
               {callState !== "IDLE" ? (
@@ -1154,6 +1438,17 @@ export function ChatRoom({
                 ? "Hủy gọi"
                 : "Tắt gọi"}
             </Button>
+            {callState === "IDLE" && (
+              <Button
+                variant="secondary"
+                disabled={isConversationClosed}
+                onClick={() => void handleStartCall("video")}
+                className="px-3 py-1.5 disabled:opacity-50"
+              >
+                <Video className="h-4 w-4" />
+                Gọi video
+              </Button>
+            )}
             <Button
               variant="secondary"
               onClick={() => setShowSosPanel(!showSosPanel)}
@@ -1170,13 +1465,35 @@ export function ChatRoom({
         </p>
       </header>
 
-      {/* Messenger / Zalo-style Fullscreen Call Overlay */}
+      {/* Messenger / Zalo-style Fullscreen Voice & Video Call Overlay */}
       {callState !== "IDLE" && !callMinimized && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-gradient-to-b from-[#0b3b36] via-[#0f172a] to-[#020617] px-6 py-10 text-white backdrop-blur-md">
-          <div className="flex w-full max-w-md items-center justify-between">
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-gradient-to-b from-[#0b3b36] via-[#0f172a] to-[#020617] px-6 py-8 text-white backdrop-blur-md">
+          {callType === "video" && (
+            <>
+              <video
+                ref={remoteVideoRef}
+                autoPlay
+                playsInline
+                muted
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-90"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/70" />
+              {!isCameraOff && (
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="absolute right-4 top-20 z-10 h-36 w-24 rounded-2xl border-2 border-white/40 bg-black object-cover shadow-2xl sm:h-44 sm:w-32"
+                />
+              )}
+            </>
+          )}
+
+          <div className="relative z-10 flex w-full max-w-md items-center justify-between">
             <div className="space-y-0.5">
               <p className="text-xs font-bold uppercase tracking-wider text-[#5eead4]">
-                KTXGo Voice Call
+                {callType === "video" ? "KTXGo Video Call" : "KTXGo Voice Call"}
               </p>
               <p className="text-xs text-slate-300">
                 {pickupName} -&gt; {dropoffName}
@@ -1192,31 +1509,43 @@ export function ChatRoom({
             </button>
           </div>
 
-          <div className="flex flex-col items-center space-y-5 text-center">
-            <div className="relative flex items-center justify-center">
-              {(callState === "CALLING" || callState === "RINGING") && (
-                <>
-                  <span className="absolute h-36 w-36 animate-ping rounded-full bg-[#14b8a6]/25" />
-                  <span className="absolute h-32 w-32 animate-pulse rounded-full bg-[#14b8a6]/30" />
-                </>
-              )}
-              <div className="relative flex h-28 w-28 items-center justify-center rounded-full border-4 border-[#2dd4bf]/60 bg-[#0f766e] shadow-2xl">
-                <User className="h-14 w-14 text-white" />
+          <div className="relative z-10 flex flex-col items-center space-y-5 text-center">
+            {callType === "audio" && (
+              <div className="relative flex items-center justify-center">
+                {(callState === "CALLING" || callState === "RINGING") && (
+                  <>
+                    <span className="absolute h-36 w-36 animate-ping rounded-full bg-[#14b8a6]/25" />
+                    <span className="absolute h-32 w-32 animate-pulse rounded-full bg-[#14b8a6]/30" />
+                  </>
+                )}
+                <div className="relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-4 border-[#2dd4bf]/60 bg-[#0f766e] shadow-2xl">
+                  {peerAvatar ? (
+                    <img
+                      src={peerAvatar}
+                      alt={peerName}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <User className="h-14 w-14 text-white" />
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="space-y-1.5">
-              <h2 className="text-2xl font-bold tracking-tight">
+              <h2 className="text-2xl font-bold tracking-tight drop-shadow">
                 {peerName}
               </h2>
-              <p className="text-sm font-medium text-[#99f6e4]">
+              <p className="text-sm font-medium text-[#99f6e4] drop-shadow">
                 {callState === "CALLING"
-                  ? "Đang gọi..."
+                  ? callPhaseLabel || "Đang đổ chuông..."
                   : callState === "RINGING"
-                  ? "Cuộc gọi thoại đến..."
+                  ? callType === "video"
+                    ? "Cuộc gọi video đến..."
+                    : "Cuộc gọi thoại đến..."
                   : callStartedAt
-                  ? `Đang trò chuyện • ${formatCountdown(nowMs - callStartedAt)}`
-                  : "Đang kết nối âm thanh..."}
+                  ? `Đã kết nối • ${formatCountdown(nowMs - callStartedAt)}`
+                  : callPhaseLabel || "Đang thiết lập kết nối WebRTC..."}
               </p>
               {isMuted && callState !== "RINGING" && (
                 <p className="text-xs font-semibold text-amber-300">
@@ -1226,7 +1555,7 @@ export function ChatRoom({
             </div>
           </div>
 
-          <div className="flex items-center justify-center gap-8 pb-4">
+          <div className="relative z-10 flex items-center justify-center gap-6 pb-4">
             {callState === "RINGING" ? (
               <>
                 <div className="flex flex-col items-center gap-2">
@@ -1247,7 +1576,11 @@ export function ChatRoom({
                     className="flex h-16 w-16 animate-bounce items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:bg-emerald-400 active:scale-95"
                     aria-label="Nghe máy"
                   >
-                    <Phone className="h-7 w-7" />
+                    {callType === "video" ? (
+                      <Video className="h-7 w-7" />
+                    ) : (
+                      <Phone className="h-7 w-7" />
+                    )}
                   </button>
                   <span className="text-xs font-medium text-emerald-200">Nghe máy</span>
                 </div>
@@ -1275,10 +1608,50 @@ export function ChatRoom({
                     {isMuted ? "Bật mic" : "Tắt mic"}
                   </span>
                 </div>
+
+                {callType === "video" && (
+                  <>
+                    <div className="flex flex-col items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleToggleCamera}
+                        className={`flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 ${
+                          isCameraOff
+                            ? "bg-white text-slate-900"
+                            : "bg-white/15 text-white hover:bg-white/25"
+                        }`}
+                        aria-label={isCameraOff ? "Bật camera" : "Tắt camera"}
+                      >
+                        {isCameraOff ? (
+                          <VideoOff className="h-6 w-6" />
+                        ) : (
+                          <Video className="h-6 w-6" />
+                        )}
+                      </button>
+                      <span className="text-xs font-medium text-slate-200">
+                        {isCameraOff ? "Bật cam" : "Tắt cam"}
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleSwitchCamera()}
+                        className="flex h-14 w-14 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25 active:scale-95"
+                        aria-label="Đổi camera"
+                      >
+                        <SwitchCamera className="h-6 w-6" />
+                      </button>
+                      <span className="text-xs font-medium text-slate-200">
+                        Đổi cam
+                      </span>
+                    </div>
+                  </>
+                )}
+
                 <div className="flex flex-col items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleStartCall}
+                    onClick={() => void handleStartCall(callType)}
                     className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition hover:bg-rose-500 active:scale-95"
                     aria-label="Kết thúc cuộc gọi"
                   >
@@ -1325,7 +1698,11 @@ export function ChatRoom({
           </button>
           <button
             type="button"
-            onClick={callState === "RINGING" ? handleRejectIncomingCall : handleStartCall}
+            onClick={
+              callState === "RINGING"
+                ? handleRejectIncomingCall
+                : () => void handleStartCall(callType)
+            }
             className="rounded-full bg-rose-600 p-1.5 hover:bg-rose-500"
             title="Kết thúc"
           >
@@ -1389,7 +1766,7 @@ export function ChatRoom({
               <button
                 type="button"
                 disabled={isConversationClosed && callState === "IDLE"}
-                onClick={handleStartCall}
+                onClick={() => void handleStartCall("audio")}
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0fdfa] text-[#0f766e] transition hover:bg-[#ccf1eb] disabled:cursor-not-allowed disabled:opacity-40"
                 title={
                   isConversationClosed
@@ -1399,6 +1776,20 @@ export function ChatRoom({
                 aria-label="Gọi thoại"
               >
                 <Phone className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                disabled={isConversationClosed && callState === "IDLE"}
+                onClick={() => void handleStartCall("video")}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0fdfa] text-[#0f766e] transition hover:bg-[#ccf1eb] disabled:cursor-not-allowed disabled:opacity-40"
+                title={
+                  isConversationClosed
+                    ? "Cuộc hội thoại đã đóng (quá 2 giờ)"
+                    : "Gọi video"
+                }
+                aria-label="Gọi video"
+              >
+                <Video className="h-4 w-4" />
               </button>
               {messages.length > 0 && (
                 <button
