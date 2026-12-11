@@ -259,12 +259,39 @@ export function GlobalCallListener() {
       )
       .subscribe();
 
+    const deviceSessionChannel = supabase
+      .channel(`device-online-guard-${myDeviceId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "user_devices",
+          filter: `device_id=eq.${myDeviceId}`,
+        },
+        async (payload) => {
+          const row = payload.new as { is_online?: boolean; user_id?: string };
+          if (row?.user_id === userId && row?.is_online === false) {
+            stopRingtone();
+            setIncomingCall(null);
+            await supabase.auth.signOut();
+            window.alert(
+              "Tài khoản đang online trên thiết bị khác. Phiên trên thiết bị này đã tự động đăng xuất (chỉ cho phép online 1 thiết bị tại một thời điểm)."
+            );
+            window.location.href =
+              process.env.NODE_ENV === "production" ? "/KTX.GO/" : "/";
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
       window.removeEventListener("online", onVisibilityOrOnline);
       document.removeEventListener("visibilitychange", onVisibilityOrOnline);
       stopRingtone();
       supabase.removeChannel(broadcastChannel);
       supabase.removeChannel(dbCallChannel);
+      supabase.removeChannel(deviceSessionChannel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, router]);

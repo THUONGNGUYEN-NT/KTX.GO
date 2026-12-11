@@ -107,7 +107,7 @@ exception
   when others then null;
 end $$;
 
--- 4. RPC: Đăng ký / cập nhật thiết bị đang online
+-- 4. RPC: Đăng ký / cập nhật thiết bị đang online (tối đa 2 thiết bị / tài khoản, chỉ online 1 thiết bị tại 1 thời điểm)
 create or replace function public.register_user_device(
   p_device_id text,
   p_platform text default 'web',
@@ -120,13 +120,42 @@ set search_path = public
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_clean_id text := trim(coalesce(p_device_id, ''));
+  v_exists boolean := false;
+  v_count integer := 0;
 begin
-  if v_uid is null or coalesce(trim(p_device_id), '') = '' then
+  if v_uid is null or v_clean_id = '' then
     return;
   end if;
 
+  select exists(
+    select 1 from public.user_devices where device_id = v_clean_id and user_id = v_uid
+  ) into v_exists;
+
+  if not v_exists then
+    select count(*) into v_count from public.user_devices where user_id = v_uid;
+    if v_count >= 2 then
+      -- Giữ tối đa 2 thiết bị: xóa thiết bị cũ nhất trước khi thêm thiết bị mới
+      delete from public.user_devices
+       where device_id in (
+         select device_id
+           from public.user_devices
+          where user_id = v_uid
+          order by last_seen_at asc
+          limit (v_count - 1)
+       );
+    end if;
+  end if;
+
+  -- Chỉ cho phép online trên 1 thiết bị tại một thời điểm
+  update public.user_devices
+     set is_online = false
+   where user_id = v_uid
+     and device_id <> v_clean_id
+     and is_online = true;
+
   insert into public.user_devices (device_id, user_id, platform, user_agent, is_online, last_seen_at)
-  values (trim(p_device_id), v_uid, coalesce(nullif(trim(p_platform), ''), 'web'), p_user_agent, true, now())
+  values (v_clean_id, v_uid, coalesce(nullif(trim(p_platform), ''), 'web'), p_user_agent, true, now())
   on conflict (device_id) do update
     set user_id = excluded.user_id,
         platform = excluded.platform,
