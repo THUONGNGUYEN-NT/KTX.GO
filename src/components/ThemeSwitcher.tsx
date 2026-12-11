@@ -108,10 +108,7 @@ export function ThemeSwitcherButton() {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12.5px] font-bold">{item.name}</p>
-                    <p className="truncate text-[11px] text-[#60758A]">
-                      {item.description}
-                    </p>
+                    <p className="truncate text-[13px] font-bold">{item.name}</p>
                   </div>
                   {active && <Check className="h-4 w-4 shrink-0 text-[#008F78]" />}
                 </button>
@@ -148,9 +145,6 @@ export function ThemePickerGrid() {
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-bold text-[#182B43]">
                 {item.name}
-              </p>
-              <p className="truncate text-[11.5px] text-[#60758A]">
-                {item.description}
               </p>
             </div>
             {active && <Check className="h-4 w-4 shrink-0 text-[#008F78]" />}

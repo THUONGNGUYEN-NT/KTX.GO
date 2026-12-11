@@ -21,8 +21,8 @@ export const KTX_THEME_STORAGE_KEY = "ktxgo_theme";
 export const KTX_THEMES: KtxThemeOption[] = [
   {
     id: "campus-teal",
-    name: "Campus Teal – Xanh ngọc sinh viên",
-    description: "Thân thiện, trẻ trung, tạo cảm giác an toàn",
+    name: "Campus Teal",
+    description: "",
     primary: "#2F8F7B",
     secondary: "#65B9A5",
     mint: "#DFF2EE",
@@ -33,8 +33,8 @@ export const KTX_THEMES: KtxThemeOption[] = [
   },
   {
     id: "trust-blue",
-    name: "Trust Blue – Xanh dương tin cậy",
-    description: "Chuyên nghiệp, hiện đại, đáng tin cậy",
+    name: "Trust Blue",
+    description: "",
     primary: "#2467B2",
     secondary: "#61A9DF",
     mint: "#DCEBFA",
@@ -45,8 +45,8 @@ export const KTX_THEMES: KtxThemeOption[] = [
   },
   {
     id: "eco-green",
-    name: "Eco Green – Xanh lá bền vững",
-    description: "Thân thiện môi trường, đi chung tiết kiệm",
+    name: "Eco Green",
+    description: "",
     primary: "#397C53",
     secondary: "#83B78C",
     mint: "#E1EFE3",
@@ -57,8 +57,8 @@ export const KTX_THEMES: KtxThemeOption[] = [
   },
   {
     id: "warm-coral",
-    name: "Warm Coral – Cam san hô",
-    description: "Năng động, trẻ trung, gần gũi sinh viên",
+    name: "Warm Coral",
+    description: "",
     primary: "#D96B56",
     secondary: "#F1A58E",
     mint: "#FCE7E1",
@@ -69,8 +69,8 @@ export const KTX_THEMES: KtxThemeOption[] = [
   },
   {
     id: "dark-night",
-    name: "Dark Night – Xanh đêm hiện đại",
-    description: "Chế độ tối, giảm chói vào buổi tối",
+    name: "Dark Night",
+    description: "",
     primary: "#27DCC0",
     secondary: "#58B9AA",
     mint: "#1D3E44",
