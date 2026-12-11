@@ -71,12 +71,14 @@ function ChatContent() {
         const peerId = conv.driver_id === localUid ? conv.passenger_id : conv.driver_id;
         const meProf = db.profiles.find((p) => p.id === localUid);
         const peerProf = db.profiles.find((p) => p.id === peerId);
+        const peerRoleLabel = conv.driver_id === localUid ? "Đi nhờ" : "Chủ xe";
+        const myRoleLabel = conv.driver_id === localUid ? "Chủ xe" : "Đi nhờ";
         setData({
           conversationId: conv.id,
           currentUserId: localUid,
-          currentUserName: meProf?.full_name || "Bạn",
+          currentUserName: `${meProf?.full_name || "Bạn"} (${myRoleLabel})`,
           peerId,
-          peerName: peerProf?.full_name || (conv.driver_id === localUid ? "Bạn đi nhờ" : "Chủ xe"),
+          peerName: `${peerProf?.full_name || "Bạn đồng hành"} (${peerRoleLabel})`,
           isDriver: conv.driver_id === localUid,
           messages,
           hasMoreOlder,
@@ -147,16 +149,21 @@ function ChatContent() {
       const passengerProf = conv.passenger as unknown as { full_name?: string } | null;
       const isDriver = conv.driver_id === user.id;
 
+      const peerRoleLabel = isDriver ? "Đi nhờ" : "Chủ xe";
+      const myRoleLabel = isDriver ? "Chủ xe" : "Đi nhờ";
+      const myRawName = isDriver
+        ? driverProf?.full_name || "Bạn"
+        : passengerProf?.full_name || "Bạn";
+      const peerRawName = isDriver
+        ? passengerProf?.full_name || "Bạn đồng hành"
+        : driverProf?.full_name || "Bạn đồng hành";
+
       setData({
         conversationId: conv.id,
         currentUserId: user.id,
-        currentUserName: isDriver
-          ? driverProf?.full_name || "Bạn"
-          : passengerProf?.full_name || "Bạn",
+        currentUserName: `${myRawName} (${myRoleLabel})`,
         peerId: isDriver ? conv.passenger_id : conv.driver_id,
-        peerName: isDriver
-          ? passengerProf?.full_name || "Bạn đi nhờ"
-          : driverProf?.full_name || "Chủ xe",
+        peerName: `${peerRawName} (${peerRoleLabel})`,
         isDriver,
         messages,
         hasMoreOlder,
