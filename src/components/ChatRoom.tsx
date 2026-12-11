@@ -75,6 +75,7 @@ interface ChatRoomProps {
   dropoffName: string;
   departureTime: string;
   shareToken: string | null;
+  autoAcceptCall?: boolean;
 }
 
 type CallState = "IDLE" | "CALLING" | "RINGING" | "CONNECTED";
@@ -122,6 +123,7 @@ export function ChatRoom({
   dropoffName,
   departureTime,
   shareToken,
+  autoAcceptCall = false,
 }: ChatRoomProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [matchStatus, setMatchStatus] = useState<MatchStatus>(initialMatchStatus);
@@ -612,9 +614,29 @@ export function ChatRoom({
           `📞 Cuộc gọi thoại đã kết thúc • Đã gọi ${formatCallDurationText(durationMs)}`
         );
       } else if (prevState === "CALLING") {
+        const supabase = createClient();
+        const cancelCh = supabase.channel(`user-call-${peerId}`);
+        cancelCh.subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            cancelCh.send({
+              type: "broadcast",
+              event: "call-cancel",
+              payload: { conversationId, from: currentUserId },
+            });
+            setTimeout(() => supabase.removeChannel(cancelCh), 1000);
+          }
+        });
         await postCallLogMessage("📞 Cuộc gọi thoại đã hủy (không có phản hồi)");
       }
       return;
+    }
+
+    if (
+      typeof window !== "undefined" &&
+      "Notification" in window &&
+      Notification.permission === "default"
+    ) {
+      Notification.requestPermission().catch(() => {});
     }
 
     try {
@@ -634,14 +656,25 @@ export function ChatRoom({
       // Gửi tín hiệu đổ chuông trực tiếp tới kênh ID tài khoản của đối phương (nhận được ở mọi trang)
       const supabase = createClient();
       const userChannel = supabase.channel(`user-call-${peerId}`);
+      let attempts = 0;
+      let pingTimer: ReturnType<typeof setInterval> | null = null;
       userChannel.subscribe((status) => {
         if (status === "SUBSCRIBED") {
-          userChannel.send({
-            type: "broadcast",
-            event: "incoming-call",
-            payload: { conversationId, from: currentUserId },
-          });
-          setTimeout(() => supabase.removeChannel(userChannel), 1500);
+          const sendRing = () => {
+            if (callStateRef.current !== "CALLING" || attempts >= 10) {
+              if (pingTimer) clearInterval(pingTimer);
+              supabase.removeChannel(userChannel);
+              return;
+            }
+            attempts += 1;
+            userChannel.send({
+              type: "broadcast",
+              event: "incoming-call",
+              payload: { conversationId, from: currentUserId },
+            });
+          };
+          sendRing();
+          pingTimer = setInterval(sendRing, 3000);
         }
       });
     } catch {
@@ -683,6 +716,17 @@ export function ChatRoom({
     setStatusNotice("Đã từ chối cuộc gọi.");
     await postCallLogMessage("📞 Đã từ chối cuộc gọi thoại");
   };
+
+  useEffect(() => {
+    if (!autoAcceptCall) return;
+    const t = setTimeout(() => {
+      if (callStateRef.current === "IDLE" || callStateRef.current === "RINGING") {
+        void handleAcceptIncomingCall();
+      }
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAcceptCall]);
 
   const handleConfirmMatch = async () => {
     const res = await confirmTwoWayMatch(conversationId);

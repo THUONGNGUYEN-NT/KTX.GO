@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { PwaRegister } from "@/components/PwaRegister";
+import { ThemeInitializer } from "@/components/ThemeSwitcher";
+import { GlobalCallListener } from "@/components/GlobalCallListener";
 
 const BASE_PATH = process.env.NODE_ENV === "production" ? "/KTX.GO" : "";
 
@@ -43,7 +45,9 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-[#F2F6FA] text-[#182B43] font-normal antialiased">
+        <ThemeInitializer />
         <PwaRegister />
+        <GlobalCallListener />
         {children}
       </body>
     </html>

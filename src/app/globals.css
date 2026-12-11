@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-:root {
-  /* Bảng màu KTXGo đề xuất */
+:root,
+[data-theme="emerald"] {
   --ktx-primary: #008f78;
   --ktx-primary-dark: #087f72;
   --ktx-mint: #ddf5ef;
@@ -14,10 +14,126 @@
   --ktx-border: #e2eaf2;
 }
 
+[data-theme="ocean"] {
+  --ktx-primary: #2563eb;
+  --ktx-primary-dark: #1d4ed8;
+  --ktx-mint: #dbeafe;
+  --ktx-bg: #eff6ff;
+  --ktx-surface: #ffffff;
+  --ktx-navy: #0f172a;
+  --ktx-text-muted: #475569;
+  --ktx-accent: #f59e0b;
+  --ktx-danger: #ef4444;
+  --ktx-border: #dbeafe;
+}
+
+[data-theme="violet"] {
+  --ktx-primary: #7c3aed;
+  --ktx-primary-dark: #6d28d9;
+  --ktx-mint: #ede9fe;
+  --ktx-bg: #f5f3ff;
+  --ktx-surface: #ffffff;
+  --ktx-navy: #1e1b4b;
+  --ktx-text-muted: #5b527a;
+  --ktx-accent: #f59e0b;
+  --ktx-danger: #e11d48;
+  --ktx-border: #e4ddfc;
+}
+
+[data-theme="sunset"] {
+  --ktx-primary: #ea580c;
+  --ktx-primary-dark: #c2410c;
+  --ktx-mint: #ffedd5;
+  --ktx-bg: #fff7ed;
+  --ktx-surface: #ffffff;
+  --ktx-navy: #2a1810;
+  --ktx-text-muted: #7c5a46;
+  --ktx-accent: #eab308;
+  --ktx-danger: #dc2626;
+  --ktx-border: #fed7aa;
+}
+
+[data-theme="midnight"] {
+  --ktx-primary: #14b8a6;
+  --ktx-primary-dark: #0d9488;
+  --ktx-mint: #134e4a;
+  --ktx-bg: #0b1120;
+  --ktx-surface: #131c31;
+  --ktx-navy: #f1f5f9;
+  --ktx-text-muted: #94a3b8;
+  --ktx-accent: #fbbf24;
+  --ktx-danger: #fb7185;
+  --ktx-border: #24324b;
+}
+
 body {
   background-color: var(--ktx-bg);
   color: var(--ktx-navy);
   font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Áp dụng đồng bộ 5 phong cách màu lên toàn bộ class KTXGo */
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#008F78\],
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#0f766e\] {
+  background-color: var(--ktx-primary) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .hover\:bg-\[\#087F72\]:hover,
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#087F72\] {
+  background-color: var(--ktx-primary-dark) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .text-\[\#008F78\],
+[data-theme]:not([data-theme="emerald"]) .text-\[\#0f766e\],
+[data-theme]:not([data-theme="emerald"]) .hover\:text-\[\#008F78\]:hover {
+  color: var(--ktx-primary) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .border-\[\#008F78\],
+[data-theme]:not([data-theme="emerald"]) .hover\:border-\[\#008F78\]\/40:hover,
+[data-theme]:not([data-theme="emerald"]) .hover\:border-\[\#008F78\]\/50:hover {
+  border-color: var(--ktx-primary) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#DDF5EF\],
+[data-theme]:not([data-theme="emerald"]) .hover\:bg-\[\#DDF5EF\]:hover {
+  background-color: var(--ktx-mint) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#F2F6FA\],
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#f1f5f9\],
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#F7FAFC\],
+[data-theme]:not([data-theme="emerald"]) .hover\:bg-\[\#F2F6FA\]:hover {
+  background-color: var(--ktx-bg) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .bg-\[\#FFFFFF\] {
+  background-color: var(--ktx-surface) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .text-\[\#182B43\],
+[data-theme]:not([data-theme="emerald"]) .text-\[\#0f172a\] {
+  color: var(--ktx-navy) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .text-\[\#60758A\],
+[data-theme]:not([data-theme="emerald"]) .text-\[\#475569\] {
+  color: var(--ktx-text-muted) !important;
+}
+[data-theme]:not([data-theme="emerald"]) .border-\[\#E2EAF2\],
+[data-theme]:not([data-theme="emerald"]) .border-\[\#DCE5EE\] {
+  border-color: var(--ktx-border) !important;
+}
+
+/* Chế độ Tối Thanh Lịch */
+[data-theme="midnight"] .bg-white,
+[data-theme="midnight"] .bg-white\/95 {
+  background-color: var(--ktx-surface) !important;
+}
+[data-theme="midnight"] input,
+[data-theme="midnight"] select,
+[data-theme="midnight"] textarea {
+  background-color: #0f172a !important;
+  color: #f1f5f9 !important;
+  border-color: var(--ktx-border) !important;
+}
+[data-theme="midnight"] .bg-\[\#F7FBFA\],
+[data-theme="midnight"] .bg-\[\#DDF5EF\]\/50,
+[data-theme="midnight"] .bg-\[\#DDF5EF\]\/70 {
+  background-color: #162a33 !important;
 }
 
 .no-scrollbar::-webkit-scrollbar {

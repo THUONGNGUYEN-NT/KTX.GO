@@ -6,14 +6,14 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/lib/services/auth";
 import { getUserInbox } from "@/lib/services/inbox";
-import { sendMessage } from "@/lib/services/chat";
-import { playMessageSound, startRingtone, stopRingtone } from "@/lib/utils/sound";
+import { playMessageSound } from "@/lib/utils/sound";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
 import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
 import { KtxAiAssistant } from "@/components/KtxAiAssistant";
+import { ThemeSwitcherButton, ThemePickerGrid } from "@/components/ThemeSwitcher";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,8 +30,6 @@ import {
   Bike,
   KeyRound,
   Star,
-  Phone,
-  PhoneOff,
   ShieldCheck,
   LogOut,
   AlertTriangle,
@@ -40,6 +38,7 @@ import {
   XCircle,
   Upload,
   X,
+  Palette,
 } from "lucide-react";
 import {
   changePersonalPassword,
@@ -96,7 +95,6 @@ export function KtxGoDashboard({
     onTabChange?.(next);
   };
   const [unreadTotal, setUnreadTotal] = useState<number>(0);
-  const [incomingCallConvId, setIncomingCallConvId] = useState<string | null>(null);
 
   // Profile edit state
   const [fullName, setFullName] = useState(profile.full_name);
@@ -193,16 +191,6 @@ export function KtxGoDashboard({
       )
       .subscribe();
 
-    const callChannel = supabase
-      .channel(`user-call-${profile.id}`)
-      .on("broadcast", { event: "incoming-call" }, ({ payload }) => {
-        if (payload?.conversationId && payload.from !== profile.id) {
-          setIncomingCallConvId(payload.conversationId);
-          startRingtone();
-        }
-      })
-      .subscribe();
-
     const sessionChannel = supabase
       .channel(`ktxgo-single-session-${profile.id}`)
       .on(
@@ -218,7 +206,6 @@ export function KtxGoDashboard({
             ?.active_session_token;
           const localToken = getLocalSessionToken();
           if (nextToken && localToken && nextToken !== localToken) {
-            stopRingtone();
             await signOut();
             window.alert(
               "Tài khoản đã được đăng nhập trên thiết bị khác. Phiên trên thiết bị này sẽ tự động đăng xuất."
@@ -232,9 +219,7 @@ export function KtxGoDashboard({
     const poll = setInterval(refreshUnread, 6000);
     return () => {
       clearInterval(poll);
-      stopRingtone();
       supabase.removeChannel(channel);
-      supabase.removeChannel(callChannel);
       supabase.removeChannel(sessionChannel);
     };
   }, [profile.id, refreshUnread, onSignedOut]);
@@ -462,112 +447,42 @@ export function KtxGoDashboard({
               })}
             </nav>
 
-            {/* Right: User Account Pill */}
-            <button
-              type="button"
-              onClick={() => setTab("PROFILE")}
-              className="flex items-center gap-2.5 rounded-full border border-[#E2EAF2] bg-[#FFFFFF] py-1 pl-1.5 pr-3.5 shadow-[0_1px_3px_rgba(24,43,67,0.05)] transition-colors hover:border-[#008F78]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30"
-            >
-              {profile.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt={profile.full_name}
-                  className="h-8 w-8 rounded-full border border-[#E2EAF2] object-cover"
-                />
-              ) : (
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DDF5EF] text-xs font-bold text-[#008F78]">
-                  {profile.full_name.trim().charAt(0).toUpperCase()}
+            {/* Right: Theme Switcher + User Account Pill */}
+            <div className="flex items-center gap-2">
+              <ThemeSwitcherButton />
+              <button
+                type="button"
+                onClick={() => setTab("PROFILE")}
+                className="flex items-center gap-2.5 rounded-full border border-[#E2EAF2] bg-[#FFFFFF] py-1 pl-1.5 pr-3.5 shadow-[0_1px_3px_rgba(24,43,67,0.05)] transition-colors hover:border-[#008F78]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30"
+              >
+                {profile.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={profile.full_name}
+                    className="h-8 w-8 rounded-full border border-[#E2EAF2] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DDF5EF] text-xs font-bold text-[#008F78]">
+                    {profile.full_name.trim().charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="text-left">
+                  <p className="max-w-[110px] truncate text-xs font-bold text-[#182B43]">
+                    {profile.full_name}
+                  </p>
+                  <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#182B43]">
+                    <Star className="h-3 w-3 fill-[#F4B942] text-[#F4B942]" />
+                    <span>{profile.rating_avg.toFixed(1)}</span>
+                  </p>
                 </div>
-              )}
-              <div className="text-left">
-                <p className="max-w-[110px] truncate text-xs font-bold text-[#182B43]">
-                  {profile.full_name}
-                </p>
-                <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#182B43]">
-                  <Star className="h-3 w-3 fill-[#F4B942] text-[#F4B942]" />
-                  <span>{profile.rating_avg.toFixed(1)}</span>
-                </p>
-              </div>
-            </button>
+              </button>
+            </div>
           </div>
         </header>
 
         {/* MAIN CONTENT CONTAINER */}
         <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-5 sm:px-6">
-          {incomingCallConvId && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-gradient-to-b from-[#0b3b36] via-[#0f172a] to-[#020617] px-6 py-12 text-white backdrop-blur-md">
-          <p className="text-xs font-bold uppercase tracking-wider text-[#5eead4]">
-            KTXGo Voice Call
-          </p>
-
-          <div className="flex flex-col items-center space-y-5 text-center">
-            <div className="relative flex items-center justify-center">
-              <span className="absolute h-36 w-36 animate-ping rounded-full bg-[#14b8a6]/25" />
-              <span className="absolute h-32 w-32 animate-pulse rounded-full bg-[#14b8a6]/30" />
-              <div className="relative flex h-28 w-28 items-center justify-center rounded-full border-4 border-[#2dd4bf]/60 bg-[#0f766e] shadow-2xl">
-                <User className="h-14 w-14 text-white" />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <h2 className="text-2xl font-bold tracking-tight">
-                Cuộc gọi thoại đến
-              </h2>
-              <p className="text-sm font-medium text-[#99f6e4]">
-                Bạn đồng hành đang gọi qua ID tài khoản KTXGo...
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center gap-10 pb-4">
-            <div className="flex flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  stopRingtone();
-                  const id = incomingCallConvId;
-                  setIncomingCallConvId(null);
-                  const supabase = createClient();
-                  const ch = supabase.channel(`webrtc-call-${id}`);
-                  ch.subscribe((status) => {
-                    if (status === "SUBSCRIBED") {
-                      ch.send({
-                        type: "broadcast",
-                        event: "webrtc-signal",
-                        payload: { type: "call-end", from: profile.id },
-                      });
-                      setTimeout(() => supabase.removeChannel(ch), 1200);
-                    }
-                  });
-                  await sendMessage(id, "📞 Đã từ chối cuộc gọi thoại");
-                }}
-                className="flex h-16 w-16 items-center justify-center rounded-full bg-rose-600 text-white shadow-lg transition hover:bg-rose-500 active:scale-95"
-                aria-label="Từ chối"
-              >
-                <PhoneOff className="h-7 w-7" />
-              </button>
-              <span className="text-xs font-medium text-slate-200">Từ chối</span>
-            </div>
-            <div className="flex flex-col items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  stopRingtone();
-                  const id = incomingCallConvId;
-                  setIncomingCallConvId(null);
-                  router.push(`/chat?id=${id}`);
-                }}
-                className="flex h-16 w-16 animate-bounce items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg transition hover:bg-emerald-400 active:scale-95"
-                aria-label="Mở Box Chat & Nghe"
-              >
-                <Phone className="h-7 w-7" />
-              </button>
-              <span className="text-xs font-medium text-emerald-200">Nghe máy</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isLocked && lockReason && (
+          {isLocked && lockReason && (
             <div className="rounded-[12px] border border-[#E76F75]/40 bg-[#E76F75]/15 p-3.5 text-sm font-semibold text-[#C8434A]">
               {lockReason}
             </div>
@@ -677,6 +592,18 @@ export function KtxGoDashboard({
               <History className="h-4 w-4" />
               <span>Lịch sử &amp; Quản lý tin đã đăng</span>
             </Button>
+          </Card>
+
+          {/* Tùy chọn phong cách màu sắc giao diện */}
+          <Card className="space-y-3">
+            <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#0f172a]">
+              <Palette className="h-4 w-4 text-[#0f766e]" />
+              Phong cách màu sắc giao diện (5 lựa chọn)
+            </h3>
+            <p className="text-xs text-[#475569]">
+              Chọn bảng màu yêu thích — giao diện sẽ thay đổi tức thì và tự lưu cho các lần truy cập sau.
+            </p>
+            <ThemePickerGrid />
           </Card>
 
           {/* Chỉnh sửa thông tin cá nhân & Avatar */}

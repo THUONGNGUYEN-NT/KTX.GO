@@ -51,9 +51,6 @@ export function KtxAiAssistant() {
             <h2 className="text-lg font-bold text-[#0f172a]">
               Trợ lý AI Hỏi đáp Quy chế KTXGo
             </h2>
-            <p className="text-xs font-normal text-[#475569]">
-              Kết nối NVIDIA NIM API qua Supabase Edge Function kèm tri thức quy chế KTXGo chuẩn.
-            </p>
           </div>
           <Bot className="h-5 w-5 shrink-0 text-[#0f766e]" />
         </div>

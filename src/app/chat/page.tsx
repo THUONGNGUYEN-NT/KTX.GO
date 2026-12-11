@@ -36,6 +36,7 @@ interface LoadedChat {
 function ChatContent() {
   const searchParams = useSearchParams();
   const id = searchParams.get("id");
+  const acceptCall = searchParams.get("acceptCall") === "1";
   const [data, setData] = useState<LoadedChat | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -180,6 +181,7 @@ function ChatContent() {
       dropoffName={data.dropoffName}
       departureTime={data.departureTime}
       shareToken={data.shareToken}
+      autoAcceptCall={acceptCall}
     />
   );
 }
