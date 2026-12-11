@@ -2,7 +2,7 @@ export type UserRole = "USER" | "ADMIN";
 export type DormZone = "KHU_A" | "KHU_B";
 export type Gender = "NAM" | "NU" | "KHAC";
 export type GenderFilter = "ALL" | "SAME_GENDER";
-export type RideStatus = "OPEN" | "MATCHED" | "COMPLETED" | "CANCELLED";
+export type RideStatus = "OPEN" | "MATCHED" | "COMPLETED" | "CANCELLED" | "EXPIRED";
 export type MatchStatus =
   | "CHATTING"
   | "CONFIRMED"

@@ -1,4 +1,4 @@
-const CACHE_NAME = "ktxgo-pwa-v4";
+const CACHE_NAME = "ktxgo-pwa-v5";
 const STATIC_ASSETS = ["/", "/manifest.json", "/icons/icon-192.svg", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (event) => {
@@ -51,14 +51,29 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   if (!event.data) return;
-  const data = event.data.json();
+  let data = {};
+  try {
+    data = event.data.json();
+  } catch {
+    data = { body: event.data.text() };
+  }
+
+  const basePath = self.location.pathname.startsWith("/KTX.GO") ? "/KTX.GO" : "";
+  const isCall = data.type === "call";
+  const targetUrl = data.url || "/";
+  const resolvedUrl = targetUrl.startsWith("http")
+    ? targetUrl
+    : `${basePath}${targetUrl.startsWith("/") ? targetUrl : `/${targetUrl}`}`;
+
   event.waitUntil(
     self.registration.showNotification(data.title || "KTXGo", {
       body: data.body || "Bạn có tin nhắn mới trên KTXGo",
-      icon: "/icons/icon-192.svg",
-      badge: "/icons/icon-192.svg",
+      icon: `${basePath}/icons/icon-192.svg`,
+      badge: `${basePath}/icons/icon-192.svg`,
       tag: data.tag || "ktxgo-chat",
-      data: { url: data.url || "/" },
+      requireInteraction: isCall,
+      vibrate: isCall ? [300, 150, 300, 150, 300] : [150, 80, 150],
+      data: { url: resolvedUrl },
     })
   );
 });

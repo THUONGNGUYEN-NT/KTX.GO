@@ -14,6 +14,8 @@ import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
 import { KtxAiAssistant } from "@/components/KtxAiAssistant";
 import { ThemeSwitcherButton, ThemePickerGrid } from "@/components/ThemeSwitcher";
+import { PushSubscribeButton } from "@/components/PushSubscribeButton";
+import { triggerWebPush } from "@/lib/services/push";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -95,6 +97,12 @@ export function KtxGoDashboard({
     onTabChange?.(next);
   };
   const [unreadTotal, setUnreadTotal] = useState<number>(0);
+  const [upcomingReminder, setUpcomingReminder] = useState<{
+    id: string;
+    pickupName: string;
+    dropoffName: string;
+    minsLeft: number;
+  } | null>(null);
 
   // Profile edit state
   const [fullName, setFullName] = useState(profile.full_name);
@@ -166,6 +174,54 @@ export function KtxGoDashboard({
         }
         return res.totalUnread;
       });
+
+      const nowMs = Date.now();
+      const soonTrip = res.items.find((item) => {
+        if (item.match_status !== "CONFIRMED") return false;
+        const diff = new Date(item.departureTime).getTime() - nowMs;
+        return diff > 0 && diff <= 15 * 60_000;
+      });
+
+      if (soonTrip) {
+        const minsLeft = Math.max(
+          1,
+          Math.ceil((new Date(soonTrip.departureTime).getTime() - nowMs) / 60_000)
+        );
+        setUpcomingReminder({
+          id: soonTrip.id,
+          pickupName: soonTrip.pickupName,
+          dropoffName: soonTrip.dropoffName,
+          minsLeft,
+        });
+
+        if (typeof window !== "undefined") {
+          const remindedKey = `ktxgo_reminded_15m_${soonTrip.id}`;
+          if (!window.localStorage.getItem(remindedKey)) {
+            window.localStorage.setItem(remindedKey, "1");
+            playMessageSound();
+            if ("Notification" in window && Notification.permission === "granted") {
+              try {
+                new Notification("⏰ Chuyến đi sắp khởi hành!", {
+                  body: `${soonTrip.pickupName} → ${soonTrip.dropoffName} sẽ bắt đầu sau ${minsLeft} phút.`,
+                  tag: `ktxgo-reminder-${soonTrip.id}`,
+                });
+              } catch {
+                // Ignore restricted browser notification errors
+              }
+            }
+            void triggerWebPush({
+              recipientUserId: profile.id,
+              title: "⏰ Chuyến đi sắp khởi hành!",
+              body: `${soonTrip.pickupName} → ${soonTrip.dropoffName} bắt đầu sau ${minsLeft} phút.`,
+              url: `/chat?id=${soonTrip.id}`,
+              tag: `ktxgo-reminder-${soonTrip.id}`,
+              type: "reminder",
+            });
+          }
+        }
+      } else {
+        setUpcomingReminder(null);
+      }
     }
   }, []);
 
@@ -482,6 +538,26 @@ export function KtxGoDashboard({
 
         {/* MAIN CONTENT CONTAINER */}
         <main className="mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 py-5 sm:px-6">
+          {upcomingReminder && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#F4B942]/60 bg-[#F4B942]/15 px-4 py-3 text-sm text-[#182B43]">
+              <div className="flex items-center gap-2.5">
+                <Clock className="h-5 w-5 shrink-0 text-[#9A6B06]" />
+                <p>
+                  <strong>Nhắc lịch khởi hành ({upcomingReminder.minsLeft} phút nữa):</strong>{" "}
+                  {upcomingReminder.pickupName} → {upcomingReminder.dropoffName}. Hãy chuẩn bị ra điểm đón &amp; Check-in GPS!
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => router.push(`/chat?id=${upcomingReminder.id}`)}
+                className="h-8 px-3 text-xs"
+              >
+                Mở Box Chat &amp; Check-in
+              </Button>
+            </div>
+          )}
+
           {isLocked && lockReason && (
             <div className="rounded-[12px] border border-[#E76F75]/40 bg-[#E76F75]/15 p-3.5 text-sm font-semibold text-[#C8434A]">
               {lockReason}
@@ -604,6 +680,12 @@ export function KtxGoDashboard({
               Chọn bảng màu yêu thích — giao diện sẽ thay đổi tức thì và tự lưu cho các lần truy cập sau.
             </p>
             <ThemePickerGrid />
+            <div className="border-t border-[#E2EAF2] pt-3">
+              <p className="mb-2 text-xs font-semibold text-[#182B43]">
+                Thông báo đẩy Web Push (nhận tin nhắn &amp; cuộc gọi khi đóng tab)
+              </p>
+              <PushSubscribeButton />
+            </div>
           </Card>
 
           {/* Chỉnh sửa thông tin cá nhân & Avatar */}

@@ -155,9 +155,66 @@ export interface RideFilters {
   onlySameGender?: boolean;
 }
 
+export async function expireOverdueOpenRides(): Promise<number> {
+  const nowMs = Date.now();
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    let changed = 0;
+    for (const r of db.rides) {
+      if (r.status === "OPEN" && new Date(r.departure_time).getTime() < nowMs) {
+        r.status = "EXPIRED";
+        changed += 1;
+      }
+    }
+    for (const c of db.conversations) {
+      if (c.match_status === "CHATTING") {
+        const ride = db.rides.find((r) => r.id === c.ride_id);
+        if (ride && new Date(ride.departure_time).getTime() < nowMs - 15 * 60_000) {
+          c.match_status = "EXPIRED";
+        }
+      }
+    }
+    if (changed > 0) writeBrowserDb(db);
+    return changed;
+  }
+
+  try {
+    const supabase = createClient();
+    const { data, error } = await supabase.rpc("expire_overdue_rides");
+    if (!error && typeof data === "number") return data;
+
+    // Fallback nếu DB chưa chạy hàm RPC expire_overdue_rides: tự cập nhật tin quá hạn của chính user
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user) {
+      const nowIso = new Date(nowMs).toISOString();
+      const { error: updErr } = await supabase
+        .from("rides")
+        .update({ status: "EXPIRED" })
+        .eq("driver_id", user.id)
+        .eq("status", "OPEN")
+        .lt("departure_time", nowIso);
+      if (updErr && /check constraint/i.test(updErr.message)) {
+        await supabase
+          .from("rides")
+          .update({ status: "CANCELLED" })
+          .eq("driver_id", user.id)
+          .eq("status", "OPEN")
+          .lt("departure_time", nowIso);
+      }
+    }
+  } catch {
+    // Non-blocking cleanup
+  }
+  return 0;
+}
+
 export async function filterRides(
   filters: RideFilters = {}
 ): Promise<ActionResult<RideWithDriver[]>> {
+  await expireOverdueOpenRides();
   const localUid = getBrowserSessionUid();
   let currentUserGender: string | null = null;
   let rawRides: RideWithDriver[] = [];

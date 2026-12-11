@@ -25,6 +25,8 @@ import {
 } from "@/lib/utils/sound";
 import { uploadChatImage } from "@/lib/utils/image-upload";
 import { moderateContentWithAi } from "@/lib/services/ai";
+import { triggerWebPush } from "@/lib/services/push";
+import { calculateHaversineDistanceMeters } from "@/lib/utils/gps";
 import type { MatchStatus } from "@/types/database";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -72,6 +74,8 @@ interface ChatRoomProps {
   initialDriverCheckinAt: string | null;
   initialPassengerCheckinAt: string | null;
   pickupName: string;
+  pickupLat?: number;
+  pickupLng?: number;
   dropoffName: string;
   departureTime: string;
   shareToken: string | null;
@@ -120,6 +124,8 @@ export function ChatRoom({
   initialDriverCheckinAt,
   initialPassengerCheckinAt,
   pickupName,
+  pickupLat = 10.8781,
+  pickupLng = 106.8065,
   dropoffName,
   departureTime,
   shareToken,
@@ -171,6 +177,23 @@ export function ChatRoom({
   const [evidenceUrl, setEvidenceUrl] = useState("");
   const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [incidentNote, setIncidentNote] = useState("");
+
+  // Live meeting-point distance sharing state
+  const [sharingLiveLoc, setSharingLiveLoc] = useState(false);
+  const [myLiveLoc, setMyLiveLoc] = useState<{
+    lat: number;
+    lng: number;
+    distanceToPickup: number;
+    updatedAt: number;
+  } | null>(null);
+  const [peerLiveLoc, setPeerLiveLoc] = useState<{
+    lat: number;
+    lng: number;
+    distanceToPickup: number;
+    updatedAt: number;
+  } | null>(null);
+  const [liveLocError, setLiveLocError] = useState<string | null>(null);
+  const liveLocChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -549,6 +572,14 @@ export function ChatRoom({
       setMessages((prev) =>
         prev.some((m) => m.id === sent.id) ? prev : [...prev, sent]
       );
+      void triggerWebPush({
+        recipientUserId: peerId,
+        title: `Tin nhắn mới (${pickupName} → ${dropoffName})`,
+        body: text,
+        url: `/chat?id=${conversationId}`,
+        tag: `ktxgo-chat-${conversationId}`,
+        type: "message",
+      });
     }
   };
 
@@ -677,6 +708,15 @@ export function ChatRoom({
           pingTimer = setInterval(sendRing, 3000);
         }
       });
+
+      void triggerWebPush({
+        recipientUserId: peerId,
+        title: "📞 Cuộc gọi thoại đến — KTXGo",
+        body: `Bạn đồng hành đang gọi (${pickupName} → ${dropoffName}). Nhấn để nghe máy.`,
+        url: `/chat?id=${conversationId}&acceptCall=1`,
+        tag: `ktxgo-call-${conversationId}`,
+        type: "call",
+      });
     } catch {
       cleanupCall();
       setStatusNotice("Không thể truy cập micro. Hãy cấp quyền Micro trên trình duyệt.");
@@ -727,6 +767,68 @@ export function ChatRoom({
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoAcceptCall]);
+
+  // Kênh chia sẻ vị trí trực tiếp tại điểm hẹn
+  useEffect(() => {
+    const supabase = createClient();
+    const ch = supabase
+      .channel(`live-loc-${conversationId}`)
+      .on("broadcast", { event: "loc-update" }, ({ payload }) => {
+        if (!payload || payload.from === currentUserId) return;
+        setPeerLiveLoc({
+          lat: Number(payload.lat),
+          lng: Number(payload.lng),
+          distanceToPickup: Number(payload.distanceToPickup),
+          updatedAt: Date.now(),
+        });
+      })
+      .subscribe();
+    liveLocChannelRef.current = ch;
+    return () => {
+      supabase.removeChannel(ch);
+      liveLocChannelRef.current = null;
+    };
+  }, [conversationId, currentUserId]);
+
+  useEffect(() => {
+    if (!sharingLiveLoc) return;
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setLiveLocError("Trình duyệt không hỗ trợ GPS.");
+      setSharingLiveLoc(false);
+      return;
+    }
+
+    setLiveLocError(null);
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const dist = Math.round(
+          calculateHaversineDistanceMeters(lat, lng, pickupLat, pickupLng)
+        );
+        setMyLiveLoc({ lat, lng, distanceToPickup: dist, updatedAt: Date.now() });
+        liveLocChannelRef.current?.send({
+          type: "broadcast",
+          event: "loc-update",
+          payload: {
+            from: currentUserId,
+            lat,
+            lng,
+            distanceToPickup: dist,
+          },
+        });
+      },
+      (err) => {
+        setLiveLocError(err.message || "Không thể lấy vị trí GPS.");
+        setSharingLiveLoc(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+    };
+  }, [sharingLiveLoc, pickupLat, pickupLng, currentUserId]);
 
   const handleConfirmMatch = async () => {
     const res = await confirmTwoWayMatch(conversationId);
@@ -1390,6 +1492,67 @@ export function ChatRoom({
 
         {/* Action Panel (Right on Web) */}
         <Card className="space-y-3 lg:col-span-5">
+          {(matchStatus === "CHATTING" || matchStatus === "CONFIRMED") && (
+            <div className="space-y-2 rounded-xl border border-[#DCE5EE] bg-[#F7FBFA] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-[#182B43]">
+                  <MapPin className="h-3.5 w-3.5 text-[#008F78]" />
+                  Khoảng cách tiến tới điểm hẹn
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSharingLiveLoc((v) => !v)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                    sharingLiveLoc
+                      ? "bg-[#008F78] text-white"
+                      : "border border-[#DCE5EE] bg-white text-[#182B43] hover:border-[#008F78]"
+                  }`}
+                >
+                  {sharingLiveLoc ? "Đang bật GPS trực tiếp" : "Bật chia sẻ vị trí"}
+                </button>
+              </div>
+
+              {liveLocError && (
+                <p className="text-[11px] font-medium text-rose-600">{liveLocError}</p>
+              )}
+
+              <div className="grid grid-cols-1 gap-1.5 text-xs text-[#475569]">
+                <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 border border-[#E2EAF2]">
+                  <span>Bạn → {pickupName}:</span>
+                  <strong className={myLiveLoc && myLiveLoc.distanceToPickup <= 200 ? "text-[#008F78]" : "text-[#182B43]"}>
+                    {myLiveLoc
+                      ? `${myLiveLoc.distanceToPickup} m ${myLiveLoc.distanceToPickup <= 200 ? "(≤ 200m ✓)" : ""}`
+                      : "Chưa bật"}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 border border-[#E2EAF2]">
+                  <span>Bạn đồng hành → {pickupName}:</span>
+                  <strong className={peerLiveLoc && peerLiveLoc.distanceToPickup <= 200 ? "text-[#008F78]" : "text-[#182B43]"}>
+                    {peerLiveLoc
+                      ? `${peerLiveLoc.distanceToPickup} m ${peerLiveLoc.distanceToPickup <= 200 ? "(≤ 200m ✓)" : ""}`
+                      : "Đang chờ đối phương bật"}
+                  </strong>
+                </div>
+                {myLiveLoc && peerLiveLoc && (
+                  <div className="flex items-center justify-between rounded-lg bg-[#DDF5EF] px-2.5 py-1.5 font-semibold text-[#008F78]">
+                    <span>Khoảng cách giữa 2 bạn:</span>
+                    <strong>
+                      {Math.round(
+                        calculateHaversineDistanceMeters(
+                          myLiveLoc.lat,
+                          myLiveLoc.lng,
+                          peerLiveLoc.lat,
+                          peerLiveLoc.lng
+                        )
+                      )}{" "}
+                      m
+                    </strong>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {matchStatus === "CHATTING" && (
             <div className="space-y-1.5">
               <Button

@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   FileWarning,
   KeyRound,
@@ -31,6 +32,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { expireOverdueOpenRides } from "@/lib/services/rides";
+import { downloadCsvReport } from "@/lib/utils/csv-export";
 import {
   changePersonalPassword,
   signOut,
@@ -225,9 +228,11 @@ export function AdminDashboard({
   const [userFilter, setUserFilter] =
     useState<UserStatusFilter>("LOCKED_OR_BANNED");
   const [userQuery, setUserQuery] = useState("");
+  const [exportPeriod, setExportPeriod] = useState<"WEEK" | "MONTH" | "ALL">("WEEK");
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
+    await expireOverdueOpenRides();
     const res = await fetchAdminDashboardData();
     if (res.ok && res.data) {
       setData(res.data);
@@ -663,6 +668,149 @@ export function AdminDashboard({
           {/* ==================== VIEW 1: OVERVIEW & ANALYTICS ==================== */}
           {section === "OVERVIEW" && (
             <>
+              {/* Xuất báo cáo Excel/CSV theo tuần / tháng */}
+              <Card className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border-[#E2EAF2] p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#182B43]">
+                    <Download className="h-4 w-4 text-[#008F78]" />
+                    Xuất báo cáo Excel / CSV:
+                  </span>
+                  <div className="inline-flex rounded-[10px] border border-[#DCE5EE] bg-[#F2F6FA] p-0.5 text-xs">
+                    {(
+                      [
+                        { id: "WEEK", label: "Tuần này (7 ngày)" },
+                        { id: "MONTH", label: "Tháng này (30 ngày)" },
+                        { id: "ALL", label: "Tất cả" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setExportPeriod(opt.id)}
+                        className={`rounded-[8px] px-2.5 py-1 font-semibold transition-colors ${
+                          exportPeriod === opt.id
+                            ? "bg-white text-[#008F78] shadow-xs"
+                            : "text-[#60758A] hover:text-[#182B43]"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => {
+                      const cutoff =
+                        exportPeriod === "WEEK"
+                          ? Date.now() - 7 * 86_400_000
+                          : exportPeriod === "MONTH"
+                            ? Date.now() - 30 * 86_400_000
+                            : 0;
+                      const rows = (data?.trips || [])
+                        .filter((t) => !cutoff || new Date(t.created_at).getTime() >= cutoff)
+                        .map((t, i) => [
+                          i + 1,
+                          t.id,
+                          t.driver_name,
+                          t.passenger_name,
+                          t.origin_name,
+                          t.dest_name,
+                          t.match_status,
+                          t.cancel_reason || "",
+                          new Date(t.created_at).toLocaleString("vi-VN"),
+                        ]);
+                      downloadCsvReport(
+                        `ktxgo_chuyen_di_${exportPeriod.toLowerCase()}.csv`,
+                        ["STT", "Mã chuyến", "Chủ xe", "Người đi cùng", "Điểm đón", "Điểm trả", "Trạng thái", "Mức hủy", "Thời gian tạo"],
+                        rows
+                      );
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#008F78]" />
+                    Chuyến đi
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => {
+                      const cutoff =
+                        exportPeriod === "WEEK"
+                          ? Date.now() - 7 * 86_400_000
+                          : exportPeriod === "MONTH"
+                            ? Date.now() - 30 * 86_400_000
+                            : 0;
+                      const rows = (data?.reports || [])
+                        .filter((r) => !cutoff || new Date(r.created_at).getTime() >= cutoff)
+                        .map((r, i) => [
+                          i + 1,
+                          r.reporter_name,
+                          r.reporter_email,
+                          r.reporter_university,
+                          r.accused_user_name || "",
+                          r.reason,
+                          r.admin_resolution || "Chờ xử lý",
+                          new Date(r.created_at).toLocaleString("vi-VN"),
+                        ]);
+                      downloadCsvReport(
+                        `ktxgo_vi_pham_su_co_${exportPeriod.toLowerCase()}.csv`,
+                        ["STT", "Người báo cáo", "Email", "Trường", "Người bị báo cáo", "Lý do", "Kết quả xử lý", "Thời gian"],
+                        rows
+                      );
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#C8434A]" />
+                    Sự cố &amp; Vi phạm
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    onClick={() => {
+                      const cutoff =
+                        exportPeriod === "WEEK"
+                          ? Date.now() - 7 * 86_400_000
+                          : exportPeriod === "MONTH"
+                            ? Date.now() - 30 * 86_400_000
+                            : 0;
+                      const rows = (data?.users || [])
+                        .filter(
+                          (u) =>
+                            u.is_verified_student &&
+                            (!cutoff || new Date(u.created_at).getTime() >= cutoff)
+                        )
+                        .map((u, i) => [
+                          i + 1,
+                          u.full_name,
+                          u.student_email,
+                          u.university,
+                          u.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A",
+                          u.gender === "NU" ? "Nữ" : u.gender === "NAM" ? "Nam" : "Khác",
+                          u.license_plate ? `${u.vehicle_desc || "Xe máy"} (${u.license_plate})` : "Chỉ đi cùng",
+                          u.trust_score,
+                          u.no_show_count,
+                          new Date(u.created_at).toLocaleString("vi-VN"),
+                        ]);
+                      downloadCsvReport(
+                        `ktxgo_sinh_vien_da_duyet_${exportPeriod.toLowerCase()}.csv`,
+                        ["STT", "Họ và tên", "Email .edu", "Trường", "Khu KTX", "Giới tính", "Xe đăng ký", "Điểm uy tín", "Số lần No-Show", "Ngày đăng ký"],
+                        rows
+                      );
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#008F78]" />
+                    Sinh viên đã duyệt
+                  </Button>
+                </div>
+              </Card>
+
               {/* 4 KPI Cards */}
               <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Card className="rounded-[16px] border-[#E2EAF2] p-5">

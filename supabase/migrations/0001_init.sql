@@ -66,7 +66,7 @@ create table if not exists public.rides (
   gender_filter text not null default 'ALL' check (gender_filter in ('ALL', 'SAME_GENDER')),
   has_extra_helmet boolean not null default false,
   note text,
-  status text not null default 'OPEN' check (status in ('OPEN', 'MATCHED', 'COMPLETED', 'CANCELLED')),
+  status text not null default 'OPEN' check (status in ('OPEN', 'MATCHED', 'COMPLETED', 'CANCELLED', 'EXPIRED')),
   created_at timestamptz not null default now()
 );
 
@@ -483,3 +483,36 @@ create table if not exists public.email_otps (
 
 create index if not exists idx_email_otps_email_created on public.email_otps (email, created_at desc);
 alter table public.email_otps enable row level security;
+
+-- 11. Tự động hết hạn các chuyến OPEN quá giờ khởi hành & hội thoại CHATTING quá 15 phút
+alter table public.rides drop constraint if exists rides_status_check;
+alter table public.rides add constraint rides_status_check
+  check (status in ('OPEN', 'MATCHED', 'COMPLETED', 'CANCELLED', 'EXPIRED'));
+
+create or replace function public.expire_overdue_rides()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer := 0;
+begin
+  update public.rides
+     set status = 'EXPIRED'
+   where status = 'OPEN'
+     and departure_time < now();
+  get diagnostics v_count = row_count;
+
+  update public.conversations c
+     set match_status = 'EXPIRED'
+    from public.rides r
+   where c.ride_id = r.id
+     and c.match_status = 'CHATTING'
+     and r.departure_time < now() - interval '15 minutes';
+
+  return v_count;
+end;
+$$;
+
+grant execute on function public.expire_overdue_rides() to authenticated;

@@ -28,6 +28,8 @@ interface LoadedChat {
   driverCheckinAt: string | null;
   passengerCheckinAt: string | null;
   pickupName: string;
+  pickupLat: number;
+  pickupLng: number;
   dropoffName: string;
   departureTime: string;
   shareToken: string | null;
@@ -71,6 +73,8 @@ function ChatContent() {
           driverCheckinAt: conv.driver_checkin_at,
           passengerCheckinAt: conv.passenger_checkin_at,
           pickupName: pickup?.name || "Điểm đón",
+          pickupLat: pickup?.lat ?? 10.8781,
+          pickupLng: pickup?.lng ?? 106.8065,
           dropoffName: dropoff?.name || "Điểm đến",
           departureTime: ride?.departure_time || new Date().toISOString(),
           shareToken: conv.share_token,
@@ -97,7 +101,7 @@ function ChatContent() {
           driver_checkin_at, passenger_checkin_at,
           share_token,
           ride:rides!inner(departure_time),
-          pickup:hotspots!conversations_pickup_hotspot_id_fkey(name),
+          pickup:hotspots!conversations_pickup_hotspot_id_fkey(name, lat, lng),
           dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name)
         `
         )
@@ -117,7 +121,7 @@ function ChatContent() {
         .order("created_at", { ascending: true });
 
       const ride = conv.ride as unknown as { departure_time: string };
-      const pickup = conv.pickup as unknown as { name: string };
+      const pickup = conv.pickup as unknown as { name: string; lat: number; lng: number };
       const dropoff = conv.dropoff as unknown as { name: string };
 
       setData({
@@ -132,6 +136,8 @@ function ChatContent() {
         driverCheckinAt: conv.driver_checkin_at,
         passengerCheckinAt: conv.passenger_checkin_at,
         pickupName: pickup.name,
+        pickupLat: pickup.lat,
+        pickupLng: pickup.lng,
         dropoffName: dropoff.name,
         departureTime: ride.departure_time,
         shareToken: conv.share_token,
@@ -178,6 +184,8 @@ function ChatContent() {
       initialDriverCheckinAt={data.driverCheckinAt}
       initialPassengerCheckinAt={data.passengerCheckinAt}
       pickupName={data.pickupName}
+      pickupLat={data.pickupLat}
+      pickupLng={data.pickupLng}
       dropoffName={data.dropoffName}
       departureTime={data.departureTime}
       shareToken={data.shareToken}
