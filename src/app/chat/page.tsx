@@ -114,11 +114,11 @@ function ChatContent() {
         return;
       }
 
-      const { data: conv } = await supabase
+      const { data: convData, error: convErr } = await supabase
         .from("conversations")
         .select(
           `
-          id, driver_id, passenger_id, match_status,
+          id, driver_id, passenger_id, pickup_hotspot_id, dropoff_hotspot_id, match_status,
           driver_confirmed_at, passenger_confirmed_at,
           driver_checkin_at, passenger_checkin_at,
           share_token,
@@ -130,10 +130,70 @@ function ChatContent() {
         `
         )
         .eq("id", id)
-        .single();
+        .maybeSingle();
+
+      type ConvQueryRow = {
+        id: string;
+        driver_id: string;
+        passenger_id: string;
+        match_status: string;
+        driver_confirmed_at: string | null;
+        passenger_confirmed_at: string | null;
+        driver_checkin_at: string | null;
+        passenger_checkin_at: string | null;
+        share_token: string | null;
+        ride: unknown;
+        pickup: unknown;
+        dropoff: unknown;
+        driver: unknown;
+        passenger: unknown;
+      };
+
+      let conv = convData as ConvQueryRow | null;
+
+      // Fallback an toàn nếu FK join hoặc cột avatar_url trên DB cũ bị lỗi
+      if (!conv && convErr) {
+        const { data: basicConv } = await supabase
+          .from("conversations")
+          .select(
+            "id, ride_id, driver_id, passenger_id, pickup_hotspot_id, dropoff_hotspot_id, match_status, driver_confirmed_at, passenger_confirmed_at, driver_checkin_at, passenger_checkin_at, share_token"
+          )
+          .eq("id", id)
+          .maybeSingle();
+
+        if (basicConv) {
+          const [{ data: rideRow }, { data: profRows }] = await Promise.all([
+            supabase
+              .from("rides")
+              .select("departure_time")
+              .eq("id", basicConv.ride_id)
+              .maybeSingle(),
+            supabase
+              .from("profiles")
+              .select("id, full_name")
+              .in("id", [basicConv.driver_id, basicConv.passenger_id]),
+          ]);
+          const pSeed = HOTSPOTS_SEED.find((h) => h.id === basicConv.pickup_hotspot_id);
+          const dSeed = HOTSPOTS_SEED.find((h) => h.id === basicConv.dropoff_hotspot_id);
+          const driverRow = profRows?.find((p) => p.id === basicConv.driver_id);
+          const passengerRow = profRows?.find((p) => p.id === basicConv.passenger_id);
+          conv = {
+            ...basicConv,
+            ride: { departure_time: rideRow?.departure_time || new Date().toISOString() },
+            pickup: {
+              name: pSeed?.name || "Điểm đón",
+              lat: pSeed?.lat ?? 10.8781,
+              lng: pSeed?.lng ?? 106.8065,
+            },
+            dropoff: { name: dSeed?.name || "Điểm đến" },
+            driver: { full_name: driverRow?.full_name || "Chủ xe", avatar_url: null },
+            passenger: { full_name: passengerRow?.full_name || "Bạn đi nhờ", avatar_url: null },
+          };
+        }
+      }
 
       if (!conv) {
-        setError("Không tìm thấy cuộc hội thoại.");
+        setError(convErr?.message || "Không tìm thấy cuộc hội thoại.");
         return;
       }
 

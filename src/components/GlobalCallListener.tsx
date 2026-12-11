@@ -38,6 +38,18 @@ export function GlobalCallListener() {
     incomingRef.current = incomingCall;
   }, [incomingCall]);
 
+  // Tự ẩn popup nếu user đã điều hướng vào đúng phòng chat đó
+  useEffect(() => {
+    if (!incomingCall || !pathname?.includes("/chat")) return;
+    if (
+      typeof window !== "undefined" &&
+      window.location.search.includes(incomingCall.conversationId)
+    ) {
+      stopRingtone();
+      setIncomingCall(null);
+    }
+  }, [pathname, incomingCall]);
+
   // Theo dõi user hiện tại và đăng ký thiết bị trên mọi trang
   useEffect(() => {
     const localUid = getBrowserSessionUid();
