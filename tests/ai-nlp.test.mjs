@@ -68,3 +68,20 @@ test("Spacing typo 'na o' normalizes to 'nao' and hour range is parsed", () => {
   assert.equal(parsed.hourStart, 7);
   assert.equal(parsed.hourEnd, 9);
 });
+
+test("Abbreviated & Telex-typo query 'tu dh cntt den nhan van cos dang co xhuyen nao khong' triggers FIND_RIDE", () => {
+  const query = "tu dh cntt den nhan van cos dang co xhuyen nao khong";
+  const parsed = parseRideIntent(query);
+  assert.equal(parsed.intent, "FIND_RIDE");
+  assert.equal(parsed.originHotspotId, 7);
+  assert.equal(parsed.destHotspotId, 8);
+  assert.notEqual(matchKtxGoKnowledgeBase(query)?.id, "no_show");
+
+  const shortQuery = "kb qua bk chieu nay co ai k";
+  const parsedShort = parseRideIntent(shortQuery);
+  assert.equal(parsedShort.intent, "FIND_RIDE");
+  assert.equal(parsedShort.originHotspotId, 1);
+  assert.equal(parsedShort.destHotspotId, 5);
+  assert.equal(parsedShort.timeOfDay, "afternoon");
+  assert.equal(parsedShort.dayOffset, 0);
+});

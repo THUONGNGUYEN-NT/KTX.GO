@@ -4,14 +4,25 @@ import type { Hotspot } from "@/types/database";
 const SLANG_AND_ABBR_MAP: Record<string, string> = {
   ko: "khong",
   k: "khong",
+  kh: "khong",
+  kg: "khong",
+  khg: "khong",
   hk: "khong",
+  hok: "khong",
+  hem: "khong",
+  k0: "khong",
+  khon: "khong",
   dc: "duoc",
+  dduoc: "duoc",
   dk: "dang ky",
   dky: "dang ky",
   bn: "bao nhieu",
   ntn: "nhu the nao",
   sv: "sinh vien",
   ktx: "ky tuc xa",
+  ktxa: "ky tuc xa khu a",
+  ktxb: "ky tuc xa khu b",
+  dh: "dai hoc",
   gplx: "giay phep lai xe",
   bh: "bao hiem",
   tnds: "trach nhiem dan su",
@@ -24,25 +35,79 @@ const SLANG_AND_ABBR_MAP: Record<string, string> = {
   ka: "khu a",
   khua: "khu a",
   bk: "bach khoa",
+  hcmut: "bach khoa",
   uit: "cong nghe thong tin uit",
   cntt: "cong nghe thong tin uit",
   ussh: "nhan van ussh",
   nv: "nhan van",
+  khxh: "nhan van ussh",
+  khxhnv: "nhan van ussh",
   hcmus: "khoa hoc tu nhien",
   khtn: "khoa hoc tu nhien",
   iu: "quoc te iu",
+  hcmiu: "quoc te iu",
   uel: "kinh te luat uel",
   ktl: "kinh te luat uel",
   uhs: "khoa hoc suc khoe uhs",
+  khsk: "khoa hoc suc khoe uhs",
   gdqp: "giao duc quoc phong quan su",
   nvh: "nha van hoa",
+  nvhsv: "nha van hoa",
   tvtt: "thu vien trung tam",
   iec: "khoi nghiep iec",
   gpss: "gps",
   chekc: "check",
   chueyn: "chuyen",
   chuyeen: "chuyen",
+  xhuyen: "chuyen",
+  chuyens: "chuyen",
+  chuyenf: "chuyen",
+  chyen: "chuyen",
   huyy: "huy",
+  cos: "co",
+  dangs: "dang",
+  ddang: "dang",
+  ddi: "di",
+  dif: "di",
+  dis: "di",
+  dii: "di",
+  ddeen: "den",
+  dens: "den",
+  denf: "den",
+  tuwf: "tu",
+  tuf: "tu",
+  tus: "tu",
+  naof: "nao",
+  nafo: "nao",
+  naos: "nao",
+  muoosn: "muon",
+  muons: "muon",
+  muonf: "muon",
+  timf: "tim",
+  tims: "tim",
+  chieuf: "chieu",
+  chieeuf: "chieu",
+  chieus: "chieu",
+  sangf: "sang",
+  sangs: "sang",
+  tois: "toi",
+  toif: "toi",
+  mays: "may",
+  giowf: "gio",
+  giof: "gio",
+  veef: "ve",
+  vef: "ve",
+  ves: "ve",
+  bjo: "bay gio",
+  vs: "voi",
+  cx: "cung",
+  cg: "cung",
+  mn: "moi nguoi",
+  mng: "moi nguoi",
+  ng: "nguoi",
+  tks: "cam on",
+  thanks: "cam on",
+  ty: "cam on",
   noshow: "no show",
   cunggioi: "cung gioi",
 };
@@ -429,7 +494,13 @@ function findHotspotsInText(normText: string, hotspots: Hotspot[]): Array<{ id: 
     for (const alias of aliases) {
       const na = normalizeVietnamese(alias);
       if (!na || na.length < 2) continue;
-      const idx = normText.indexOf(na);
+      let idx = -1;
+      if (na.length <= 3) {
+        const m = normText.match(new RegExp(`\\b${na}\\b`));
+        if (m && m.index !== undefined) idx = m.index;
+      } else {
+        idx = normText.indexOf(na);
+      }
       if (idx !== -1 && (earliestIdx === -1 || idx < earliestIdx)) {
         earliestIdx = idx;
       }
@@ -482,7 +553,7 @@ export function parseRideIntent(
   if (!norm) return { intent: "QA" };
 
   if (
-    /^(hi|hello|hey|alo|chao|xin chao|chao ban|chao ad|chao bot|chao tro ly|chao ktxgo|hello ban|hi ban|hi tro ly|good morning|good afternoon|good evening)$/.test(
+    /^(hi|hello|hey|alo|chao|xin chao|chao ban|chao ad|chao bot|chao tro ly|chao ktxgo|hello ban|hi ban|hi tro ly|good morning|good afternoon|good evening|cam on|cam on ban|ok|oke|okela)$/.test(
       norm
     )
   ) {
@@ -563,16 +634,22 @@ export function parseRideIntent(
     );
 
   const { hourStart, hourEnd } = extractHourRange(norm);
-  if (!isRegQuestion && (hasRideVerb || hits.length >= 2 || hourStart !== undefined)) {
-    let timeOfDay: "morning" | "afternoon" | "evening" | undefined;
-    if (/(sang|trua)/.test(norm)) timeOfDay = "morning";
-    else if (/chieu/.test(norm)) timeOfDay = "afternoon";
-    else if (/(toi|dem)/.test(norm)) timeOfDay = "evening";
+  let timeOfDay: "morning" | "afternoon" | "evening" | undefined;
+  if (/(sang|trua)/.test(norm)) timeOfDay = "morning";
+  else if (/chieu/.test(norm)) timeOfDay = "afternoon";
+  else if (/(toi|dem)/.test(norm)) timeOfDay = "evening";
 
-    let dayOffset: 0 | 1 | undefined;
-    if (/(hom nay|chieu nay|sang nay|toi nay|bay gio)/.test(norm)) dayOffset = 0;
-    else if (/(ngay mai|mai)/.test(norm)) dayOffset = 1;
+  let dayOffset: 0 | 1 | undefined;
+  if (/(hom nay|chieu nay|sang nay|toi nay|bay gio)/.test(norm)) dayOffset = 0;
+  else if (/(ngay mai|mai)/.test(norm)) dayOffset = 1;
 
+  if (
+    !isRegQuestion &&
+    (hasRideVerb ||
+      hits.length >= 2 ||
+      hourStart !== undefined ||
+      (hits.length >= 1 && (timeOfDay !== undefined || dayOffset !== undefined)))
+  ) {
     return {
       intent: "FIND_RIDE",
       originHotspotId,
