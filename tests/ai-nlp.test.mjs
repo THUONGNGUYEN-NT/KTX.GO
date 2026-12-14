@@ -96,6 +96,14 @@ test("Distance queries return DISTANCE intent instead of FIND_RIDE", () => {
   assert.equal(q2.intent, "DISTANCE");
   assert.equal(q2.originHotspotId, 1);
   assert.equal(q2.destHotspotId, 7);
+
+  const q3 = parseRideIntent("đi từ khu A sang khu B bao nhiêu cây");
+  assert.equal(q3.intent, "DISTANCE");
+  assert.equal(q3.originHotspotId, 3);
+  assert.equal(q3.destHotspotId, 1);
+
+  const q4 = parseRideIntent("hiện tại có ai cho đi ké được hong");
+  assert.equal(q4.intent, "FIND_RIDE");
 });
 
 test("All 5 suggested prompt buttons route to their expected intents", () => {

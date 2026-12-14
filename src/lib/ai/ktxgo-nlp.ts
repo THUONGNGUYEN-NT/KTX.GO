@@ -601,7 +601,7 @@ export function parseRideIntent(
 
   // 3b. Hỏi khoảng cách / thời gian di chuyển giữa 2 điểm
   if (
-    /\b(bao nhieu km|may km|bao xa|khoang cach|cach nhau|bao nhieu met|may cay|mat bao lau|may phut)\b/.test(
+    /\b(bao nhieu km|may km|bao nhieu cay so|bao nhieu cay|may cay so|may cay|bao xa|khoang cach|cach nhau|bao nhieu met|bao nhieu m|mat bao lau|may phut)\b/.test(
       norm
     )
   ) {
@@ -629,17 +629,22 @@ export function parseRideIntent(
     return { intent: "LIVE_STATS" };
   }
 
-  // 6. Ý định ĐĂNG CHUYẾN
+  // 6. Ý định ĐĂNG CHUYẾN (tránh nhầm câu hỏi "có ai cho đi ké được hong" thành đăng chuyến)
+  const isAskingSomeoneElse =
+    /(co ai|ai cho|cho em|cho minh|cho toi|duoc khong|duoc hong|duoc ko)/.test(norm);
   const wantsPost =
-    /(dang chuyen|dang tin|tao chuyen|cho di nho|cho di ke|dang bai)/.test(norm) &&
-    !/(dieu kien|quy dinh|quy che|co duoc|phai lam sao)/.test(norm);
+    /(dang chuyen|dang tin|tao chuyen|dang bai|muon cho di nho|muon cho di ke|dang ky chu xe)/.test(
+      norm
+    ) &&
+    !isAskingSomeoneElse &&
+    !/(dieu kien|quy dinh|quy che|phai lam sao)/.test(norm);
   if (wantsPost) {
     return { intent: "POST_RIDE" };
   }
 
   // 7. Ý định TÌM CHUYẾN theo tuyến / khung giờ
   const hasRideVerb =
-    /(tim chuyen|tim xe|co chuyen|co xe|ai di|chuyen nao|di nho|di ke|cho em di|muon di|muon den|muon toi|muon qua|can di|can den|can qua|can tim|goi y chuyen|khung gio|luc \d|tu \d+h|tu .* (di|den|qua|toi))/.test(
+    /(tim chuyen|tim xe|co chuyen|co xe|ai di|co ai|chuyen nao|di nho|di ke|cho di ke|cho di nho|cho em di|muon di|muon den|muon toi|muon qua|can di|can den|can qua|can tim|goi y chuyen|khung gio|luc \d|tu \d+h|tu .* (di|den|qua|toi))/.test(
       norm
     );
   const isRegQuestion =
