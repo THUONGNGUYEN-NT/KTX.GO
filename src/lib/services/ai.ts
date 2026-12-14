@@ -229,12 +229,12 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
     const liveMatches = res.ok && res.data ? res.data : [];
 
     const explanation =
-      `Khi bạn đi từ **${originName}** đến **${destName}**, hệ thống KTXGo cho phép ghép với cả 3 nhóm Chủ xe sau:\n` +
-      `1. **Khớp chính xác:** Chủ xe đi đúng tuyến ${originName} → ${destName}.\n` +
-      `2. **Cùng điểm đón, xuống dọc đường:** Chủ xe xuất phát từ ${originName}, đi ngang qua ${destName} rồi tới các điểm xa hơn trong Làng Đại học (VD: ĐH Bách Khoa, ĐH CNTT, KHTN, Nhân văn, Quốc tế, Nhà Văn hóa SV, Thư viện Trung tâm...).\n` +
-      `3. **Đón dọc đường & trả dọc đường:** Chủ xe xuất phát từ khu vực lân cận (VD: Cụm tòa C-D KTX Khu B) có chọn ${originName} và ${destName} trên lộ trình.\n\n` +
+      `Khi bạn đi từ ${originName} đến ${destName}, hệ thống KTXGo cho phép ghép với cả 3 nhóm Chủ xe sau:\n` +
+      `1. Khớp chính xác: Chủ xe đi đúng tuyến ${originName} → ${destName}.\n` +
+      `2. Cùng điểm đón, xuống dọc đường: Chủ xe xuất phát từ ${originName}, đi ngang qua ${destName} rồi tới các điểm xa hơn trong Làng Đại học (VD: ĐH Bách Khoa, ĐH CNTT, KHTN, Nhân văn, Quốc tế, Nhà Văn hóa SV, Thư viện Trung tâm...).\n` +
+      `3. Đón dọc đường & trả dọc đường: Chủ xe xuất phát từ khu vực lân cận (VD: Cụm tòa C-D KTX Khu B) có chọn ${originName} và ${destName} trên lộ trình.\n\n` +
       (liveMatches.length > 0
-        ? `Hiện tại đang có **${liveMatches.length} tin đăng** phù hợp để bạn ghép ngay bên dưới:`
+        ? `Hiện tại đang có ${liveMatches.length} tin đăng phù hợp để bạn ghép ngay bên dưới:`
         : `Hiện chưa có tin mở đúng tuyến này trên bảng tin, bạn có thể theo dõi trên Bảng tin Tìm chuyến.`);
 
     return {
@@ -263,10 +263,9 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
     return {
       source: "local",
       answer:
-        `Khoảng cách từ **${origin.name}** đến **${dest.name}**:\n` +
-        `• Đường chim bay (GPS): khoảng **${airKm.toFixed(2)} km** (${Math.round(airKm * 1000)} m)\n` +
-        `• Ước tính đường bộ nội khu: khoảng **${roadKm.toFixed(2)} km** (~**${etaMinutes} phút** đi xe máy).\n\n` +
-        `Nếu bạn muốn tìm người đi chung tuyến này, hãy nhắn: *"Tìm chuyến từ ${origin.name} đến ${dest.name}"*.`,
+        `Khoảng cách từ ${origin.name} đến ${dest.name}:\n` +
+        `• Đường chim bay (GPS): khoảng ${airKm.toFixed(2)} km (${Math.round(airKm * 1000)} m)\n` +
+        `• Ước tính đường bộ nội khu: khoảng ${roadKm.toFixed(2)} km (~${etaMinutes} phút đi xe máy).`,
     };
   }
 
@@ -295,7 +294,7 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
       if (sug) {
         return {
           source: "local",
-          answer: `Khoảng giá xăng gợi ý cho tuyến ${originName} → ${destName} là **${sug.suggested_fee_min.toLocaleString("vi-VN")}đ – ${sug.suggested_fee_max.toLocaleString("vi-VN")}đ** (Chủ xe cũng có thể chọn 0đ Miễn phí).`,
+          answer: `Khoảng giá xăng gợi ý cho tuyến ${originName} → ${destName} là ${sug.suggested_fee_min.toLocaleString("vi-VN")}đ – ${sug.suggested_fee_max.toLocaleString("vi-VN")}đ (Chủ xe cũng có thể chọn 0đ Miễn phí).`,
         };
       }
     }
@@ -330,7 +329,7 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
         : "Đang hoạt động bình thường";
     return {
       source: "local",
-      answer: `Thông tin tài khoản **${prof.full_name}**:\n• Trạng thái: ${lockInfo}\n• Xác thực: ${prof.is_verified_student ? "Đã duyệt" : "Chờ duyệt"}\n• Điểm Uy Tín: **${prof.trust_score}/5.0**\n• Vai trò Chủ xe: ${prof.license_plate ? `Đã đăng ký (${prof.license_plate})` : "Chưa đăng ký xe"}`,
+      answer: `Thông tin tài khoản ${prof.full_name}:\n• Trạng thái: ${lockInfo}\n• Xác thực: ${prof.is_verified_student ? "Đã duyệt" : "Chờ duyệt"}\n• Điểm Uy Tín: ${prof.trust_score}/5.0\n• Vai trò Chủ xe: ${prof.license_plate ? `Đã đăng ký (${prof.license_plate})` : "Chưa đăng ký xe"}`,
       actionTab: { label: "Mở trang Hồ sơ", tab: "PROFILE" },
     };
   }
@@ -344,7 +343,7 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
       source: "local",
       answer:
         openRides.length > 0
-          ? `Hiện tại hệ thống đang có **${openRides.length} chuyến đi đang mở** (${freeCount} chuyến 0đ miễn phí, ${helmetCount} chuyến có sẵn mũ bảo hiểm phụ). Dưới đây là các chuyến gần nhất:`
+          ? `Hiện tại hệ thống đang có ${openRides.length} chuyến đi đang mở (${freeCount} chuyến 0đ miễn phí, ${helmetCount} chuyến có sẵn mũ bảo hiểm phụ). Dưới đây là các chuyến gần nhất:`
           : "Hiện tại chưa có chuyến đi nào đang mở trên bảng tin.",
       matchedRides: openRides.slice(0, 4),
       actionTab: { label: "Mở Bảng tin Tìm chuyến", tab: "FEED" },
@@ -447,7 +446,10 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
       data?.answer &&
       data.answer !== "Không có phản hồi."
     ) {
-      return { answer: data.answer, source: "nvidia" };
+      const cleanAnswer = String(data.answer)
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/\*([^*]+)\*/g, "$1");
+      return { answer: cleanAnswer, source: "nvidia" };
     }
   } catch {
     // Fallback to built-in KTXGo guide
