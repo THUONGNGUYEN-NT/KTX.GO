@@ -1,4 +1,4 @@
-export type KtxThemeId = "campus-teal" | "ocean-blue" | "deep-blue" | "dark-night";
+export type KtxThemeId = "deep-blue" | "campus-teal" | "dark-night";
 
 export interface KtxThemeOption {
   id: KtxThemeId;
@@ -19,29 +19,6 @@ export const KTX_THEME_STORAGE_KEY = "ktxgo_theme";
 
 export const KTX_THEMES: KtxThemeOption[] = [
   {
-    id: "campus-teal",
-    name: "Campus Teal",
-    primary: "#2F8F7B",
-    secondary: "#65B9A5",
-    mint: "#DFF2EE",
-    bg: "#F2F8F7",
-    surface: "#FFFFFF",
-    text: "#20343B",
-    border: "#DCEAE6",
-  },
-  {
-    id: "ocean-blue",
-    name: "Ocean Blue",
-    primary: "#1D4ED8",
-    secondary: "#3B82F6",
-    mint: "#DBEAFE",
-    bg: "#EFF6FF",
-    surface: "#FFFFFF",
-    text: "#0F172A",
-    mutedText: "#475569",
-    border: "#BFDBFE",
-  },
-  {
     id: "deep-blue",
     name: "Deep Blue",
     primary: "#1264A3",
@@ -53,6 +30,17 @@ export const KTX_THEMES: KtxThemeOption[] = [
     text: "#0F2537",
     mutedText: "#4A657C",
     border: "#C7DCEE",
+  },
+  {
+    id: "campus-teal",
+    name: "Campus Teal",
+    primary: "#2F8F7B",
+    secondary: "#65B9A5",
+    mint: "#DFF2EE",
+    bg: "#F2F8F7",
+    surface: "#FFFFFF",
+    text: "#20343B",
+    border: "#DCEAE6",
   },
   {
     id: "dark-night",
@@ -71,18 +59,15 @@ export const KTX_THEMES: KtxThemeOption[] = [
 ];
 
 export function getSavedTheme(): KtxThemeId {
-  if (typeof window === "undefined") return "campus-teal";
+  if (typeof window === "undefined") return "deep-blue";
   const saved = window.localStorage.getItem(KTX_THEME_STORAGE_KEY);
   if (saved === "dark-night" || saved === "midnight") {
     return "dark-night";
   }
-  if (saved === "deep-blue") {
-    return "deep-blue";
+  if (saved === "campus-teal") {
+    return "campus-teal";
   }
-  if (saved === "ocean-blue" || saved === "trust-blue") {
-    return "ocean-blue";
-  }
-  return "campus-teal";
+  return "deep-blue";
 }
 
 export function applyTheme(themeId: KtxThemeId) {

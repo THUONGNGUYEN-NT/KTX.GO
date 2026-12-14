@@ -1,36 +1,6 @@
 @import "tailwindcss";
 
 :root,
-[data-theme="campus-teal"] {
-  --ktx-primary: #2f8f7b;
-  --ktx-primary-dark: #257564;
-  --ktx-secondary: #65b9a5;
-  --ktx-mint: #dff2ee;
-  --ktx-bg: #f2f8f7;
-  --ktx-surface: #ffffff;
-  --ktx-surface-2: #f7fbfa;
-  --ktx-navy: #20343b;
-  --ktx-text-muted: #526a73;
-  --ktx-accent: #f4b942;
-  --ktx-danger: #e76f75;
-  --ktx-border: #dceae6;
-}
-
-[data-theme="ocean-blue"] {
-  --ktx-primary: #1d4ed8;
-  --ktx-primary-dark: #1e40af;
-  --ktx-secondary: #3b82f6;
-  --ktx-mint: #dbeafe;
-  --ktx-bg: #eff6ff;
-  --ktx-surface: #ffffff;
-  --ktx-surface-2: #f8fafc;
-  --ktx-navy: #0f172a;
-  --ktx-text-muted: #475569;
-  --ktx-accent: #f59e0b;
-  --ktx-danger: #dc2626;
-  --ktx-border: #bfdbfe;
-}
-
 [data-theme="deep-blue"] {
   --ktx-primary: #1264a3;
   --ktx-primary-dark: #0e4f82;
@@ -44,6 +14,21 @@
   --ktx-accent: #f4b942;
   --ktx-danger: #dc2626;
   --ktx-border: #c7dcee;
+}
+
+[data-theme="campus-teal"] {
+  --ktx-primary: #2f8f7b;
+  --ktx-primary-dark: #257564;
+  --ktx-secondary: #65b9a5;
+  --ktx-mint: #dff2ee;
+  --ktx-bg: #f2f8f7;
+  --ktx-surface: #ffffff;
+  --ktx-surface-2: #f7fbfa;
+  --ktx-navy: #20343b;
+  --ktx-text-muted: #526a73;
+  --ktx-accent: #f4b942;
+  --ktx-danger: #e76f75;
+  --ktx-border: #dceae6;
 }
 
 [data-theme="dark-night"] {
