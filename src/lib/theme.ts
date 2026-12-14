@@ -1,4 +1,4 @@
-export type KtxThemeId = "campus-teal" | "ocean-blue" | "dark-night";
+export type KtxThemeId = "campus-teal" | "ocean-blue" | "deep-blue" | "dark-night";
 
 export interface KtxThemeOption {
   id: KtxThemeId;
@@ -42,6 +42,19 @@ export const KTX_THEMES: KtxThemeOption[] = [
     border: "#BFDBFE",
   },
   {
+    id: "deep-blue",
+    name: "Deep Blue",
+    primary: "#1264A3",
+    secondary: "#2D82C4",
+    mint: "#E0EEF9",
+    bg: "#F2F7FB",
+    surface: "#FFFFFF",
+    surface2: "#F7FAFD",
+    text: "#0F2537",
+    mutedText: "#4A657C",
+    border: "#C7DCEE",
+  },
+  {
     id: "dark-night",
     name: "Deep Ocean",
     primary: "#4C9C91",
@@ -62,6 +75,9 @@ export function getSavedTheme(): KtxThemeId {
   const saved = window.localStorage.getItem(KTX_THEME_STORAGE_KEY);
   if (saved === "dark-night" || saved === "midnight") {
     return "dark-night";
+  }
+  if (saved === "deep-blue") {
+    return "deep-blue";
   }
   if (saved === "ocean-blue" || saved === "trust-blue") {
     return "ocean-blue";

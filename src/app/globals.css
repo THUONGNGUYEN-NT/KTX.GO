@@ -31,6 +31,21 @@
   --ktx-border: #bfdbfe;
 }
 
+[data-theme="deep-blue"] {
+  --ktx-primary: #1264a3;
+  --ktx-primary-dark: #0e4f82;
+  --ktx-secondary: #2d82c4;
+  --ktx-mint: #e0eef9;
+  --ktx-bg: #f2f7fb;
+  --ktx-surface: #ffffff;
+  --ktx-surface-2: #f7fafd;
+  --ktx-navy: #0f2537;
+  --ktx-text-muted: #4a657c;
+  --ktx-accent: #f4b942;
+  --ktx-danger: #dc2626;
+  --ktx-border: #c7dcee;
+}
+
 [data-theme="dark-night"] {
   --ktx-primary: #4c9c91;
   --ktx-primary-dark: #3d8278;
