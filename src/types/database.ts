@@ -21,11 +21,16 @@ export interface Profile {
   gender: Gender;
   role: UserRole;
   is_verified_student: boolean;
+  phone?: string | null;
   avatar_url?: string | null;
   student_card_url?: string | null;
   vehicle_doc_url?: string | null;
   license_plate: string | null;
   vehicle_desc: string | null;
+  vehicle_type?: string | null;
+  vehicle_color?: string | null;
+  vehicle_reg_number?: string | null;
+  driver_license_number?: string | null;
   driver_safety_pledged: boolean;
   tos_accepted_at: string | null;
   trust_score: number;

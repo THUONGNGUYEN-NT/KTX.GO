@@ -203,8 +203,71 @@ export async function signInWithPassword(
   };
 }
 
+export interface KtxSyncedUserInfo {
+  email: string;
+  fullName: string;
+  phone: string;
+  studentId: string;
+  university: string;
+  dormZone: DormZone;
+}
+
+export async function getKtxSyncedUserInfo(): Promise<KtxSyncedUserInfo> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    const prof = db.profiles.find((p) => p.id === localUid);
+    if (prof) {
+      return {
+        email: prof.student_email || "",
+        fullName: prof.full_name || "",
+        phone: prof.phone || "",
+        studentId: "",
+        university: prof.university || "",
+        dormZone: prof.dorm_zone || "KHU_B",
+      };
+    }
+  }
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return {
+      email: "",
+      fullName: "",
+      phone: "",
+      studentId: "",
+      university: "",
+      dormZone: "KHU_B",
+    };
+  }
+
+  const meta = (user.user_metadata || {}) as Record<string, unknown>;
+  const { data: prof } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const p = prof as Partial<Profile> | null;
+  const email = (p?.student_email || user.email || "").trim().toLowerCase();
+  const fullName = String(p?.full_name || meta.full_name || meta.name || "").trim();
+  const phone = String(
+    p?.phone || meta.phone || meta.phone_number || user.phone || ""
+  ).trim();
+  const studentId = String(meta.student_id || meta.mssv || "").trim();
+  const university = String(p?.university || meta.university || "").trim();
+  const dormRaw = String(p?.dorm_zone || meta.dorm_zone || "KHU_B").toUpperCase();
+  const dormZone: DormZone = dormRaw === "KHU_A" ? "KHU_A" : "KHU_B";
+
+  return { email, fullName, phone, studentId, university, dormZone };
+}
+
 export interface OnboardingInput {
   fullName: string;
+  phone?: string;
   studentId: string;
   university: string;
   dormZone: DormZone;
@@ -213,6 +276,10 @@ export interface OnboardingInput {
   isDriver: boolean;
   licensePlate?: string;
   vehicleDesc?: string;
+  vehicleType?: string;
+  vehicleColor?: string;
+  vehicleRegNumber?: string;
+  driverLicenseNumber?: string;
   driverSafetyPledged?: boolean;
   password?: string;
   studentCardUrl?: string | null;
@@ -233,18 +300,28 @@ export async function completeOnboarding(
     };
   }
 
+  const cleanPhone = input.phone?.trim() || "";
+  const vType = input.vehicleType?.trim() || "";
+  const vColor = input.vehicleColor?.trim() || "";
+  const effectiveVehicleDesc =
+    input.vehicleDesc?.trim() || [vType, vColor].filter(Boolean).join(" ").trim();
+  const vRegNo = input.vehicleRegNumber?.trim().toUpperCase() || "";
+  const gplxNo = input.driverLicenseNumber?.trim().toUpperCase() || "";
+
   const localUid = getBrowserSessionUid();
   if (localUid) {
     if (
       input.isDriver &&
       (!input.licensePlate?.trim() ||
-        !input.vehicleDesc?.trim() ||
+        !effectiveVehicleDesc ||
+        !vRegNo ||
+        !gplxNo ||
         !input.driverSafetyPledged)
     ) {
       return {
         ok: false,
         message:
-          "Chủ xe bắt buộc khai báo biển số, dòng xe và cam kết GPLX + Bảo hiểm TNDS.",
+          "Chủ xe bắt buộc khai báo loại xe, màu sắc, biển số xe, số giấy chứng nhận đăng ký xe, số giấy phép lái xe và cam kết an toàn.",
       };
     }
     const db = readBrowserDb();
@@ -256,6 +333,7 @@ export async function completeOnboarding(
     const newProf: Profile = {
       id: localUid,
       full_name: input.fullName.trim(),
+      phone: cleanPhone || null,
       student_email: email,
       student_id_hash: await hashStudentId(input.studentId),
       university: input.university.trim(),
@@ -267,7 +345,11 @@ export async function completeOnboarding(
       student_card_url: input.studentCardUrl || null,
       vehicle_doc_url: input.isDriver ? input.vehicleDocUrl || null : null,
       license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
-      vehicle_desc: input.isDriver ? input.vehicleDesc!.trim() : null,
+      vehicle_desc: input.isDriver ? effectiveVehicleDesc : null,
+      vehicle_type: input.isDriver ? vType || null : null,
+      vehicle_color: input.isDriver ? vColor || null : null,
+      vehicle_reg_number: input.isDriver ? vRegNo || null : null,
+      driver_license_number: input.isDriver ? gplxNo || null : null,
       driver_safety_pledged: input.isDriver ? Boolean(input.driverSafetyPledged) : false,
       tos_accepted_at: new Date().toISOString(),
       trust_score: 5.0,
@@ -302,10 +384,11 @@ export async function completeOnboarding(
   }
 
   if (input.isDriver) {
-    if (!input.licensePlate?.trim() || !input.vehicleDesc?.trim()) {
+    if (!input.licensePlate?.trim() || !vType || !vColor || !vRegNo || !gplxNo) {
       return {
         ok: false,
-        message: "Chủ xe bắt buộc khai báo biển số xe thật và dòng xe/màu xe.",
+        message:
+          "Chủ xe bắt buộc khai báo đầy đủ: Loại xe, Màu sắc, Biển số xe, Số giấy chứng nhận đăng ký xe và Số giấy phép lái xe.",
       };
     }
     if (!input.driverLicenseUrl || !input.vehicleRegUrl) {
@@ -370,6 +453,10 @@ export async function completeOnboarding(
         driverLicenseUrl: input.driverLicenseUrl || input.vehicleDocUrl || null,
         vehicleRegUrl: input.vehicleRegUrl || null,
         cccdUrl: input.cccdUrl || null,
+        vehicleType: vType || null,
+        vehicleColor: vColor || null,
+        vehicleRegNumber: vRegNo || null,
+        driverLicenseNumber: gplxNo || null,
         approvalStatus: "PENDING",
         submittedAt: nowIso,
       })
@@ -385,7 +472,7 @@ export async function completeOnboarding(
     gender: input.gender,
     is_verified_student: false,
     license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
-    vehicle_desc: input.isDriver ? input.vehicleDesc!.trim() : null,
+    vehicle_desc: input.isDriver ? effectiveVehicleDesc : null,
     // Luôn giữ false cho đến khi Cán bộ quản lý (Admin) bấm phê duyệt hồ sơ xe
     driver_safety_pledged: false,
     tos_accepted_at: nowIso,
@@ -394,18 +481,39 @@ export async function completeOnboarding(
   let { error } = await supabase.from("profiles").upsert(
     {
       ...basePayload,
+      phone: cleanPhone || null,
+      vehicle_type: input.isDriver ? vType || null : null,
+      vehicle_color: input.isDriver ? vColor || null : null,
+      vehicle_reg_number: input.isDriver ? vRegNo || null : null,
+      driver_license_number: input.isDriver ? gplxNo || null : null,
       student_card_url: identityBundle,
       vehicle_doc_url: vehicleBundle,
     },
     { onConflict: "id" }
   );
 
-  // Fallback nếu DB Supabase chưa chạy ALTER TABLE thêm 2 cột ảnh xác minh
-  if (error && /student_card_url|vehicle_doc_url/i.test(error.message)) {
-    const retry = await supabase
-      .from("profiles")
-      .upsert(basePayload, { onConflict: "id" });
+  // Fallback nếu DB Supabase chưa chạy ALTER TABLE thêm các cột mới
+  if (
+    error &&
+    /student_card_url|vehicle_doc_url|phone|vehicle_type|vehicle_color|vehicle_reg_number|driver_license_number/i.test(
+      error.message
+    )
+  ) {
+    const retry = await supabase.from("profiles").upsert(
+      {
+        ...basePayload,
+        student_card_url: identityBundle,
+        vehicle_doc_url: vehicleBundle,
+      },
+      { onConflict: "id" }
+    );
     error = retry.error;
+    if (error && /student_card_url|vehicle_doc_url/i.test(error.message)) {
+      const retryBase = await supabase
+        .from("profiles")
+        .upsert(basePayload, { onConflict: "id" });
+      error = retryBase.error;
+    }
   }
 
   if (error) return { ok: false, message: error.message };
@@ -418,6 +526,7 @@ export async function completeOnboarding(
 
 export async function updatePersonalProfile(input: {
   fullName: string;
+  phone?: string;
   university: string;
   dormZone: DormZone;
   gender: Gender;
@@ -434,6 +543,9 @@ export async function updatePersonalProfile(input: {
     const idx = db.profiles.findIndex((p) => p.id === localUid);
     if (idx < 0) return { ok: false, message: "Không tìm thấy hồ sơ." };
     db.profiles[idx].full_name = cleanName;
+    if (input.phone !== undefined) {
+      db.profiles[idx].phone = input.phone.trim() || null;
+    }
     db.profiles[idx].university = input.university.trim();
     db.profiles[idx].dorm_zone = input.dormZone;
     db.profiles[idx].gender = input.gender;
@@ -450,20 +562,32 @@ export async function updatePersonalProfile(input: {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Vui lòng đăng nhập lại." };
 
-  const payload: Record<string, unknown> = {
+  const basePayload: Record<string, unknown> = {
     full_name: cleanName,
     university: input.university.trim(),
     dorm_zone: input.dormZone,
     gender: input.gender,
   };
   if (input.avatarUrl !== undefined) {
-    payload.avatar_url = input.avatarUrl;
+    basePayload.avatar_url = input.avatarUrl;
   }
+  const fullPayload = {
+    ...basePayload,
+    ...(input.phone !== undefined ? { phone: input.phone.trim() || null } : {}),
+  };
 
-  const { error } = await supabase
+  let { error } = await supabase
     .from("profiles")
-    .update(payload)
+    .update(fullPayload)
     .eq("id", user.id);
+
+  if (error && /phone/i.test(error.message)) {
+    const retry = await supabase
+      .from("profiles")
+      .update(basePayload)
+      .eq("id", user.id);
+    error = retry.error;
+  }
 
   if (error) return { ok: false, message: error.message };
   return { ok: true, message: "Đã cập nhật thông tin cá nhân & ảnh đại diện!" };
@@ -472,13 +596,24 @@ export async function updatePersonalProfile(input: {
 export async function updateDriverVehicle(input: {
   licensePlate: string;
   vehicleDesc: string;
+  vehicleType?: string;
+  vehicleColor?: string;
+  vehicleRegNumber?: string;
+  driverLicenseNumber?: string;
   driverSafetyPledged: boolean;
   driverLicenseUrl?: string | null;
   vehicleRegUrl?: string | null;
   cccdUrl?: string | null;
 }): Promise<ActionResult> {
-  if (!input.licensePlate.trim() || !input.vehicleDesc.trim()) {
-    return { ok: false, message: "Vui lòng nhập đầy đủ biển số xe và dòng xe/màu xe." };
+  const vType = input.vehicleType?.trim() || "";
+  const vColor = input.vehicleColor?.trim() || "";
+  const effectiveDesc =
+    input.vehicleDesc.trim() || [vType, vColor].filter(Boolean).join(" ").trim();
+  const vRegNo = input.vehicleRegNumber?.trim().toUpperCase() || "";
+  const gplxNo = input.driverLicenseNumber?.trim().toUpperCase() || "";
+
+  if (!input.licensePlate.trim() || !effectiveDesc) {
+    return { ok: false, message: "Vui lòng nhập đầy đủ biển số xe và loại xe/màu sắc." };
   }
   if (!input.driverLicenseUrl || !input.vehicleRegUrl || !input.cccdUrl) {
     return {
@@ -498,6 +633,10 @@ export async function updateDriverVehicle(input: {
     driverLicenseUrl: input.driverLicenseUrl,
     vehicleRegUrl: input.vehicleRegUrl,
     cccdUrl: input.cccdUrl,
+    vehicleType: vType || null,
+    vehicleColor: vColor || null,
+    vehicleRegNumber: vRegNo || null,
+    driverLicenseNumber: gplxNo || null,
     approvalStatus: "PENDING",
     submittedAt: new Date().toISOString(),
   });
@@ -508,7 +647,11 @@ export async function updateDriverVehicle(input: {
     const idx = db.profiles.findIndex((p) => p.id === localUid);
     if (idx < 0) return { ok: false, message: "Không tìm thấy hồ sơ." };
     db.profiles[idx].license_plate = input.licensePlate.trim().toUpperCase();
-    db.profiles[idx].vehicle_desc = input.vehicleDesc.trim();
+    db.profiles[idx].vehicle_desc = effectiveDesc;
+    db.profiles[idx].vehicle_type = vType || null;
+    db.profiles[idx].vehicle_color = vColor || null;
+    db.profiles[idx].vehicle_reg_number = vRegNo || null;
+    db.profiles[idx].driver_license_number = gplxNo || null;
     db.profiles[idx].vehicle_doc_url = vehicleBundle;
     db.profiles[idx].driver_safety_pledged = false;
     writeBrowserDb(db);
@@ -527,7 +670,7 @@ export async function updateDriverVehicle(input: {
 
   const baseVehicleUpdate = {
     license_plate: input.licensePlate.trim().toUpperCase(),
-    vehicle_desc: input.vehicleDesc.trim(),
+    vehicle_desc: effectiveDesc,
     // Khóa tạm quyền đăng chuyến cho tới khi Admin phê duyệt bộ giấy tờ xe
     driver_safety_pledged: false,
   };
@@ -536,16 +679,35 @@ export async function updateDriverVehicle(input: {
     .from("profiles")
     .update({
       ...baseVehicleUpdate,
+      vehicle_type: vType || null,
+      vehicle_color: vColor || null,
+      vehicle_reg_number: vRegNo || null,
+      driver_license_number: gplxNo || null,
       vehicle_doc_url: vehicleBundle,
     })
     .eq("id", user.id);
 
-  if (error && /vehicle_doc_url/i.test(error.message)) {
+  if (
+    error &&
+    /vehicle_doc_url|vehicle_type|vehicle_color|vehicle_reg_number|driver_license_number/i.test(
+      error.message
+    )
+  ) {
     const retry = await supabase
       .from("profiles")
-      .update(baseVehicleUpdate)
+      .update({
+        ...baseVehicleUpdate,
+        vehicle_doc_url: vehicleBundle,
+      })
       .eq("id", user.id);
     error = retry.error;
+    if (error && /vehicle_doc_url/i.test(error.message)) {
+      const retryBase = await supabase
+        .from("profiles")
+        .update(baseVehicleUpdate)
+        .eq("id", user.id);
+      error = retryBase.error;
+    }
   }
 
   if (error) return { ok: false, message: error.message };

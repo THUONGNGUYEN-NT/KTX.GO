@@ -147,6 +147,7 @@ export function KtxGoDashboard({
     profile.dorm_zone === "KHU_A" ? "KHU_A" : "KHU_B"
   );
   const [gender, setGender] = useState<Gender>(profile.gender);
+  const [phone, setPhone] = useState<string>(profile.phone || "");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatar_url ?? null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
@@ -155,7 +156,16 @@ export function KtxGoDashboard({
   const existingVehicleDocs = parseVehicleDocs(profile);
   const existingIdentityDocs = parseIdentityDocs(profile.student_card_url);
   const [licensePlate, setLicensePlate] = useState(profile.license_plate || "");
-  const [vehicleDesc, setVehicleDesc] = useState(profile.vehicle_desc || "");
+  const [vehicleType, setVehicleType] = useState(
+    existingVehicleDocs.vehicleType || profile.vehicle_desc || ""
+  );
+  const [vehicleColor, setVehicleColor] = useState(existingVehicleDocs.vehicleColor || "");
+  const [vehicleRegNumber, setVehicleRegNumber] = useState(
+    existingVehicleDocs.vehicleRegNumber || ""
+  );
+  const [driverLicenseNumber, setDriverLicenseNumber] = useState(
+    existingVehicleDocs.driverLicenseNumber || ""
+  );
   const [pledged, setPledged] = useState(profile.driver_safety_pledged);
   const [driverLicenseUrl, setDriverLicenseUrl] = useState<string>(
     existingVehicleDocs.driverLicenseUrl || ""
@@ -189,8 +199,12 @@ export function KtxGoDashboard({
   useEffect(() => {
     const vDocs = parseVehicleDocs(profile);
     const iDocs = parseIdentityDocs(profile.student_card_url);
+    setPhone(profile.phone || "");
     setLicensePlate(profile.license_plate || "");
-    setVehicleDesc(profile.vehicle_desc || "");
+    setVehicleType(vDocs.vehicleType || profile.vehicle_desc || "");
+    setVehicleColor(vDocs.vehicleColor || "");
+    setVehicleRegNumber(vDocs.vehicleRegNumber || "");
+    setDriverLicenseNumber(vDocs.driverLicenseNumber || "");
     setPledged(profile.driver_safety_pledged || Boolean(vDocs.driverLicenseUrl));
     setDriverLicenseUrl(vDocs.driverLicenseUrl || "");
     setVehicleRegUrl(vDocs.vehicleRegUrl || "");
@@ -817,6 +831,7 @@ export function KtxGoDashboard({
                 setProfileNotice(null);
                 const res = await updatePersonalProfile({
                   fullName,
+                  phone,
                   university,
                   dormZone,
                   gender,
@@ -871,6 +886,33 @@ export function KtxGoDashboard({
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Email sinh viên (.edu) — Không thể sửa
+                  </label>
+                  <input
+                    type="email"
+                    readOnly
+                    disabled
+                    value={profile.student_email}
+                    className="mt-1 w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Số điện thoại
+                  </label>
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="09xxxxxxxx"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
                   <label className="block text-xs font-semibold text-[#475569]">Trường</label>
                   <select
                     value={university}
@@ -917,8 +959,10 @@ export function KtxGoDashboard({
                 e.preventDefault();
                 setVehicleError(null);
                 setVehicleNotice(null);
-                if (!licensePlate.trim() || !vehicleDesc.trim()) {
-                  setVehicleError("Vui lòng nhập đầy đủ biển số xe và dòng xe/màu sắc.");
+                if (!licensePlate.trim() || !vehicleType.trim() || !vehicleColor.trim() || !vehicleRegNumber.trim() || !driverLicenseNumber.trim()) {
+                  setVehicleError(
+                    "Vui lòng nhập đầy đủ: Loại xe, Màu sắc, Biển số xe, Số giấy chứng nhận đăng ký xe và Số giấy phép lái xe."
+                  );
                   return;
                 }
                 if (!driverLicenseUrl || !vehicleRegUrl || !cccdUrl) {
@@ -934,9 +978,14 @@ export function KtxGoDashboard({
                   return;
                 }
                 setSavingVehicle(true);
+                const combinedDesc = [vehicleType.trim(), vehicleColor.trim()].filter(Boolean).join(" ");
                 const res = await updateDriverVehicle({
                   licensePlate,
-                  vehicleDesc,
+                  vehicleDesc: combinedDesc,
+                  vehicleType,
+                  vehicleColor,
+                  vehicleRegNumber,
+                  driverLicenseNumber,
                   driverSafetyPledged: pledged,
                   driverLicenseUrl,
                   vehicleRegUrl,
@@ -989,20 +1038,63 @@ export function KtxGoDashboard({
               </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={licensePlate}
-                  onChange={(e) => setLicensePlate(e.target.value)}
-                  placeholder="Biển số (VD: 59X1-123.45)"
-                  className="rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm uppercase text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={vehicleDesc}
-                  onChange={(e) => setVehicleDesc(e.target.value)}
-                  placeholder="Dòng xe & màu"
-                  className="rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">Loại xe *</label>
+                  <input
+                    type="text"
+                    value={vehicleType}
+                    onChange={(e) => setVehicleType(e.target.value)}
+                    placeholder="VD: Honda Vision / Wave Alpha"
+                    className="mt-1 w-full rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">Màu sắc *</label>
+                  <input
+                    type="text"
+                    value={vehicleColor}
+                    onChange={(e) => setVehicleColor(e.target.value)}
+                    placeholder="VD: Trắng / Đen nhám"
+                    className="mt-1 w-full rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">Biển số xe *</label>
+                  <input
+                    type="text"
+                    value={licensePlate}
+                    onChange={(e) => setLicensePlate(e.target.value)}
+                    placeholder="59X1-123.45"
+                    className="mt-1 w-full rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm uppercase text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Số GCN đăng ký xe *
+                  </label>
+                  <input
+                    type="text"
+                    value={vehicleRegNumber}
+                    onChange={(e) => setVehicleRegNumber(e.target.value)}
+                    placeholder="01234567"
+                    className="mt-1 w-full rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm uppercase text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Số giấy phép lái xe *
+                  </label>
+                  <input
+                    type="text"
+                    value={driverLicenseNumber}
+                    onChange={(e) => setDriverLicenseNumber(e.target.value)}
+                    placeholder="790210012345"
+                    className="mt-1 w-full rounded-[12px] border border-[#DCE4EE] bg-[#F2F6FA] px-3 py-2 text-sm uppercase text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* 3 ô nộp hình ảnh giấy tờ bắt buộc */}

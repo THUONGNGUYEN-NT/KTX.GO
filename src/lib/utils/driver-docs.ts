@@ -14,6 +14,10 @@ export interface VehicleDocsBundle {
   driverLicenseUrl: string | null;
   vehicleRegUrl: string | null;
   cccdUrl: string | null;
+  vehicleType?: string | null;
+  vehicleColor?: string | null;
+  vehicleRegNumber?: string | null;
+  driverLicenseNumber?: string | null;
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   submittedAt?: string;
   reviewedAt?: string;
@@ -72,6 +76,10 @@ export function serializeVehicleDocs(input: {
   driverLicenseUrl: string | null;
   vehicleRegUrl: string | null;
   cccdUrl: string | null;
+  vehicleType?: string | null;
+  vehicleColor?: string | null;
+  vehicleRegNumber?: string | null;
+  driverLicenseNumber?: string | null;
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   submittedAt?: string;
   reviewedAt?: string;
@@ -83,6 +91,14 @@ export function serializeVehicleDocs(input: {
     driverLicenseUrl: input.driverLicenseUrl,
     vehicleRegUrl: input.vehicleRegUrl,
     cccdUrl: input.cccdUrl,
+    ...(input.vehicleType?.trim() ? { vehicleType: input.vehicleType.trim() } : {}),
+    ...(input.vehicleColor?.trim() ? { vehicleColor: input.vehicleColor.trim() } : {}),
+    ...(input.vehicleRegNumber?.trim()
+      ? { vehicleRegNumber: input.vehicleRegNumber.trim().toUpperCase() }
+      : {}),
+    ...(input.driverLicenseNumber?.trim()
+      ? { driverLicenseNumber: input.driverLicenseNumber.trim().toUpperCase() }
+      : {}),
     approvalStatus: input.approvalStatus,
     submittedAt: input.submittedAt,
     reviewedAt: input.reviewedAt,
@@ -99,11 +115,19 @@ export function parseVehicleDocs(
     | "driver_safety_pledged"
     | "vehicle_doc_url"
     | "student_card_url"
+    | "vehicle_type"
+    | "vehicle_color"
+    | "vehicle_reg_number"
+    | "driver_license_number"
   >
 ): {
   driverLicenseUrl: string | null;
   vehicleRegUrl: string | null;
   cccdUrl: string | null;
+  vehicleType: string | null;
+  vehicleColor: string | null;
+  vehicleRegNumber: string | null;
+  driverLicenseNumber: string | null;
   approvalStatus: DriverApprovalStatus;
   submittedAt?: string;
   rejectionReason: string | null;
@@ -124,6 +148,10 @@ export function parseVehicleDocs(
         driverLicenseUrl: parsed.driverLicenseUrl || null,
         vehicleRegUrl: parsed.vehicleRegUrl || null,
         cccdUrl: parsed.cccdUrl || identity.cccdUrl || null,
+        vehicleType: profile.vehicle_type || parsed.vehicleType || null,
+        vehicleColor: profile.vehicle_color || parsed.vehicleColor || null,
+        vehicleRegNumber: profile.vehicle_reg_number || parsed.vehicleRegNumber || null,
+        driverLicenseNumber: profile.driver_license_number || parsed.driverLicenseNumber || null,
         approvalStatus: status,
         submittedAt: parsed.submittedAt,
         rejectionReason: parsed.rejectionReason || null,
@@ -138,6 +166,10 @@ export function parseVehicleDocs(
       driverLicenseUrl: raw || null,
       vehicleRegUrl: null,
       cccdUrl: identity.cccdUrl,
+      vehicleType: profile.vehicle_type || null,
+      vehicleColor: profile.vehicle_color || null,
+      vehicleRegNumber: profile.vehicle_reg_number || null,
+      driverLicenseNumber: profile.driver_license_number || null,
       approvalStatus: "APPROVED",
       rejectionReason: null,
     };
@@ -147,6 +179,10 @@ export function parseVehicleDocs(
     driverLicenseUrl: null,
     vehicleRegUrl: null,
     cccdUrl: identity.cccdUrl,
+    vehicleType: profile.vehicle_type || null,
+    vehicleColor: profile.vehicle_color || null,
+    vehicleRegNumber: profile.vehicle_reg_number || null,
+    driverLicenseNumber: profile.driver_license_number || null,
     approvalStatus: "NONE",
     rejectionReason: null,
   };

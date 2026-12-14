@@ -1127,9 +1127,18 @@ export function AdminDashboard({
                               </span>
                             </div>
                             <p className="text-[12.5px] text-[#60758A]">
-                              {u.student_email} · {u.university} ·{" "}
+                              {u.student_email}
+                              {u.phone ? ` · SĐT: ${u.phone}` : ""} · {u.university} ·{" "}
                               {u.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A"}
                             </p>
+                            {(vDocs.vehicleRegNumber || vDocs.driverLicenseNumber) && (
+                              <p className="text-[12px] font-medium text-[#182B43]">
+                                {vDocs.vehicleType ? `Loại xe: ${vDocs.vehicleType}` : ""}
+                                {vDocs.vehicleColor ? ` · Màu: ${vDocs.vehicleColor}` : ""}
+                                {vDocs.vehicleRegNumber ? ` · Số ĐK xe: ${vDocs.vehicleRegNumber}` : ""}
+                                {vDocs.driverLicenseNumber ? ` · Số GPLX: ${vDocs.driverLicenseNumber}` : ""}
+                              </p>
+                            )}
 
                             <div className="flex flex-wrap gap-2.5 pt-1">
                               {docItems.map((doc) =>

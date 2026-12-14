@@ -34,6 +34,11 @@ alter table public.profiles add column if not exists avatar_url text;
 alter table public.profiles add column if not exists active_session_token text;
 alter table public.profiles add column if not exists student_card_url text;
 alter table public.profiles add column if not exists vehicle_doc_url text;
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists vehicle_type text;
+alter table public.profiles add column if not exists vehicle_color text;
+alter table public.profiles add column if not exists vehicle_reg_number text;
+alter table public.profiles add column if not exists driver_license_number text;
 
 -- 2. HOTSPOTS (Làng Đại học ĐHQG-HCM)
 create table if not exists public.hotspots (

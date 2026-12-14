@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Clock, MailCheck, ShieldCheck, UserPlus, LogIn } from "lucide-react";
+import { ArrowLeft, Clock, ShieldCheck } from "lucide-react";
 import {
   completeOnboarding,
+  getKtxSyncedUserInfo,
   sendStudentOtp,
   signInWithPassword,
   signOut,
@@ -41,33 +42,36 @@ export function AuthOnboarding({
   onSuccess,
 }: AuthOnboardingProps) {
   const router = useRouter();
-  const [entryTab, setEntryTab] = useState<"SIGN_IN" | "REGISTER">(
-    initialStep === "ONBOARDING" ? "REGISTER" : "SIGN_IN"
+  const [step, setStep] = useState<"LOGIN" | "OTP" | "ONBOARDING" | "PENDING_APPROVAL">(
+    initialStep
   );
-  const [step, setStep] = useState<
-    "LOGIN" | "REGISTER_EMAIL" | "OTP" | "ONBOARDING" | "PENDING_APPROVAL"
-  >(initialStep);
   const [authMode, setAuthMode] = useState<"PASSWORD" | "OTP">("PASSWORD");
   const [email, setEmail] = useState(userEmail);
   const [password, setPassword] = useState("");
-  const [regPassword, setRegPassword] = useState("");
-  const [regConfirmPassword, setRegConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Onboarding / Registration personal details
+  // Onboarding / First-login personal details (pulled from KTX system)
   const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [syncedFromKtx, setSyncedFromKtx] = useState<{
+    fullName: boolean;
+    phone: boolean;
+  }>({ fullName: false, phone: false });
   const [studentId, setStudentId] = useState("");
   const [university, setUniversity] = useState<string>(UNIVERSITIES[0]);
   const [dormZone, setDormZone] = useState<DormZone>("KHU_B");
   const [gender, setGender] = useState<Gender>("NAM");
   const [tosAccepted, setTosAccepted] = useState(false);
   const [isDriver, setIsDriver] = useState(false);
+  const [vehicleType, setVehicleType] = useState("");
+  const [vehicleColor, setVehicleColor] = useState("");
   const [licensePlate, setLicensePlate] = useState("");
-  const [vehicleDesc, setVehicleDesc] = useState("");
+  const [vehicleRegNumber, setVehicleRegNumber] = useState("");
+  const [driverLicenseNumber, setDriverLicenseNumber] = useState("");
   const [driverSafetyPledged, setDriverSafetyPledged] = useState(false);
   const [studentCardUrl, setStudentCardUrl] = useState<string | null>(null);
   const [cccdUrl, setCccdUrl] = useState<string | null>(null);
@@ -80,13 +84,30 @@ export function AuthOnboarding({
     return () => clearTimeout(t);
   }, [otpCooldown]);
 
-  const switchEntryTab = (target: "SIGN_IN" | "REGISTER") => {
-    setEntryTab(target);
-    setNotice(null);
-    setIsError(false);
-    setOtp("");
-    setStep(target === "SIGN_IN" ? "LOGIN" : "REGISTER_EMAIL");
-  };
+  useEffect(() => {
+    if (step !== "ONBOARDING") return;
+    let active = true;
+    void getKtxSyncedUserInfo().then((info) => {
+      if (!active) return;
+      if (info.email) setEmail(info.email);
+      if (info.fullName) {
+        setFullName((prev) => prev || info.fullName);
+      }
+      if (info.phone) {
+        setPhone((prev) => prev || info.phone);
+      }
+      setSyncedFromKtx({
+        fullName: Boolean(info.fullName),
+        phone: Boolean(info.phone),
+      });
+      if (info.studentId) setStudentId((prev) => prev || info.studentId);
+      if (info.university) setUniversity(info.university);
+      if (info.dormZone) setDormZone(info.dormZone);
+    });
+    return () => {
+      active = false;
+    };
+  }, [step]);
 
   const handleSignInSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +121,6 @@ export function AuthOnboarding({
       setNotice(res.message);
       if (res.ok) {
         if (res.data?.needsOnboarding) {
-          setEntryTab("REGISTER");
           setStep("ONBOARDING");
         } else if (onSuccess) {
           onSuccess();
@@ -115,47 +135,6 @@ export function AuthOnboarding({
     const res = await sendStudentOtp(email);
     setIsError(!res.ok);
     setNotice(res.message);
-    if (res.ok) {
-      setOtpCooldown(60);
-      setStep("OTP");
-    }
-    setLoading(false);
-  };
-
-  const handleRegisterSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setNotice(null);
-    setIsError(false);
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!isAllowedStudentEmail(cleanEmail)) {
-      setIsError(true);
-      setNotice(
-        "Chỉ chấp nhận email có đuôi .edu sau @ (VD: @gm.uit.edu.vn, @hcmut.edu.vn, @...edu)."
-      );
-      return;
-    }
-
-    if (regPassword.trim().length < 6) {
-      setIsError(true);
-      setNotice("Mật khẩu đăng ký phải có ít nhất 6 ký tự.");
-      return;
-    }
-
-    if (regPassword.trim() !== regConfirmPassword.trim()) {
-      setIsError(true);
-      setNotice("Xác nhận mật khẩu không khớp.");
-      return;
-    }
-
-    setLoading(true);
-    const res = await sendStudentOtp(cleanEmail);
-    setIsError(!res.ok);
-    setNotice(
-      res.ok
-        ? `Hệ thống đã tự động gửi mã OTP 6 số tới ${cleanEmail}. Vui lòng nhập mã để tiếp tục điền hồ sơ.`
-        : res.message
-    );
     if (res.ok) {
       setOtpCooldown(60);
       setStep("OTP");
@@ -200,8 +179,10 @@ export function AuthOnboarding({
     setLoading(true);
     setNotice(null);
     setIsError(false);
+    const combinedDesc = [vehicleType.trim(), vehicleColor.trim()].filter(Boolean).join(" ");
     const res = await completeOnboarding({
       fullName,
+      phone,
       studentId,
       university,
       dormZone,
@@ -209,9 +190,12 @@ export function AuthOnboarding({
       tosAccepted,
       isDriver,
       licensePlate,
-      vehicleDesc,
+      vehicleDesc: combinedDesc,
+      vehicleType,
+      vehicleColor,
+      vehicleRegNumber,
+      driverLicenseNumber,
       driverSafetyPledged,
-      password: regPassword.trim() || undefined,
       studentCardUrl,
       cccdUrl,
       driverLicenseUrl,
@@ -228,19 +212,14 @@ export function AuthOnboarding({
   const handleBackNavigation = async () => {
     setNotice(null);
     setIsError(false);
-    if (step === "REGISTER_EMAIL") {
-      switchEntryTab("SIGN_IN");
-      return;
-    }
     if (step === "OTP") {
-      setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN");
+      setStep("LOGIN");
       return;
     }
     if (step === "ONBOARDING" || step === "PENDING_APPROVAL") {
       setLoading(true);
       await signOut();
       setLoading(false);
-      setEntryTab("SIGN_IN");
       setStep("LOGIN");
       if (onSuccess) onSuccess();
     }
@@ -248,7 +227,7 @@ export function AuthOnboarding({
 
   return (
     <Card className="space-y-4">
-      {/* Nút Back góc trên bên trái cho toàn bộ luồng Đăng ký / OTP / Điền hồ sơ */}
+      {/* Nút Back góc trên bên trái */}
       {step !== "LOGIN" && (
         <div className="flex items-center">
           <button
@@ -264,37 +243,7 @@ export function AuthOnboarding({
         </div>
       )}
 
-      {/* Top Switcher: Đăng nhập vs Đăng ký */}
-      {(step === "LOGIN" || step === "REGISTER_EMAIL") && (
-        <div className="grid grid-cols-2 gap-1.5 rounded-[12px] bg-[#F2F6FA] p-1">
-          <button
-            type="button"
-            onClick={() => switchEntryTab("SIGN_IN")}
-            className={`inline-flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold transition-all ${
-              entryTab === "SIGN_IN"
-                ? "bg-[#FFFFFF] text-[#008F78] shadow-xs"
-                : "text-[#60758A] hover:text-[#182B43]"
-            }`}
-          >
-            <LogIn className="h-4 w-4" />
-            Đăng nhập
-          </button>
-          <button
-            type="button"
-            onClick={() => switchEntryTab("REGISTER")}
-            className={`inline-flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold transition-all ${
-              entryTab === "REGISTER"
-                ? "bg-[#FFFFFF] text-[#008F78] shadow-xs"
-                : "text-[#60758A] hover:text-[#182B43]"
-            }`}
-          >
-            <UserPlus className="h-4 w-4" />
-            Đăng ký
-          </button>
-        </div>
-      )}
-
-      {/* ==================== TAB 1: ĐĂNG NHẬP ==================== */}
+      {/* ==================== ĐĂNG NHẬP ==================== */}
       {step === "LOGIN" && (
         <form onSubmit={handleSignInSubmit} className="space-y-4">
           <div>
@@ -387,64 +336,6 @@ export function AuthOnboarding({
         </form>
       )}
 
-      {/* ==================== TAB 2: ĐĂNG KÝ TÀI KHOẢN MỚI ==================== */}
-      {step === "REGISTER_EMAIL" && (
-        <form onSubmit={handleRegisterSendOtp} className="space-y-4">
-          <div>
-            <h2 className="text-lg font-bold text-[#182B43]">
-              Đăng ký tài khoản Sinh viên mới
-            </h2>
-            <p className="mt-1 text-xs font-normal text-[#60758A]">
-              Bắt buộc dùng email có đuôi <strong>.edu</strong> sau @ (VD: @gm.uit.edu.vn, @...edu). Hệ thống sẽ gửi mã OTP 6 số xác thực email trước khi điền thông tin cá nhân và gửi Cán bộ duyệt.
-            </p>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="register-email">Email sinh viên (.edu) *</Label>
-            <Input
-              id="register-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="mssv@gm.uit.edu.vn / ten@hcmut.edu.vn..."
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="register-pass">Tạo mật khẩu *</Label>
-              <Input
-                id="register-pass"
-                type="password"
-                required
-                minLength={6}
-                value={regPassword}
-                onChange={(e) => setRegPassword(e.target.value)}
-                placeholder="Tối thiểu 6 ký tự"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="register-pass-confirm">Nhập lại mật khẩu *</Label>
-              <Input
-                id="register-pass-confirm"
-                type="password"
-                required
-                minLength={6}
-                value={regConfirmPassword}
-                onChange={(e) => setRegConfirmPassword(e.target.value)}
-                placeholder="Xác nhận mật khẩu"
-              />
-            </div>
-          </div>
-
-          <Button type="submit" disabled={loading} className="w-full">
-            <MailCheck className="h-4 w-4" />
-            {loading ? "Đang gửi mã OTP..." : "Tiếp tục & Nhận mã OTP xác thực"}
-          </Button>
-        </form>
-      )}
-
       {/* ==================== BƯỚC NHẬP OTP ==================== */}
       {step === "OTP" && (
         <form onSubmit={handleVerifyOtp} className="space-y-4">
@@ -493,9 +384,7 @@ export function AuthOnboarding({
             type="button"
             variant="subtle"
             className="w-full"
-            onClick={() =>
-              setStep(entryTab === "REGISTER" ? "REGISTER_EMAIL" : "LOGIN")
-            }
+            onClick={() => setStep("LOGIN")}
           >
             Quay lại đổi địa chỉ Email khác
           </Button>
@@ -511,11 +400,61 @@ export function AuthOnboarding({
               Đã xác thực OTP Email {email}
             </span>
             <h2 className="mt-2 text-lg font-bold text-[#182B43]">
-              Điền thông tin cá nhân người đăng ký
+              Hoàn tất hồ sơ lần đăng nhập đầu tiên
             </h2>
             <p className="mt-1 text-xs font-normal text-[#60758A]">
-              Sau khi hoàn tất thông tin, hồ sơ sẽ được chuyển tới Cán bộ quản lý KTX để kiểm tra và phê duyệt kích hoạt.
+              Họ và tên, Email và Số điện thoại được kéo tự động từ hệ thống KTX. Email sinh viên sẽ được khóa cố định và không thể sửa sau này.
             </p>
+          </div>
+
+          {/* Thông tin kéo tự động từ hệ thống KTX */}
+          <div className="space-y-3 rounded-[12px] border border-[#DCE5EE] bg-[#F2F6FA] p-3.5">
+            <p className="text-xs font-bold text-[#182B43]">
+              Thông tin đồng bộ từ hệ thống KTX
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="synced-email">Email sinh viên (.edu) * (Không thể sửa)</Label>
+              <Input
+                id="synced-email"
+                type="email"
+                readOnly
+                disabled
+                value={email}
+                className="cursor-not-allowed bg-[#E9EFF5] font-semibold text-[#475569]"
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="full-name">
+                  Họ và tên * {syncedFromKtx.fullName ? "(Đồng bộ KTX)" : ""}
+                </Label>
+                <Input
+                  id="full-name"
+                  required
+                  readOnly={syncedFromKtx.fullName}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Nguyễn Văn A"
+                  className={syncedFromKtx.fullName ? "bg-[#E9EFF5]" : "bg-white"}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="synced-phone">
+                  Số điện thoại {syncedFromKtx.phone ? "(Đồng bộ KTX)" : "*"}
+                </Label>
+                <Input
+                  id="synced-phone"
+                  type="tel"
+                  required={!syncedFromKtx.phone}
+                  readOnly={syncedFromKtx.phone}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="09xxxxxxxx"
+                  className={syncedFromKtx.phone ? "bg-[#E9EFF5]" : "bg-white"}
+                />
+              </div>
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -615,28 +554,15 @@ export function AuthOnboarding({
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="full-name">Họ và tên *</Label>
-              <Input
-                id="full-name"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Nguyễn Văn A"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="student-id">Mã số sinh viên (MSSV) *</Label>
-              <Input
-                id="student-id"
-                required
-                value={studentId}
-                onChange={(e) => setStudentId(e.target.value)}
-                placeholder="22520001"
-              />
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="student-id">Mã số sinh viên (MSSV) *</Label>
+            <Input
+              id="student-id"
+              required
+              value={studentId}
+              onChange={(e) => setStudentId(e.target.value)}
+              placeholder="22520001"
+            />
           </div>
 
           <div className="space-y-1.5">
@@ -759,7 +685,15 @@ export function AuthOnboarding({
                       setVehicleRegUrl(uploadedUrl);
                       if (res.ok && res.data) {
                         if (res.data.licensePlate) setLicensePlate(res.data.licensePlate);
-                        if (res.data.vehicleDesc) setVehicleDesc(res.data.vehicleDesc);
+                        if (res.data.vehicleDesc) {
+                          const parts = res.data.vehicleDesc.trim().split(/\s+/);
+                          if (parts.length >= 2) {
+                            setVehicleColor(parts.pop() || "");
+                            setVehicleType(parts.join(" "));
+                          } else {
+                            setVehicleType(res.data.vehicleDesc.trim());
+                          }
+                        }
                       }
                       setNotice(
                         `${res.message} Ảnh Cà vẹt xe đã được đính kèm cho Cán bộ duyệt.`
@@ -792,7 +726,32 @@ export function AuthOnboarding({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label htmlFor="license-plate">Biển số xe thật *</Label>
+                    <Label htmlFor="vehicle-type">Loại xe *</Label>
+                    <Input
+                      id="vehicle-type"
+                      required={isDriver}
+                      value={vehicleType}
+                      onChange={(e) => setVehicleType(e.target.value)}
+                      placeholder="Honda Vision / Wave Alpha"
+                      className="bg-white"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="vehicle-color">Màu sắc *</Label>
+                    <Input
+                      id="vehicle-color"
+                      required={isDriver}
+                      value={vehicleColor}
+                      onChange={(e) => setVehicleColor(e.target.value)}
+                      placeholder="Trắng / Đen nhám"
+                      className="bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="license-plate">Biển số xe *</Label>
                     <Input
                       id="license-plate"
                       required={isDriver}
@@ -803,13 +762,24 @@ export function AuthOnboarding({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="vehicle-desc">Dòng xe &amp; Màu xe *</Label>
+                    <Label htmlFor="vehicle-reg-number">Số GCN đăng ký xe *</Label>
                     <Input
-                      id="vehicle-desc"
+                      id="vehicle-reg-number"
                       required={isDriver}
-                      value={vehicleDesc}
-                      onChange={(e) => setVehicleDesc(e.target.value)}
-                      placeholder="Vision Trắng"
+                      value={vehicleRegNumber}
+                      onChange={(e) => setVehicleRegNumber(e.target.value)}
+                      placeholder="01234567"
+                      className="bg-white"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="driver-license-number">Số giấy phép lái xe *</Label>
+                    <Input
+                      id="driver-license-number"
+                      required={isDriver}
+                      value={driverLicenseNumber}
+                      onChange={(e) => setDriverLicenseNumber(e.target.value)}
+                      placeholder="790210012345"
                       className="bg-white"
                     />
                   </div>

@@ -46,6 +46,7 @@ export interface AdminManagedUser {
   id: string;
   full_name: string;
   student_email: string;
+  phone?: string | null;
   university: string;
   dorm_zone: DormZone;
   gender: Gender;
