@@ -85,3 +85,15 @@ test("Abbreviated & Telex-typo query 'tu dh cntt den nhan van cos dang co xhuyen
   assert.equal(parsedShort.timeOfDay, "afternoon");
   assert.equal(parsedShort.dayOffset, 0);
 });
+
+test("Distance queries return DISTANCE intent instead of FIND_RIDE", () => {
+  const q1 = parseRideIntent("từ đh bk đến cntt là bao nhiêu km");
+  assert.equal(q1.intent, "DISTANCE");
+  assert.equal(q1.originHotspotId, 5);
+  assert.equal(q1.destHotspotId, 7);
+
+  const q2 = parseRideIntent("tu kb den uit bao xa");
+  assert.equal(q2.intent, "DISTANCE");
+  assert.equal(q2.originHotspotId, 1);
+  assert.equal(q2.destHotspotId, 7);
+});

@@ -131,6 +131,17 @@ export interface AiAssistantReply {
   };
 }
 
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 function matchesTimeAndExtra(
   ride: RideWithDriver,
   intent: ReturnType<typeof parseRideIntent>
@@ -231,6 +242,31 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
       answer: explanation,
       matchedRides: liveMatches.slice(0, 4),
       actionTab: { label: "Mở Bảng tin Tìm chuyến", tab: "FEED" },
+    };
+  }
+
+  if (parsed.intent === "DISTANCE") {
+    const origin = HOTSPOTS_SEED.find((h) => h.id === parsed.originHotspotId);
+    const dest = HOTSPOTS_SEED.find((h) => h.id === parsed.destHotspotId);
+    if (!origin || !dest) {
+      return {
+        source: "local",
+        answer:
+          "Bạn vui lòng nêu rõ 2 điểm đón/trả cần tính khoảng cách nhé (VD: 'Từ ĐH Bách Khoa đến UIT bao nhiêu km?').",
+      };
+    }
+
+    const airKm = haversineKm(origin.lat, origin.lng, dest.lat, dest.lng);
+    const roadKm = Math.max(0.1, airKm * 1.25);
+    const etaMinutes = Math.max(2, Math.round((roadKm / 25) * 60));
+
+    return {
+      source: "local",
+      answer:
+        `Khoảng cách từ **${origin.name}** đến **${dest.name}**:\n` +
+        `• Đường chim bay (GPS): khoảng **${airKm.toFixed(2)} km** (${Math.round(airKm * 1000)} m)\n` +
+        `• Ước tính đường bộ nội khu: khoảng **${roadKm.toFixed(2)} km** (~**${etaMinutes} phút** đi xe máy).\n\n` +
+        `Nếu bạn muốn tìm người đi chung tuyến này, hãy nhắn: *"Tìm chuyến từ ${origin.name} đến ${dest.name}"*.`,
     };
   }
 

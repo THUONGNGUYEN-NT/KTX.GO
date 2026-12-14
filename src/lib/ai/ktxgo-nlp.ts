@@ -467,6 +467,7 @@ const HOTSPOT_ALIASES: Record<number, string[]> = {
 export interface ParsedRideIntent {
   intent:
     | "GREETING"
+    | "DISTANCE"
     | "FIND_RIDE"
     | "ROUTE_COMPATIBILITY"
     | "POST_RIDE"
@@ -596,6 +597,19 @@ export function parseRideIntent(
   // 3. Hỏi về danh sách các điểm đón/trả trong hệ thống
   if (/(nhung diem don|cac diem don|diem nao|danh sach diem|hotspot)/.test(norm)) {
     return { intent: "HOTSPOTS_LIST" };
+  }
+
+  // 3b. Hỏi khoảng cách / thời gian di chuyển giữa 2 điểm
+  if (
+    /\b(bao nhieu km|may km|bao xa|khoang cach|cach nhau|bao nhieu met|may cay|mat bao lau|may phut)\b/.test(
+      norm
+    )
+  ) {
+    return {
+      intent: "DISTANCE",
+      originHotspotId,
+      destHotspotId,
+    };
   }
 
   // 4. Hỏi giá xăng gợi ý cho tuyến
