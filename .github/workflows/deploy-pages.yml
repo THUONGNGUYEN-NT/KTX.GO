@@ -30,6 +30,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Typecheck & Unit Tests
+        run: |
+          npm run typecheck
+          node --test tests/call-system.test.mjs tests/ai-nlp.test.mjs
+
       - name: Build static Next.js export
         env:
           NEXT_PUBLIC_VAPID_PUBLIC_KEY: BJxdLgofqzL6DaqyANN-x-4y2oPjZbQA0EFTbqfW1xVvJOr7QkcV0f01Wix0OrESaXiYEeWeXYuf47SCj_-y5D4

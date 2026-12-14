@@ -1,4 +1,4 @@
-const CACHE_NAME = "ktxgo-pwa-v12";
+const CACHE_NAME = "ktxgo-pwa-v13";
 const STATIC_ASSETS = ["/", "/manifest.json", "/icons/icon-192.svg", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (event) => {
@@ -60,10 +60,19 @@ self.addEventListener("push", (event) => {
 
   const basePath = self.location.pathname.startsWith("/KTX.GO") ? "/KTX.GO" : "";
   const isCall = data.type === "call";
-  const targetUrl = data.url || "/";
-  const resolvedUrl = targetUrl.startsWith("http")
-    ? targetUrl
-    : `${basePath}${targetUrl.startsWith("/") ? targetUrl : `/${targetUrl}`}`;
+  const rawTarget = typeof data.url === "string" ? data.url.trim() : "/";
+  let resolvedUrl = `${self.location.origin}${basePath}/`;
+  try {
+    const candidate = rawTarget.startsWith("/")
+      ? `${basePath}${rawTarget}`
+      : rawTarget;
+    const parsed = new URL(candidate, self.location.origin);
+    if (parsed.origin === self.location.origin) {
+      resolvedUrl = parsed.href;
+    }
+  } catch {
+    resolvedUrl = `${self.location.origin}${basePath}/`;
+  }
 
   event.waitUntil(
     self.registration.showNotification(data.title || "KTXGo", {
@@ -80,15 +89,25 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || "/";
+  const basePath = self.location.pathname.startsWith("/KTX.GO") ? "/KTX.GO" : "";
+  const rawUrl = event.notification.data?.url || `${self.location.origin}${basePath}/`;
+  let safeUrl = `${self.location.origin}${basePath}/`;
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin === self.location.origin) {
+      safeUrl = resolved.href;
+    }
+  } catch {
+    safeUrl = `${self.location.origin}${basePath}/`;
+  }
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
       for (const client of windowClients) {
-        if (client.url.includes(targetUrl) && "focus" in client) {
+        if (client.url.includes(safeUrl) && "focus" in client) {
           return client.focus();
         }
       }
-      return clients.openWindow(targetUrl);
+      return clients.openWindow(safeUrl);
     })
   );
 });

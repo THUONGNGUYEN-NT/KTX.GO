@@ -19,6 +19,41 @@ export async function checkInAtPickup(
 
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
+  // S8: Ưu tiên gọi RPC check_in_trip ở server
+  const rpcRes = await supabase.rpc("check_in_trip", {
+    p_conversation_id: conversationId,
+    p_lat: userLat,
+    p_lng: userLng,
+  });
+
+  if (!rpcRes.error && rpcRes.data) {
+    const dist = Number(
+      (rpcRes.data as { distance_meters?: number })?.distance_meters ?? 0
+    );
+    const { data: updatedConv } = await supabase
+      .from("conversations")
+      .select("driver_checkin_at, passenger_checkin_at")
+      .eq("id", conversationId)
+      .maybeSingle();
+    const bothCheckedIn = Boolean(
+      updatedConv?.driver_checkin_at && updatedConv?.passenger_checkin_at
+    );
+    return {
+      ok: true,
+      message: `Check-in GPS thành công (cách điểm hẹn ${dist}m).`,
+      data: { distanceMeters: dist, bothCheckedIn },
+    };
+  }
+
+  const rpcMissing =
+    rpcRes.error &&
+    (/42883|Could not find the function|does not exist/i.test(rpcRes.error.message) ||
+      rpcRes.error.code === "PGRST202");
+
+  if (rpcRes.error && !rpcMissing) {
+    return { ok: false, message: rpcRes.error.message };
+  }
+
   const { data: conv, error } = await supabase
     .from("conversations")
     .select(
@@ -53,10 +88,14 @@ export async function checkInAtPickup(
 
   const nowIso = new Date().toISOString();
   const isDriver = conv.driver_id === user.id;
-  await supabase
+  const { error: updErr } = await supabase
     .from("conversations")
     .update(isDriver ? { driver_checkin_at: nowIso } : { passenger_checkin_at: nowIso })
     .eq("id", conversationId);
+
+  if (updErr) {
+    return { ok: false, message: updErr.message || "Không thể ghi nhận Check-in GPS." };
+  }
 
   const bothCheckedIn = Boolean(
     (isDriver ? nowIso : conv.driver_checkin_at) &&
@@ -80,6 +119,32 @@ export async function cancelConfirmedTrip(
 
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
+  // S8 + Lỗi quy trình #5: Ưu tiên gọi RPC cancel_confirmed_trip ở server
+  const rpcRes = await supabase.rpc("cancel_confirmed_trip", {
+    p_conversation_id: conversationId,
+  });
+
+  if (!rpcRes.error && rpcRes.data) {
+    const tier = String((rpcRes.data as { tier?: string })?.tier || "GREEN");
+    return {
+      ok: true,
+      message:
+        tier === "GREEN"
+          ? "Đã hủy chuyến hợp lệ (Mốc Xanh - không trừ điểm)."
+          : `Đã hủy chuyến (Mốc ${tier === "YELLOW" ? "Vàng -0.5đ" : "Đỏ -1.0đ & khóa 5 ngày"}).`,
+      data: { tier },
+    };
+  }
+
+  const rpcMissing =
+    rpcRes.error &&
+    (/42883|Could not find the function|does not exist/i.test(rpcRes.error.message) ||
+      rpcRes.error.code === "PGRST202");
+
+  if (rpcRes.error && !rpcMissing) {
+    return { ok: false, message: rpcRes.error.message };
+  }
+
   const { data: conv } = await supabase
     .from("conversations")
     .select("id, ride_id, driver_id, passenger_id, match_status, rides!inner(departure_time)")
@@ -87,6 +152,9 @@ export async function cancelConfirmedTrip(
     .single();
 
   if (!conv) return { ok: false, message: "Không tìm thấy cuộc hội thoại." };
+  if (conv.match_status !== "CHATTING" && conv.match_status !== "CONFIRMED") {
+    return { ok: false, message: "Chuyến đi không còn ở trạng thái có thể hủy." };
+  }
 
   const ride = conv.rides as unknown as { departure_time: string };
   const evalResult = evaluateCancelTier(ride.departure_time);
@@ -94,10 +162,14 @@ export async function cancelConfirmedTrip(
     return { ok: false, message: evalResult.reason! };
   }
 
-  await supabase
+  const { error: cancelErr } = await supabase
     .from("conversations")
     .update({ match_status: "CANCELLED", cancel_tier: evalResult.tier })
     .eq("id", conversationId);
+
+  if (cancelErr) {
+    return { ok: false, message: cancelErr.message || "Không thể hủy chuyến lúc này." };
+  }
 
   if (evalResult.tier === "YELLOW" || evalResult.tier === "RED") {
     const { data: profile } = await supabase
@@ -171,12 +243,21 @@ export async function reportNoShow(conversationId: string): Promise<ActionResult
   if (!myCheckin) return { ok: false, message: "Bạn phải Check-in GPS trước khi báo No-Show." };
   if (otherCheckin) return { ok: false, message: "Đối phương đã Check-in GPS tại điểm hẹn." };
 
-  await supabase.from("conversations").update({ match_status: "NO_SHOW" }).eq("id", conversationId);
-  await supabase.from("incident_reports").insert({
+  const { error: updNoShowErr } = await supabase
+    .from("conversations")
+    .update({ match_status: "NO_SHOW" })
+    .eq("id", conversationId);
+  if (updNoShowErr) {
+    return { ok: false, message: updNoShowErr.message || "Không thể cập nhật trạng thái No-Show." };
+  }
+  const { error: insErr } = await supabase.from("incident_reports").insert({
     conversation_id: conversationId,
     reporter_id: user.id,
     reason: "NO_SHOW",
   });
+  if (insErr) {
+    return { ok: false, message: insErr.message || "Không thể lưu báo cáo No-Show." };
+  }
 
   return {
     ok: true,
@@ -217,10 +298,46 @@ export async function completeTrip(conversationId: string): Promise<ActionResult
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
-  await supabase
+  // S8 + Lỗi quy trình #4: Ưu tiên gọi RPC complete_trip ở server
+  const rpcRes = await supabase.rpc("complete_trip", {
+    p_conversation_id: conversationId,
+  });
+
+  if (!rpcRes.error) {
+    return { ok: true, message: "Chuyến đi đã hoàn thành! Hãy đánh giá sao cho bạn đồng hành." };
+  }
+
+  const rpcMissing =
+    /42883|Could not find the function|does not exist/i.test(rpcRes.error.message) ||
+    rpcRes.error.code === "PGRST202";
+
+  if (!rpcMissing) {
+    return { ok: false, message: rpcRes.error.message };
+  }
+
+  const { data: conv } = await supabase
+    .from("conversations")
+    .select("id, match_status, rides!inner(departure_time)")
+    .eq("id", conversationId)
+    .single();
+
+  if (!conv) return { ok: false, message: "Không tìm thấy chuyến đi." };
+  if (conv.match_status !== "CONFIRMED") {
+    return { ok: false, message: "Chỉ có thể hoàn thành chuyến đã chốt." };
+  }
+  const ride = conv.rides as unknown as { departure_time: string };
+  if (new Date(ride.departure_time).getTime() > Date.now()) {
+    return { ok: false, message: "Chưa đến giờ khởi hành, chưa thể đánh dấu hoàn thành." };
+  }
+
+  const { error: compErr } = await supabase
     .from("conversations")
     .update({ match_status: "COMPLETED" })
     .eq("id", conversationId);
+
+  if (compErr) {
+    return { ok: false, message: compErr.message || "Không thể hoàn thành chuyến đi." };
+  }
 
   return { ok: true, message: "Chuyến đi đã hoàn thành! Hãy đánh giá sao cho bạn đồng hành." };
 }

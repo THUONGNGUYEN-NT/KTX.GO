@@ -6,6 +6,7 @@ import {
   getUserActivityHistory,
   type ActivityHistoryData,
 } from "@/lib/services/history";
+import { formatShortDateTime, getMatchStatusMeta } from "@/lib/utils/format";
 import { fetchCallHistory, type CallRecord } from "@/lib/services/calls";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -96,6 +97,8 @@ export function ActivityHistory() {
                     ? c.driver_checkin_at
                     : c.passenger_checkin_at;
 
+                  const statusMeta = getMatchStatusMeta(c.match_status);
+
                   return (
                     <div
                       key={c.id}
@@ -105,17 +108,19 @@ export function ActivityHistory() {
                         <p className="text-xs font-bold text-[#0f766e]">
                           {roleLabel}
                         </p>
-                        <span className="rounded-md bg-[#ccf1eb] px-2 py-0.5 text-xs font-bold text-[#0f766e]">
-                          {c.match_status}
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-xs font-bold ${statusMeta.badgeClass}`}
+                        >
+                          {statusMeta.label}
                         </span>
                       </div>
 
                       <p className="text-sm font-bold text-[#0f172a]">
-                        {c.pickup.name} -&gt; {c.dropoff.name}
+                        {c.pickup.name} → {c.dropoff.name}
                       </p>
 
                       <p className="text-xs font-normal text-[#475569]">
-                        Khởi hành: {new Date(c.ride.departure_time).toLocaleString("vi-VN")} • {myCheckin ? "Đã Check-in GPS" : "Chưa Check-in"}
+                        Khởi hành: {formatShortDateTime(c.ride.departure_time)} • {myCheckin ? "Đã Check-in GPS" : "Chưa Check-in"}
                         {c.cancel_tier ? ` • Mốc hủy: ${c.cancel_tier}` : ""}
                       </p>
 

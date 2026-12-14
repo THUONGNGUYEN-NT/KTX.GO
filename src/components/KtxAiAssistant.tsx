@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { askKtxGoAssistant } from "@/lib/services/ai";
 import { startOrGetConversation } from "@/lib/services/chat";
@@ -46,6 +46,16 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
   ]);
   const [loading, setLoading] = useState(false);
   const [openingRideId, setOpeningRideId] = useState<string | null>(null);
+  const messagesBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const box = messagesBoxRef.current;
+    if (box) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }, [messages, loading]);
+
+  const hasStartedChat = messages.length > 1;
 
   const handleAsk = async (textToAsk?: string) => {
     const q = (textToAsk ?? question).trim();
@@ -101,7 +111,10 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
           <Bot className="h-5 w-5 shrink-0 text-[#0f766e]" />
         </div>
 
-        <div className="h-96 space-y-3 overflow-y-auto rounded-lg bg-[#f1f5f9] p-3">
+        <div
+          ref={messagesBoxRef}
+          className="h-96 space-y-3 overflow-y-auto rounded-lg bg-[#f1f5f9] p-3"
+        >
           {messages.map((m, idx) => (
             <div
               key={idx}
@@ -136,7 +149,15 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
                         <p className="text-[#475569]">
                           Giờ đi:{" "}
                           <strong className="text-[#182B43]">
-                            {new Date(ride.departure_time).toLocaleString("vi-VN")}
+                            {new Date(ride.departure_time).toLocaleTimeString("vi-VN", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}{" "}
+                            ·{" "}
+                            {new Date(ride.departure_time).toLocaleDateString("vi-VN", {
+                              day: "2-digit",
+                              month: "2-digit",
+                            })}
                           </strong>{" "}
                           · Chủ xe: <strong className="text-[#182B43]">{ride.driver.full_name}</strong>{" "}
                           <span className="inline-flex items-center gap-0.5 text-[#9A6B06]">
@@ -190,13 +211,21 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div
+          className={
+            hasStartedChat
+              ? "no-scrollbar flex gap-1.5 overflow-x-auto pb-1"
+              : "flex flex-wrap gap-1.5"
+          }
+        >
           {SAMPLE_QUESTIONS.map((q) => (
             <Button
               key={q}
               variant="subtle"
               onClick={() => handleAsk(q)}
-              className="px-2.5 py-1.5 text-xs font-normal"
+              className={`px-2.5 py-1.5 text-xs font-normal ${
+                hasStartedChat ? "shrink-0 whitespace-nowrap" : ""
+              }`}
             >
               {q}
             </Button>

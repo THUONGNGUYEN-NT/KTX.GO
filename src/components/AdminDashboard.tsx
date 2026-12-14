@@ -1112,7 +1112,7 @@ export function AdminDashboard({
                       return (
                         <Card
                           key={`veh-${u.id}`}
-                          className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border-[#C3EAE0] bg-[#FFFFFF] p-5"
+                          className="flex flex-col gap-4 rounded-[16px] border-[#C3EAE0] bg-[#FFFFFF] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
                         >
                           <div className="min-w-0 flex-1 space-y-2">
                             <div className="flex flex-wrap items-center gap-2">

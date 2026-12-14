@@ -723,8 +723,8 @@ export async function changePersonalPassword(input: {
   confirmPassword: string;
 }): Promise<ActionResult> {
   const newPass = input.newPassword.trim();
-  if (newPass.length < 5) {
-    return { ok: false, message: "Mật khẩu mới phải có ít nhất 5 ký tự." };
+  if (newPass.length < 6) {
+    return { ok: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự." };
   }
   if (newPass !== input.confirmPassword.trim()) {
     return { ok: false, message: "Xác nhận mật khẩu mới không khớp." };

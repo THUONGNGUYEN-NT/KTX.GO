@@ -34,7 +34,7 @@ export const KTX_THEMES: KtxThemeOption[] = [
   {
     id: "campus-teal",
     name: "Campus Teal",
-    primary: "#2F8F7B",
+    primary: "#1F7364",
     secondary: "#65B9A5",
     mint: "#DFF2EE",
     bg: "#F2F8F7",

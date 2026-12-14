@@ -39,6 +39,7 @@ import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { maskLicensePlate } from "@/lib/utils/format";
 
 interface RideFeedProps {
   initialRides: RideWithDriver[];
@@ -116,6 +117,8 @@ export function RideFeed({
 }: RideFeedProps) {
   const router = useRouter();
   const [rides, setRides] = useState<RideWithDriver[]>(initialRides);
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const didMountFilterRef = useRef(false);
   const [editingRide, setEditingRide] = useState<RideWithDriver | null>(null);
   const [mapPreview, setMapPreview] = useState<{
     dest: Hotspot;
@@ -189,6 +192,43 @@ export function RideFeed({
       supabase.removeChannel(channel);
     };
   }, []);
+
+  // #12: Tự động lọc ngay khi người dùng thay đổi Điểm đi / Điểm đến / Giờ / Cùng giới
+  useEffect(() => {
+    if (!didMountFilterRef.current) {
+      didMountFilterRef.current = true;
+      return;
+    }
+    if (originFilter && destFilter && originFilter === destFilter) {
+      setErrorMsg("Điểm đi và Điểm đến không được trùng nhau.");
+      return;
+    }
+    setErrorMsg(null);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const { timeFrom, timeTo } = buildTimeRange(timeSlot, customTimeFrom);
+        const res = await filterRides({
+          originHotspotId: originFilter ? Number(originFilter) : undefined,
+          destHotspotId: destFilter ? Number(destFilter) : undefined,
+          timeFrom,
+          timeTo,
+          onlySameGender,
+        });
+        if (!cancelled && res.ok && res.data) {
+          setRides(res.data);
+          setInfoMsg(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, 180);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [originFilter, destFilter, timeSlot, customTimeFrom, onlySameGender]);
 
   const handleSwapEndpoints = () => {
     setOriginFilter(destFilter);
@@ -318,28 +358,44 @@ export function RideFeed({
           <div className="bg-[#DDF5EF] px-5 py-5">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-[22px] font-bold leading-snug tracking-tight text-[#182B43] sm:text-[24px]">
+                <h2 className="text-[18px] font-bold leading-snug tracking-tight text-[#182B43] lg:text-[24px]">
                   Tìm chuyến đi cùng bạn bè KTX
                 </h2>
-                <p className="mt-1.5 text-[13px] font-medium text-[#60758A]">
+                <p className="mt-1 text-[12.5px] font-medium text-[#60758A]">
                   Nhanh chóng · An toàn · Tiết kiệm
                 </p>
               </div>
-              {hasActiveFilter && (
+              <div className="flex items-center gap-1.5">
+                {hasActiveFilter && (
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-[10px] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#087F72] shadow-xs transition-colors hover:bg-[#F2F6FA]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Đặt lại
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={handleReset}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-[10px] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#087F72] shadow-xs transition-colors hover:bg-[#F2F6FA]"
+                  onClick={() => setMobileFilterOpen((v) => !v)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-[10px] bg-[#008F78] px-3 py-1.5 text-xs font-bold text-white shadow-xs lg:hidden"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Đặt lại
+                  <Search className="h-3.5 w-3.5" />
+                  {mobileFilterOpen ? "Thu gọn" : "Bộ lọc"}
                 </button>
-              )}
+              </div>
             </div>
           </div>
 
-          {/* Search Form */}
-          <form onSubmit={handleFilter} className="space-y-4 p-5">
+          {/* Search Form (thu gọn mặc định trên mobile để thấy ngay chuyến đi đầu tiên #11) */}
+          <form
+            onSubmit={(e) => {
+              void handleFilter(e);
+              setMobileFilterOpen(false);
+            }}
+            className={`${mobileFilterOpen ? "block" : "hidden"} space-y-4 p-5 lg:block`}
+          >
             {/* Origin & Destination with Swap Button */}
             <div className="relative space-y-3">
               <div className="space-y-1.5">
@@ -497,8 +553,8 @@ export function RideFeed({
           </form>
         </div>
 
-        {/* Safety Info Box */}
-        <div className="flex items-start gap-3 rounded-[16px] border border-[#C3EAE0] bg-[#DDF5EF] p-4">
+        {/* Safety Info Box (chỉ hiện trên desktop để không đẩy chuyến xuống dưới trên mobile #11) */}
+        <div className="hidden items-start gap-3 rounded-[16px] border border-[#C3EAE0] bg-[#DDF5EF] p-4 lg:flex">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#FFFFFF] text-[#008F78]">
             <ShieldCheck className="h-5 w-5" />
           </div>
@@ -788,7 +844,11 @@ export function RideFeed({
                             <span className="break-words">
                               {ride.driver.vehicle_desc || "Xe máy"}
                               {ride.driver.license_plate
-                                ? ` (${ride.driver.license_plate})`
+                                ? ` (${
+                                    ride.driver_id === currentUserId
+                                      ? ride.driver.license_plate
+                                      : maskLicensePlate(ride.driver.license_plate)
+                                  })`
                                 : ""}
                             </span>
                           </span>

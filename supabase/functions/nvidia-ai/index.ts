@@ -1,11 +1,8 @@
+// @ts-nocheck -- File chạy trên môi trường Deno của Supabase Edge Functions
 // Supabase Edge Function: nvidia-ai
 // Deploy: supabase functions deploy nvidia-ai
 // Secret: supabase secrets set NVIDIA_API_KEY=nvapi-your-key-here
-
-declare const Deno: {
-  env: { get(key: string): string | undefined };
-  serve(handler: (req: Request) => Promise<Response> | Response): void;
-};
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
 
@@ -15,7 +12,7 @@ const CORS_HEADERS = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-const KTXGO_SYSTEM_PROMPT = `Bạn là Trợ lý AI chính thức của KTXGo - nền tảng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM (KTX Khu A, Khu A Mở rộng, KTX Khu B).
+const KTXGO_SYSTEM_PROMPT = `Bạn là Trợ lý AI chính thức của KTXGo - nền tảng kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM (KTX Khu A, KTX Khu B).
 Trả lời ngắn gọn, chính xác bằng tiếng Việt dựa trên quy chế KTXGo:
 1. Vai trò Trung tâm Quản lý KTX: Chỉ làm cầu nối thông tin phi thương mại, không thu phí, miễn trừ trách nhiệm tai nạn/tranh chấp; hai sinh viên tự thỏa thuận và chịu trách nhiệm theo Luật Giao thông.
 2. Định danh & Bảo mật (NĐ 13/2023): Email .edu + OTP 6 số + ảnh Thẻ sinh viên do Cán bộ KTX duyệt. Chủ xe phải khai báo GPLX (A/A1), Đăng ký xe, Bảo hiểm TNDS và biển số. MSSV băm thành student_id_hash, không lưu SĐT, tối đa 2 thiết bị / tài khoản và online 1 thiết bị tại 1 thời điểm.
@@ -29,12 +26,36 @@ Deno.serve(async (req: Request) => {
     return new Response("ok", { headers: CORS_HEADERS });
   }
 
+  // S9: Xác thực người gọi bằng JWT
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!supabaseUrl || !serviceRoleKey || !jwt) {
+    return new Response(JSON.stringify({ ok: false, error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    });
+  }
+  const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const {
+    data: { user },
+    error: authErr,
+  } = await supabaseAdmin.auth.getUser(jwt);
+  if (authErr || !user) {
+    return new Response(JSON.stringify({ ok: false, error: "Unauthorized" }), {
+      status: 401,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    });
+  }
+
   const apiKey = Deno.env.get("NVIDIA_API_KEY");
   if (!apiKey) {
     return new Response(
       JSON.stringify({
         ok: false,
-        error: "NVIDIA_API_KEY chưa được cấu hình trên Supabase Edge Function.",
+        error: "Dịch vụ AI tạm thời chưa sẵn sàng.",
       }),
       { status: 503, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } }
     );
@@ -45,8 +66,8 @@ Deno.serve(async (req: Request) => {
     const task = body.task as "qa" | "moderate" | "ocr";
 
     if (task === "qa") {
-      const question = String(body.question || "").trim();
-      const realtimeContext = String(body.realtimeContext || "").trim();
+      const question = String(body.question || "").trim().slice(0, 1000);
+      const realtimeContext = String(body.realtimeContext || "").trim().slice(0, 3000);
       const userContent = realtimeContext
         ? `[Dữ liệu KTXGo thời gian thực]: ${realtimeContext}\n\n[Câu hỏi người dùng]: ${question}`
         : question;
@@ -83,8 +104,13 @@ Deno.serve(async (req: Request) => {
     }
 
     if (task === "moderate") {
-      const text = String(body.text || "").trim();
-      const imageUrl = body.imageUrl ? String(body.imageUrl) : null;
+      const text = String(body.text || "").trim().slice(0, 1500);
+      const rawImageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
+      const imageUrl =
+        rawImageUrl &&
+        (rawImageUrl.startsWith(supabaseUrl) || rawImageUrl.startsWith("data:image/"))
+          ? rawImageUrl
+          : null;
 
       const messages = imageUrl
         ? [

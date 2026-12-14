@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { formatShortDateTime, getMatchStatusMeta } from "@/lib/utils/format";
 import { Card } from "@/components/ui/card";
 
 interface SharedTripInfo {
@@ -151,12 +152,12 @@ function ShareContent() {
         <ArrowLeft className="h-3.5 w-3.5" />
         Quay lại KTXGo
       </Link>
-      <header className="rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-600 p-5 text-white space-y-1 shadow-sm">
-        <p className="text-xs font-bold text-[#ccf1eb]">
+      <header className="rounded-2xl bg-[#008F78] p-5 text-white space-y-1 shadow-sm">
+        <p className="text-xs font-bold text-white/85">
           CHIA SẺ HÀNH TRÌNH AN TOÀN
         </p>
         <h1 className="text-2xl font-bold">KTXGo</h1>
-        <p className="text-xs font-normal text-[#f0fdfa]">
+        <p className="text-xs font-normal text-white/90">
           Thông tin chuyến đi nội khu Làng Đại học ĐHQG-HCM.
         </p>
       </header>
@@ -180,10 +181,13 @@ function ShareContent() {
 
         <div className="rounded-lg bg-[#f1f5f9] p-3 space-y-1">
           <p className="text-sm font-bold text-[#0f172a]">
-            {info.pickupName} -&gt; {info.dropoffName}
+            {info.pickupName} → {info.dropoffName}
           </p>
           <p className="text-xs font-normal text-[#475569]">
-            Giờ khởi hành: {new Date(info.departureTime).toLocaleString("vi-VN")} • Trạng thái: {info.match_status}
+            Giờ khởi hành: {formatShortDateTime(info.departureTime)} • Trạng thái:{" "}
+            <strong className="text-[#182B43]">
+              {getMatchStatusMeta(info.match_status).label}
+            </strong>
           </p>
         </div>
 

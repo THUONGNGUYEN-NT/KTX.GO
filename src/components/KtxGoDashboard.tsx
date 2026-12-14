@@ -492,10 +492,10 @@ export function KtxGoDashboard({
               </div>
             </div>
 
-            {/* Center: Desktop Top Tabs (like reference mockup) */}
+            {/* Center: Tablet Top Tabs (ẩn trên lg+ vì đã có thanh điều hướng bên trái #16) */}
             <nav
               aria-label="Điều hướng trên cùng"
-              className="hidden items-center gap-1 rounded-full border border-[#E2EAF2] bg-[#FFFFFF] p-1 shadow-[0_1px_3px_rgba(24,43,67,0.05)] md:flex"
+              className="hidden items-center gap-1 rounded-full border border-[#E2EAF2] bg-[#FFFFFF] p-1 shadow-[0_1px_3px_rgba(24,43,67,0.05)] md:flex lg:hidden"
             >
               {navItems.slice(0, 5).map((item) => {
                 const Icon = item.icon;
@@ -612,6 +612,14 @@ export function KtxGoDashboard({
                 hotspots={hotspots}
                 canPostRide={canPostRide}
                 lockReason={effectiveLockReason}
+                onGoToVehicleProfile={() => {
+                  setTab("PROFILE");
+                  setTimeout(() => {
+                    document
+                      .getElementById("vehicle-section")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }, 120);
+                }}
                 onSuccess={() => {
                   setShowCreateForm(false);
                   void loadMyDriverRides();
@@ -952,7 +960,7 @@ export function KtxGoDashboard({
           </Card>
 
           {/* Cập nhật thông tin xe & hồ sơ giấy tờ chờ Admin duyệt */}
-          <Card>
+          <Card id="vehicle-section">
             <form
               className="space-y-4"
               onSubmit={async (e) => {
@@ -1222,24 +1230,34 @@ export function KtxGoDashboard({
                 Đổi mật khẩu cá nhân
               </h3>
               <div className="grid gap-3 sm:grid-cols-2">
-                <input
-                  type="password"
-                  required
-                  minLength={5}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mật khẩu mới (≥ 5 ký tự)"
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={5}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Nhập lại mật khẩu mới"
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Mật khẩu mới (tối thiểu 6 ký tự)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Mật khẩu mới (≥ 6 ký tự)"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#475569]">
+                    Nhập lại mật khẩu mới
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Nhập lại mật khẩu mới"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-[#0f766e] focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
               {passNotice && (
                 <p className="rounded-lg bg-[#ccf1eb] p-2.5 text-xs font-bold text-[#0f766e]">

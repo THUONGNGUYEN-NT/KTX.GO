@@ -41,23 +41,59 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+
+    // S3: Xác thực người gọi bằng JWT
+    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) {
+      return jsonResponse({ ok: false, message: "Unauthorized" }, 401);
+    }
+    const {
+      data: { user: caller },
+      error: authErr,
+    } = await supabaseAdmin.auth.getUser(jwt);
+    if (authErr || !caller) {
+      return jsonResponse({ ok: false, message: "Unauthorized" }, 401);
+    }
+
     webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
     const body = await req.json();
     const recipientUserId = String(body?.recipientUserId || "").trim();
-    const title = String(body?.title || "KTXGo");
-    const messageBody = String(body?.body || "Bạn có thông báo mới trên KTXGo");
-    const url = String(body?.url || "/");
-    const tag = String(body?.tag || "ktxgo-push");
-    const type = String(body?.type || "message");
-
-    if (!recipientUserId) {
-      return jsonResponse({ ok: false, message: "Thiếu recipientUserId." }, 400);
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!UUID_RE.test(recipientUserId)) {
+      return jsonResponse({ ok: false, message: "recipientUserId không hợp lệ." }, 400);
     }
 
-    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
+    // Chỉ cho gửi nếu người gửi và người nhận có chung hội thoại (hoặc người gửi là ADMIN)
+    if (caller.id !== recipientUserId) {
+      const { data: callerProf } = await supabaseAdmin
+        .from("profiles")
+        .select("role")
+        .eq("id", caller.id)
+        .maybeSingle();
+
+      if (callerProf?.role !== "ADMIN") {
+        const { count } = await supabaseAdmin
+          .from("conversations")
+          .select("id", { count: "exact", head: true })
+          .or(
+            `and(driver_id.eq.${caller.id},passenger_id.eq.${recipientUserId}),and(driver_id.eq.${recipientUserId},passenger_id.eq.${caller.id})`
+          );
+        if (!count) {
+          return jsonResponse({ ok: false, message: "Forbidden" }, 403);
+        }
+      }
+    }
+
+    const rawUrl = String(body?.url || "/").trim();
+    const url = /^\/(?!\/)/.test(rawUrl) ? rawUrl.slice(0, 200) : "/";
+    const title = String(body?.title || "KTXGo").slice(0, 80);
+    const messageBody = String(body?.body || "Bạn có thông báo mới trên KTXGo").slice(0, 200);
+    const tag = String(body?.tag || "ktxgo-push").slice(0, 64);
+    const type = String(body?.type || "message").slice(0, 32);
 
     const { data: subs, error: subErr } = await supabaseAdmin
       .from("push_subscriptions")
@@ -65,7 +101,8 @@ Deno.serve(async (req: Request) => {
       .eq("user_id", recipientUserId);
 
     if (subErr) {
-      return jsonResponse({ ok: false, message: subErr.message }, 500);
+      console.error("push_subscriptions query error:", subErr.message);
+      return jsonResponse({ ok: false, message: "Không thể gửi thông báo lúc này." }, 500);
     }
     if (!subs || subs.length === 0) {
       return jsonResponse({ ok: true, sent: 0, message: "Người nhận chưa bật Web Push." });

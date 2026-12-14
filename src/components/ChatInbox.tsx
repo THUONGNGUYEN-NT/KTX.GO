@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { getUserInbox, type InboxConversation } from "@/lib/services/inbox";
+import { formatShortDateTime, getMatchStatusMeta } from "@/lib/utils/format";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -90,7 +91,9 @@ export function ChatInbox({ onUnreadChange }: ChatInboxProps) {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {items.map((item) => (
+          {items.map((item) => {
+            const statusMeta = getMatchStatusMeta(item.match_status);
+            return (
             <Card key={item.id} className="space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-0.5">
@@ -107,15 +110,17 @@ export function ChatInbox({ onUnreadChange }: ChatInboxProps) {
                       {item.unreadCount} mới
                     </span>
                   )}
-                  <span className="rounded-md bg-[#ccf1eb] px-2 py-0.5 text-xs font-bold text-[#0f766e]">
-                    {item.match_status}
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-xs font-bold ${statusMeta.badgeClass}`}
+                  >
+                    {statusMeta.label}
                   </span>
                 </div>
               </div>
 
               <div className="rounded-lg bg-[#f1f5f9] p-3 space-y-1">
                 <p className="text-xs font-bold text-[#0f172a]">
-                  {item.pickupName} -&gt; {item.dropoffName}
+                  {item.pickupName} → {item.dropoffName}
                 </p>
                 <p className="text-xs font-normal text-[#475569]">
                   {item.lastMessage
@@ -131,10 +136,11 @@ export function ChatInbox({ onUnreadChange }: ChatInboxProps) {
                 Mở Box Chat 1-1
               </Link>
               <p className="text-xs font-normal text-[#475569]">
-                Khởi hành: {new Date(item.departureTime).toLocaleString("vi-VN")}
+                Khởi hành: {formatShortDateTime(item.departureTime)}
               </p>
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

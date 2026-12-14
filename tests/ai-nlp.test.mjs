@@ -97,3 +97,26 @@ test("Distance queries return DISTANCE intent instead of FIND_RIDE", () => {
   assert.equal(q2.originHotspotId, 1);
   assert.equal(q2.destHotspotId, 7);
 });
+
+test("All 5 suggested prompt buttons route to their expected intents", () => {
+  const r1 = parseRideIntent("Có chuyến nào từ KTX Khu B đi UIT hôm nay không?");
+  assert.equal(r1.intent, "FIND_RIDE");
+  assert.equal(r1.originHotspotId, 1);
+  assert.equal(r1.destHotspotId, 7);
+
+  assert.equal(
+    matchKtxGoKnowledgeBase("Hủy chuyến sát giờ bị trừ bao nhiêu điểm?")?.id,
+    "cancel_3_tiers"
+  );
+  assert.equal(
+    matchKtxGoKnowledgeBase("Check-in GPS 200m hoạt động thế nào?")?.id,
+    "gps_checkin"
+  );
+  assert.equal(
+    matchKtxGoKnowledgeBase("Xe bị xẹp lốp có khiếu nại No-Show được không?")?.id,
+    "noshow_appeal"
+  );
+
+  const r5 = parseRideIntent("Tôi muốn đăng chuyến đi nhờ");
+  assert.equal(r5.intent, "POST_RIDE");
+});

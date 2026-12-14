@@ -20,39 +20,56 @@ interface CreateRideFormProps {
   hotspots: Hotspot[];
   canPostRide: boolean;
   lockReason?: string;
+  onGoToVehicleProfile?: () => void;
   onSuccess?: () => void;
 }
 
-function getDefaultDateTimeLocal(shiftTime?: string): string {
+const QUICK_FEES = [0, 5000, 8000, 10000, 15000];
+
+function getDefaultDateTimeLocal(shiftTime?: string): { value: string; isTomorrow: boolean } {
   const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
   if (shiftTime) {
-    return `${yyyy}-${mm}-${dd}T${shiftTime}`;
+    const [hhStr, mmStr] = shiftTime.split(":");
+    const target = new Date(now);
+    target.setHours(Number(hhStr), Number(mmStr), 0, 0);
+    let isTomorrow = false;
+    // Nếu giờ chọn nhanh đã qua hôm nay, tự động chuyển sang ngày mai (#9)
+    if (target.getTime() <= now.getTime() + 60_000) {
+      target.setDate(target.getDate() + 1);
+      isTomorrow = true;
+    }
+    const yyyy = target.getFullYear();
+    const mm = String(target.getMonth() + 1).padStart(2, "0");
+    const dd = String(target.getDate()).padStart(2, "0");
+    return { value: `${yyyy}-${mm}-${dd}T${shiftTime}`, isTomorrow };
   }
   const nextHour = new Date(now.getTime() + 60 * 60_000);
+  const yyyy = nextHour.getFullYear();
+  const mm = String(nextHour.getMonth() + 1).padStart(2, "0");
+  const dd = String(nextHour.getDate()).padStart(2, "0");
   const hh = String(nextHour.getHours()).padStart(2, "0");
   const min = String(nextHour.getMinutes()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+  return { value: `${yyyy}-${mm}-${dd}T${hh}:${min}`, isTomorrow: false };
 }
 
 export function CreateRideForm({
   hotspots,
   canPostRide,
   lockReason,
+  onGoToVehicleProfile,
   onSuccess,
 }: CreateRideFormProps) {
   const [originId, setOriginId] = useState<number>(hotspots[0]?.id ?? 1);
   const [destId, setDestId] = useState<number>(hotspots[6]?.id ?? 7);
-  const [departureLocal, setDepartureLocal] = useState<string>(() =>
-    getDefaultDateTimeLocal()
+  const [departureLocal, setDepartureLocal] = useState<string>(
+    () => getDefaultDateTimeLocal().value
   );
   const [proposedFee, setProposedFee] = useState<string>("5000");
   const [genderFilter, setGenderFilter] = useState<GenderFilter>("ALL");
   const [hasExtraHelmet, setHasExtraHelmet] = useState<boolean>(true);
   const [note, setNote] = useState<string>("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [showDestMap, setShowDestMap] = useState(false);
 
@@ -72,13 +89,14 @@ export function CreateRideForm({
 
   const routeNames = useMemo(() => {
     const map = new Map(hotspots.map((h) => [h.id, h.name]));
-    return routeHotspotIds.map((id) => map.get(id) || `#${id}`).join(" -> ");
+    return routeHotspotIds.map((id) => map.get(id) || `#${id}`).join(" → ");
   }, [hotspots, routeHotspotIds]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setNotice(null);
+    setIsError(false);
 
     const res = await createRide({
       originHotspotId: originId,
@@ -91,6 +109,7 @@ export function CreateRideForm({
       note,
     });
 
+    setIsError(!res.ok);
     setNotice(res.message);
     setLoading(false);
     if (res.ok && onSuccess) {
@@ -100,13 +119,28 @@ export function CreateRideForm({
 
   if (!canPostRide) {
     return (
-      <Card className="space-y-2">
-        <h2 className="text-lg font-bold text-[#0f172a]">Đăng chuyến mới</h2>
-        <p className="text-sm font-normal text-[#475569]">
-          {lockReason ||
-            "Bạn cần khai báo Biển số xe, Mô tả xe và cam kết GPLX + Bảo hiểm TNDS trong hồ sơ để đăng chuyến."}
-        </p>
-        <p className="text-xs font-normal text-[#475569]">
+      <Card className="space-y-4">
+        <div className="space-y-1.5">
+          <h2 className="text-lg font-bold text-[#182B43]">Đăng chuyến mới</h2>
+          <p className="text-sm font-normal text-[#475569]">
+            {lockReason ||
+              "Bạn cần khai báo Biển số xe, Loại xe, Màu sắc và nộp ảnh GPLX, Cà vẹt xe, CCCD trong mục Cá nhân (được Cán bộ phê duyệt) để đăng chuyến."}
+          </p>
+        </div>
+        <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F2F6FA] p-3.5 text-xs text-[#182B43] space-y-1.5">
+          <p className="font-bold">Các bước mở quyền Chủ xe:</p>
+          <ul className="list-disc pl-4 space-y-1 text-[#475569]">
+            <li>Điền Biển số, Loại xe, Màu xe, Số đăng ký xe và Số GPLX.</li>
+            <li>Tải lên đủ 3 ảnh rõ nét: GPLX, Cà vẹt xe và CCCD.</li>
+            <li>Bấm gửi và chờ Cán bộ quản lý KTX phê duyệt.</li>
+          </ul>
+        </div>
+        {onGoToVehicleProfile && (
+          <Button type="button" onClick={onGoToVehicleProfile} className="w-full">
+            Khai báo / Kiểm tra hồ sơ xe ngay
+          </Button>
+        )}
+        <p className="text-xs font-normal text-[#60758A]">
           Tài khoản chưa đăng ký xe vẫn có thể tìm chuyến và đi nhờ trên Bảng tin.
         </p>
       </Card>
@@ -170,19 +204,29 @@ export function CreateRideForm({
             {QUICK_SHIFT_TIMES.map((time) => {
               const currentClock = departureLocal.split("T")[1]?.slice(0, 5);
               const isSelected = currentClock === time;
+              const shiftInfo = getDefaultDateTimeLocal(time);
               return (
                 <button
                   key={time}
                   type="button"
                   aria-pressed={isSelected}
-                  onClick={() => setDepartureLocal(getDefaultDateTimeLocal(time))}
-                  className={`inline-flex h-10 items-center justify-center rounded-[12px] border text-[14px] font-bold transition-all ${
+                  onClick={() => setDepartureLocal(shiftInfo.value)}
+                  className={`inline-flex flex-col items-center justify-center rounded-[12px] border py-1.5 text-[14px] font-bold transition-all ${
                     isSelected
                       ? "border-[#008F78] bg-[#008F78] text-[#FFFFFF] shadow-[0_2px_8px_rgba(0,143,120,0.28)] ring-2 ring-[#008F78]/30"
                       : "border-[#DCE5EE] bg-[#F2F6FA] text-[#182B43] hover:border-[#008F78]/50 hover:bg-[#DDF5EF]/60"
                   }`}
                 >
-                  {time}
+                  <span>{time}</span>
+                  {shiftInfo.isTomorrow && (
+                    <span
+                      className={`text-[10px] font-semibold leading-tight ${
+                        isSelected ? "text-white/90" : "text-[#60758A]"
+                      }`}
+                    >
+                      Ngày mai
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -200,25 +244,34 @@ export function CreateRideForm({
           <Label htmlFor="proposed-fee">
             Số tiền đề xuất chia sẻ chi phí (VNĐ)
           </Label>
-          <div className="flex gap-2">
-            <Input
-              id="proposed-fee"
-              type="number"
-              min={0}
-              step={1000}
-              required
-              value={proposedFee}
-              onChange={(e) => setProposedFee(e.target.value)}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setProposedFee("0")}
-              className="shrink-0"
-            >
-              0đ Miễn phí
-            </Button>
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_FEES.map((fee) => {
+              const active = Number(proposedFee) === fee;
+              return (
+                <button
+                  key={fee}
+                  type="button"
+                  onClick={() => setProposedFee(String(fee))}
+                  className={`rounded-[10px] border px-2.5 py-1 text-xs font-bold transition-colors ${
+                    active
+                      ? "border-[#008F78] bg-[#008F78] text-white"
+                      : "border-[#DCE5EE] bg-[#F2F6FA] text-[#182B43] hover:bg-[#DDF5EF]/60"
+                  }`}
+                >
+                  {fee === 0 ? "0đ Miễn phí" : `${fee.toLocaleString("vi-VN")}đ`}
+                </button>
+              );
+            })}
           </div>
+          <Input
+            id="proposed-fee"
+            type="number"
+            min={0}
+            step={1000}
+            required
+            value={proposedFee}
+            onChange={(e) => setProposedFee(e.target.value)}
+          />
           <p className="text-xs italic text-[#60758A]">
             *Chủ xe tự nhập số tiền đề xuất chia sẻ chi phí hoặc bấm 0đ Miễn phí
           </p>
@@ -272,7 +325,13 @@ export function CreateRideForm({
         </div>
 
         {notice && (
-          <div className="rounded-[12px] bg-[#DDF5EF] p-3 text-xs font-bold text-[#087F72]">
+          <div
+            className={`rounded-[12px] p-3 text-xs font-bold ${
+              isError
+                ? "border border-[#E76F75]/40 bg-[#E76F75]/15 text-[#C8434A]"
+                : "bg-[#DDF5EF] text-[#087F72]"
+            }`}
+          >
             {notice}
           </div>
         )}

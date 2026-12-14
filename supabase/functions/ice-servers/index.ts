@@ -1,5 +1,6 @@
 // @ts-nocheck -- File chạy trên môi trường Deno của Supabase Edge Functions
 // Cấp cấu hình ICE (STUN + TURN có thời hạn nếu cấu hình TURN_SECRET / TURN_URLS trong Secrets)
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -28,6 +29,30 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
+    // S9: Xác thực JWT người gọi trước khi cấp TURN credentials
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+    if (!supabaseUrl || !serviceRoleKey || !jwt) {
+      return new Response(JSON.stringify({ ok: false, message: "Unauthorized" }), {
+        status: 401,
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+    const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabaseAdmin.auth.getUser(jwt);
+    if (authErr || !user) {
+      return new Response(JSON.stringify({ ok: false, message: "Unauthorized" }), {
+        status: 401,
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+
     const iceServers: Array<Record<string, unknown>> = [
       { urls: "stun:stun.l.google.com:19302" },
       { urls: "stun:stun1.l.google.com:19302" },
@@ -40,6 +65,7 @@ Deno.serve(async (req: Request) => {
     const turnStaticPass = Deno.env.get("TURN_CREDENTIAL");
 
     let hasTurn = false;
+    const ttlSec = 600; // 10 phút
     if (turnUrlsRaw) {
       const urls = turnUrlsRaw
         .split(",")
@@ -47,10 +73,9 @@ Deno.serve(async (req: Request) => {
         .filter(Boolean);
 
       if (urls.length > 0 && turnSecret) {
-        // Ephemeral HMAC-SHA1 TURN credentials (hiệu lực 1 giờ)
-        const ttlSec = 3600;
+        // Ephemeral HMAC-SHA1 TURN credentials (hiệu lực 10 phút, gắn user.id để truy vết)
         const expiry = Math.floor(Date.now() / 1000) + ttlSec;
-        const username = `${expiry}:ktxgo`;
+        const username = `${expiry}:ktxgo:${user.id}`;
         const credential = await hmacSha1Base64(turnSecret, username);
         iceServers.push({ urls, username, credential });
         hasTurn = true;
@@ -64,7 +89,7 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({
         ok: true,
         hasTurn,
-        ttlSeconds: 3600,
+        ttlSeconds: ttlSec,
         iceServers,
       }),
       {

@@ -231,6 +231,34 @@ export async function confirmTwoWayMatch(
 
   if (!user) return { ok: false, message: "Bạn cần đăng nhập." };
 
+  // S8 + Lỗi quy trình #1, #2: Ưu tiên gọi RPC confirm_match ở server
+  const rpcRes = await supabase.rpc("confirm_match", {
+    p_conversation_id: conversationId,
+  });
+
+  if (!rpcRes.error && rpcRes.data) {
+    const bothConfirmed = Boolean(
+      (rpcRes.data as { both_confirmed?: boolean })?.both_confirmed
+    );
+    return {
+      ok: true,
+      message: bothConfirmed
+        ? "Chốt chuyến 2 chiều thành công! Trung tâm Quản lý KTX chỉ là cầu nối thông tin; hai bạn tự chịu trách nhiệm an toàn và tuân thủ Luật Giao thông."
+        : "Đã xác nhận chốt chuyến. Đang chờ đối phương xác nhận đồng hành.",
+      data: { matched: bothConfirmed },
+    };
+  }
+
+  const rpcMissing =
+    rpcRes.error &&
+    (/42883|Could not find the function|does not exist/i.test(rpcRes.error.message) ||
+      rpcRes.error.code === "PGRST202");
+
+  if (rpcRes.error && !rpcMissing) {
+    return { ok: false, message: rpcRes.error.message };
+  }
+
+  // Fallback tương thích ngược khi chưa chạy migration 0003
   const { data: conv } = await supabase
     .from("conversations")
     .select(
@@ -256,7 +284,7 @@ export async function confirmTwoWayMatch(
   const bothConfirmed = Boolean(driverConfirmedAt && passengerConfirmedAt);
 
   if (!bothConfirmed) {
-    await supabase
+    const { error: updErr } = await supabase
       .from("conversations")
       .update(
         isDriver
@@ -264,6 +292,10 @@ export async function confirmTwoWayMatch(
           : { passenger_confirmed_at: nowIso }
       )
       .eq("id", conversationId);
+
+    if (updErr) {
+      return { ok: false, message: updErr.message || "Không thể xác nhận chốt chuyến." };
+    }
 
     return {
       ok: true,
@@ -278,7 +310,7 @@ export async function confirmTwoWayMatch(
     new Date(ride.departure_time).getTime() + 2 * 3_600_000
   ).toISOString();
 
-  await supabase
+  const { error: matchErr } = await supabase
     .from("conversations")
     .update({
       driver_confirmed_at: driverConfirmedAt,
@@ -288,12 +320,15 @@ export async function confirmTwoWayMatch(
     })
     .eq("id", conversationId);
 
-  if (isDriver) {
-    await supabase
-      .from("rides")
-      .update({ status: "MATCHED" })
-      .eq("id", conv.ride_id);
+  if (matchErr) {
+    return { ok: false, message: matchErr.message || "Không thể hoàn tất chốt chuyến." };
   }
+
+  // Luôn cập nhật chuyến sang MATCHED bất kể ai xác nhận sau (sửa lỗi #1)
+  await supabase
+    .from("rides")
+    .update({ status: "MATCHED" })
+    .eq("id", conv.ride_id);
 
   return {
     ok: true,
@@ -301,6 +336,26 @@ export async function confirmTwoWayMatch(
       "Chốt chuyến 2 chiều thành công! Trung tâm Quản lý KTX chỉ là cầu nối thông tin; hai bạn tự chịu trách nhiệm an toàn và tuân thủ Luật Giao thông.",
     data: { matched: true },
   };
+}
+
+export async function markConversationRead(conversationId: string): Promise<void> {
+  const supabase = createClient();
+  const rpcRes = await supabase.rpc("mark_conversation_read", {
+    p_conversation_id: conversationId,
+  });
+  if (!rpcRes.error) return;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  await supabase
+    .from("messages")
+    .update({ is_read: true })
+    .eq("conversation_id", conversationId)
+    .neq("sender_id", user.id)
+    .eq("is_read", false);
 }
 
 export async function authorizeVoiceCall(

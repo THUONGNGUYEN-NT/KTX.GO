@@ -8,6 +8,7 @@ import {
   confirmTwoWayMatch,
   deleteMessage,
   loadOlderMessages,
+  markConversationRead,
   sendMessage,
 } from "@/lib/services/chat";
 import {
@@ -18,7 +19,8 @@ import {
   submitAppealReport,
   submitReview,
 } from "@/lib/services/trips";
-import { evaluateCancelTier } from "@/lib/utils/penalties";
+import { evaluateCancelTier, isWithinCheckinWindow } from "@/lib/utils/penalties";
+import { formatShortDateTime, getMatchStatusMeta } from "@/lib/utils/format";
 import {
   playMessageSound,
   startRingbackTone,
@@ -273,7 +275,11 @@ export function ChatRoom({
       skipNextAutoScrollRef.current = false;
       return;
     }
-    messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+    // #5: Chỉ cuộn bên trong khung tin nhắn, không dùng scrollIntoView để tránh đẩy trang mobile xuống giữa
+    const box = scrollContainerRef.current;
+    if (box) {
+      box.scrollTop = box.scrollHeight;
+    }
   }, [messages.length]);
 
   const handleLoadOlder = async () => {
@@ -451,12 +457,7 @@ export function ChatRoom({
     const supabase = createClient();
 
     const markRead = async () => {
-      await supabase
-        .from("messages")
-        .update({ is_read: true })
-        .eq("conversation_id", conversationId)
-        .neq("sender_id", currentUserId)
-        .eq("is_read", false);
+      await markConversationRead(conversationId);
     };
 
     const syncLatest = async () => {
@@ -1414,13 +1415,14 @@ export function ChatRoom({
               Quay lại Bảng tin
             </Link>
             <h1 className="text-lg font-bold">
-              {pickupName} -&gt; {dropoffName}
+              {pickupName} → {dropoffName}
             </h1>
             <p className="text-xs font-normal text-[#f0fdfa]">
-              Giờ đi: {new Date(departureTime).toLocaleString("vi-VN")} • Trạng thái: {matchStatus}
+              Giờ đi: {formatShortDateTime(departureTime)} • Trạng thái:{" "}
+              {getMatchStatusMeta(matchStatus).label}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
               disabled={isConversationClosed && callState === "IDLE"}
@@ -1449,14 +1451,14 @@ export function ChatRoom({
                 Gọi video
               </Button>
             )}
-            <Button
-              variant="secondary"
+            <button
+              type="button"
               onClick={() => setShowSosPanel(!showSosPanel)}
-              className="px-3 py-1.5"
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#E76F75] px-3 py-1.5 text-sm font-bold text-white shadow-xs transition hover:bg-[#D45B61]"
             >
               <ShieldAlert className="h-4 w-4" />
               SOS
-            </Button>
+            </button>
           </div>
         </div>
 
@@ -1467,7 +1469,7 @@ export function ChatRoom({
 
       {/* Messenger / Zalo-style Fullscreen Voice & Video Call Overlay */}
       {callState !== "IDLE" && !callMinimized && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-between bg-gradient-to-b from-[#0b3b36] via-[#0f172a] to-[#020617] px-6 py-8 text-white backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex h-[100dvh] flex-col items-center justify-between bg-gradient-to-b from-[#0b3b36] via-[#0f172a] to-[#020617] px-6 py-8 text-white backdrop-blur-md">
           {callType === "video" && (
             <>
               <video
@@ -1751,14 +1753,15 @@ export function ChatRoom({
             <div className="flex items-center gap-2.5">
               <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[#0f766e] text-white">
                 <User className="h-5 w-5" />
-                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
               </div>
               <div>
                 <h2 className="text-sm font-bold text-[#0f172a]">
                   {peerName}
                 </h2>
-                <p className="text-[11px] font-medium text-emerald-600">
-                  {peerTyping ? "Đang nhập tin nhắn..." : "Đang hoạt động • Realtime"}
+                <p className="text-[11px] font-medium text-[#60758A]">
+                  {peerTyping
+                    ? "Đang nhập tin nhắn..."
+                    : getMatchStatusMeta(matchStatus).label}
                 </p>
               </div>
             </div>
@@ -2145,20 +2148,32 @@ export function ChatRoom({
 
           {matchStatus === "CONFIRMED" && (
             <div className="space-y-3">
-              <div className="rounded-lg bg-[#f0fdfa] p-3 space-y-2">
-                <p className="text-sm font-bold text-[#0f766e]">{gpsCountdownText}</p>
-                <Button
-                  disabled={myCheckedIn}
-                  onClick={handleGpsCheckin}
-                  className="w-full"
-                >
-                  <MapPin className="h-4 w-4" />
-                  {myCheckedIn ? "Đã Check-in GPS thành công" : "Tôi đã có mặt (Check-in GPS)"}
-                </Button>
-                <p className="text-xs font-normal text-[#475569]">
-                  Hệ thống đo khoảng cách Haversine trong bán kính 200m quanh {pickupName}.
-                </p>
-              </div>
+              {(() => {
+                const checkinWin = isWithinCheckinWindow(departureTime);
+                const openAtStr = new Date(
+                  new Date(departureTime).getTime() - 10 * 60_000
+                ).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+                return (
+                  <div className="rounded-lg bg-[#f0fdfa] p-3 space-y-2">
+                    <p className="text-sm font-bold text-[#0f766e]">{gpsCountdownText}</p>
+                    <Button
+                      disabled={myCheckedIn || !checkinWin.open}
+                      onClick={handleGpsCheckin}
+                      className="w-full disabled:opacity-55"
+                    >
+                      <MapPin className="h-4 w-4" />
+                      {myCheckedIn
+                        ? "Đã Check-in GPS thành công"
+                        : !checkinWin.open
+                          ? `Mở Check-in lúc ${openAtStr}`
+                          : "Tôi đã có mặt (Check-in GPS)"}
+                    </Button>
+                    <p className="text-xs font-normal text-[#475569]">
+                      Bạn cần đứng cách điểm đón không quá 200m quanh {pickupName}.
+                    </p>
+                  </div>
+                );
+              })()}
 
               {bothCheckedIn && (
                 <div className="space-y-1">
@@ -2230,13 +2245,14 @@ export function ChatRoom({
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <Button
+                      variant="danger"
                       disabled={!cancelEval.allowed}
                       onClick={handleConfirmCancel}
                     >
                       Xác nhận hủy
                     </Button>
                     <Button
-                      variant="subtle"
+                      variant="primary"
                       onClick={() => setShowCancelConfirm(false)}
                     >
                       Giữ chuyến
