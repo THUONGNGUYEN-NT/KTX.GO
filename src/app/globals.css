@@ -47,19 +47,19 @@
 }
 
 [data-theme="dark-night"] {
-  --ktx-primary: #4c9c91;
-  --ktx-primary-dark: #3d8278;
-  --ktx-secondary: #65b9a5;
-  --ktx-mint: #1e3a3d;
+  --ktx-primary: #1264a3;
+  --ktx-primary-dark: #0e4f82;
+  --ktx-secondary: #2d82c4;
+  --ktx-mint: #16324f;
   --ktx-bg: #101d2b;
   --ktx-sidebar: #172536;
   --ktx-surface: #1b2b3b;
-  --ktx-surface-2: #263b4d;
+  --ktx-surface-2: #24384d;
   --ktx-navy: #f4f8fa;
   --ktx-text-muted: #b6c5d1;
   --ktx-accent: #fbbf24;
   --ktx-danger: #fb7185;
-  --ktx-border: #2d4356;
+  --ktx-border: #2a435b;
 }
 
 body {
@@ -93,13 +93,17 @@ body {
   background-color: var(--ktx-mint) !important;
 }
 .bg-\[\#F2F6FA\],
+.bg-\[\#F2F6FA\]\/95,
+.bg-\[\#F2F6FA\]\/90,
 .bg-\[\#f1f5f9\],
 .bg-\[\#F7FAFC\],
 .hover\:bg-\[\#F2F6FA\]:hover {
   background-color: var(--ktx-bg) !important;
 }
 .bg-\[\#FFFFFF\],
-.bg-\[\#FFFFFF\]\/95 {
+.bg-\[\#FFFFFF\]\/95,
+.bg-\[\#FFFFFF\]\/90,
+.bg-\[\#FFFFFF\]\/80 {
   background-color: var(--ktx-surface) !important;
 }
 .text-\[\#182B43\],
@@ -118,8 +122,17 @@ body {
 
 /* Chế độ tối Deep Ocean – Xanh biển đậm */
 [data-theme="dark-night"] aside,
+[data-theme="dark-night"] header,
 [data-theme="dark-night"] .lg\:bg-\[\#FFFFFF\] {
   background-color: var(--ktx-sidebar) !important;
+  border-color: var(--ktx-border) !important;
+}
+[data-theme="dark-night"] .text-\[\#008F78\],
+[data-theme="dark-night"] .text-\[\#0f766e\],
+[data-theme="dark-night"] .hover\:text-\[\#008F78\]:hover {
+  color: #60a5fa !important;
+}
+[data-theme="dark-night"] .border-\[\#EEF2F6\] {
   border-color: var(--ktx-border) !important;
 }
 [data-theme="dark-night"] .bg-white,
