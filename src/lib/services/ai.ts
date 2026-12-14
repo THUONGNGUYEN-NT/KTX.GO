@@ -258,7 +258,7 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
     return {
       source: "local",
       answer:
-        "Các tuyến nội khu ĐHQG-HCM thường có mức gợi ý chia sẻ xăng từ 0đ (Miễn phí) đến 5.000đ – 15.000đ tùy khoảng cách. KTXGo hoàn toàn không thu hoa hồng.",
+        "Các tuyến nội khu ĐHQG-HCM thường có mức gợi ý chia sẻ chi phí từ 0đ (Miễn phí) đến 5.000đ – 15.000đ tùy khoảng cách. KTXGo hoàn toàn không thu hoa hồng.",
     };
   }
 

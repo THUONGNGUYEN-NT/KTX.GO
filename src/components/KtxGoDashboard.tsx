@@ -7,6 +7,10 @@ import { createClient } from "@/lib/supabase/client";
 import { signOut } from "@/lib/services/auth";
 import { getUserInbox } from "@/lib/services/inbox";
 import {
+  getUserActivityHistory,
+  type ActivityHistoryData,
+} from "@/lib/services/history";
+import {
   getSavedRingtone,
   KTX_RINGTONES,
   playMessageSound,
@@ -111,6 +115,26 @@ export function KtxGoDashboard({
     dropoffName: string;
     minsLeft: number;
   } | null>(null);
+
+  // Tab Đăng chuyến: danh sách chuyến đã đăng + nút mở form tạo chuyến mới
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [myDriverRides, setMyDriverRides] = useState<ActivityHistoryData["driverRides"]>([]);
+  const [loadingMyRides, setLoadingMyRides] = useState(false);
+
+  const loadMyDriverRides = useCallback(async () => {
+    setLoadingMyRides(true);
+    const res = await getUserActivityHistory();
+    setMyDriverRides(res?.driverRides ?? []);
+    setLoadingMyRides(false);
+  }, []);
+
+  useEffect(() => {
+    if (tab === "CREATE") {
+      void loadMyDriverRides();
+    } else {
+      setShowCreateForm(false);
+    }
+  }, [tab, loadMyDriverRides]);
 
   // Profile edit state
   const [fullName, setFullName] = useState(profile.full_name);
@@ -556,16 +580,95 @@ export function KtxGoDashboard({
       )}
 
       {tab === "CREATE" && (
-        <div className="mx-auto max-w-2xl">
-          <CreateRideForm
-            hotspots={hotspots}
-            canPostRide={canPostRide}
-            lockReason={effectiveLockReason}
-            onSuccess={() => {
-              setTab("FEED");
-              onRefresh?.();
-            }}
-          />
+        <div className="mx-auto max-w-3xl space-y-4">
+          {showCreateForm ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowCreateForm(false)}
+                  className="h-9 px-3 text-xs"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Quay lại danh sách chuyến đã đăng
+                </Button>
+              </div>
+              <CreateRideForm
+                hotspots={hotspots}
+                canPostRide={canPostRide}
+                lockReason={effectiveLockReason}
+                onSuccess={() => {
+                  setShowCreateForm(false);
+                  void loadMyDriverRides();
+                  onRefresh?.();
+                }}
+              />
+            </div>
+          ) : (
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-bold text-[#182B43]">
+                    Chuyến xe bạn đã đăng ({myDriverRides.length})
+                  </h2>
+                  <p className="text-xs text-[#60758A]">
+                    Quản lý các chuyến đi bạn đã tạo với tư cách Chủ xe.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  onClick={() => setShowCreateForm(true)}
+                  className="h-9 px-3.5 text-xs"
+                >
+                  <PlusCircle className="h-4 w-4" />
+                  Tạo chuyến mới
+                </Button>
+              </div>
+
+              {loadingMyRides ? (
+                <p className="text-xs font-medium text-[#60758A]">
+                  Đang tải danh sách chuyến đã đăng...
+                </p>
+              ) : myDriverRides.length === 0 ? (
+                <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F7FAFC] p-5 text-center space-y-2">
+                  <p className="text-sm font-semibold text-[#182B43]">
+                    Bạn chưa đăng chuyến xe nào.
+                  </p>
+                  <p className="text-xs text-[#60758A]">
+                    Bấm nút <strong>Tạo chuyến mới</strong> ở góc trên bên phải để đăng chuyến cho bạn bè KTX đi nhờ.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {myDriverRides.map((r) => (
+                    <div
+                      key={r.id}
+                      className="rounded-[12px] border border-[#E2EAF2] bg-[#F7FBFA] p-3.5 space-y-1"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-bold text-[#182B43]">
+                          {r.origin_hotspot.name} → {r.dest_hotspot.name}
+                        </p>
+                        <span className="shrink-0 rounded-md bg-[#DDF5EF] px-2 py-0.5 text-xs font-bold text-[#008F78]">
+                          {r.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#60758A]">
+                        Giờ đi: {new Date(r.departure_time).toLocaleString("vi-VN")} · Chia sẻ chi phí:{" "}
+                        <strong className="text-[#182B43]">
+                          {r.proposed_fee === 0
+                            ? "0đ (Miễn phí)"
+                            : `${r.proposed_fee.toLocaleString("vi-VN")}đ`}
+                        </strong>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
         </div>
       )}
 

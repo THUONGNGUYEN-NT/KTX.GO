@@ -520,7 +520,7 @@ export function RideFeed({
               [
                 { id: "ALL", label: `Tất cả (${rides.length})` },
                 { id: "FREE", label: "Miễn phí" },
-                { id: "SHARED", label: "Chia sẻ xăng" },
+                { id: "SHARED", label: "Chia sẻ chi phí" },
               ] as const
             ).map((pill) => {
               const active = quickPriceFilter === pill.id;

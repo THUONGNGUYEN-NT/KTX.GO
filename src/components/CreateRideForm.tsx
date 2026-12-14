@@ -198,7 +198,7 @@ export function CreateRideForm({
 
         <div className="space-y-2">
           <Label htmlFor="proposed-fee">
-            Số tiền đề xuất chia sẻ xăng xe (VNĐ)
+            Số tiền đề xuất chia sẻ chi phí (VNĐ)
           </Label>
           <div className="flex gap-2">
             <Input
@@ -220,7 +220,7 @@ export function CreateRideForm({
             </Button>
           </div>
           <p className="text-xs italic text-[#60758A]">
-            *Chủ xe tự nhập số tiền đề xuất chia sẻ xăng xe hoặc bấm 0đ Miễn phí
+            *Chủ xe tự nhập số tiền đề xuất chia sẻ chi phí hoặc bấm 0đ Miễn phí
           </p>
         </div>
 

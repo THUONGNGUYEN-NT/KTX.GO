@@ -16,6 +16,21 @@
   --ktx-border: #dceae6;
 }
 
+[data-theme="ocean-blue"] {
+  --ktx-primary: #1d4ed8;
+  --ktx-primary-dark: #1e40af;
+  --ktx-secondary: #3b82f6;
+  --ktx-mint: #dbeafe;
+  --ktx-bg: #eff6ff;
+  --ktx-surface: #ffffff;
+  --ktx-surface-2: #f8fafc;
+  --ktx-navy: #0f172a;
+  --ktx-text-muted: #475569;
+  --ktx-accent: #f59e0b;
+  --ktx-danger: #dc2626;
+  --ktx-border: #bfdbfe;
+}
+
 [data-theme="dark-night"] {
   --ktx-primary: #4c9c91;
   --ktx-primary-dark: #3d8278;
@@ -98,9 +113,15 @@ body {
 }
 [data-theme="dark-night"] .bg-slate-50,
 [data-theme="dark-night"] .bg-slate-100,
+[data-theme="dark-night"] .bg-slate-200,
+[data-theme="dark-night"] .bg-gray-50,
+[data-theme="dark-night"] .bg-gray-100,
 [data-theme="dark-night"] .bg-\[\#f1f5f9\],
 [data-theme="dark-night"] .bg-\[\#f0fdfa\],
 [data-theme="dark-night"] .bg-\[\#f8fafc\],
+[data-theme="dark-night"] .bg-\[\#F7FAFC\],
+[data-theme="dark-night"] .bg-\[\#F8FAFC\],
+[data-theme="dark-night"] .bg-\[\#EEF2F6\],
 [data-theme="dark-night"] .bg-\[\#F7FBFA\],
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/50,
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/60,
