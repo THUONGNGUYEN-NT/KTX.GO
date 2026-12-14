@@ -1,4 +1,4 @@
-const CACHE_NAME = "ktxgo-pwa-v7";
+const CACHE_NAME = "ktxgo-pwa-v8";
 const STATIC_ASSETS = ["/", "/manifest.json", "/icons/icon-192.svg", "/icons/icon-512.svg"];
 
 self.addEventListener("install", (event) => {

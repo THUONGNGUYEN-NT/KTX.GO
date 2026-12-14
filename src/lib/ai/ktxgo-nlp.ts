@@ -60,6 +60,8 @@ export function normalizeVietnamese(input: string): string {
 
   const cleaned = noAccent
     .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\bna o\b/g, "nao")
+    .replace(/\bkhon g\b/g, "khong")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -109,22 +111,53 @@ function fuzzyPhraseScore(normalizedQuery: string, phrase: string): number {
   const pTokens = normPhrase.split(" ").filter(Boolean);
   if (pTokens.length === 0 || qTokens.length === 0) return 0;
 
-  let matched = 0;
-  for (const pt of pTokens) {
-    const exact = qTokens.some((qt) => qt === pt);
-    if (exact) {
-      matched += 1;
-      continue;
-    }
+  if (pTokens.length === 1) {
+    const pt = pTokens[0];
+    if (qTokens.some((qt) => qt === pt)) return 1.0;
     if (pt.length >= 4) {
       const maxEdits = pt.length >= 7 ? 2 : 1;
-      const near = qTokens.some(
-        (qt) => qt.length >= 3 && levenshtein(qt, pt) <= maxEdits
-      );
-      if (near) matched += 0.8;
+      if (qTokens.some((qt) => qt.length >= 3 && levenshtein(qt, pt) <= maxEdits)) {
+        return 0.8;
+      }
     }
+    return 0;
   }
-  return matched / pTokens.length;
+
+  // Khớp theo cửa sổ trượt giữ thứ tự từ để tránh ghép nhầm các từ đứng xa nhau (VD: "đến ... không" != "không đến")
+  const windowSize = pTokens.length + 1;
+  let bestScore = 0;
+  for (let start = 0; start < qTokens.length; start += 1) {
+    const window = qTokens.slice(start, start + windowSize);
+    let cursor = 0;
+    let matched = 0;
+    for (const pt of pTokens) {
+      let foundIdx = -1;
+      let scoreGain = 0;
+      for (let k = cursor; k < window.length; k += 1) {
+        const qt = window[k];
+        if (qt === pt) {
+          foundIdx = k;
+          scoreGain = 1;
+          break;
+        }
+        if (pt.length >= 4) {
+          const maxEdits = pt.length >= 7 ? 2 : 1;
+          if (qt.length >= 3 && levenshtein(qt, pt) <= maxEdits) {
+            foundIdx = k;
+            scoreGain = 0.8;
+            break;
+          }
+        }
+      }
+      if (foundIdx !== -1) {
+        matched += scoreGain;
+        cursor = foundIdx + 1;
+      }
+    }
+    const score = matched / pTokens.length;
+    if (score > bestScore) bestScore = score;
+  }
+  return bestScore;
 }
 
 export interface KnowledgeEntry {
@@ -368,6 +401,7 @@ const HOTSPOT_ALIASES: Record<number, string[]> = {
 
 export interface ParsedRideIntent {
   intent:
+    | "GREETING"
     | "FIND_RIDE"
     | "ROUTE_COMPATIBILITY"
     | "POST_RIDE"
@@ -447,6 +481,14 @@ export function parseRideIntent(
   const norm = normalizeVietnamese(query);
   if (!norm) return { intent: "QA" };
 
+  if (
+    /^(hi|hello|hey|alo|chao|xin chao|chao ban|chao ad|chao bot|chao tro ly|chao ktxgo|hello ban|hi ban|hi tro ly|good morning|good afternoon|good evening)$/.test(
+      norm
+    )
+  ) {
+    return { intent: "GREETING" };
+  }
+
   const hits = findHotspotsInText(norm, hotspots);
   let originHotspotId: number | undefined;
   let destHotspotId: number | undefined;
@@ -512,11 +554,11 @@ export function parseRideIntent(
 
   // 7. Ý định TÌM CHUYẾN theo tuyến / khung giờ
   const hasRideVerb =
-    /(tim chuyen|tim xe|co chuyen|co xe|ai di|chuyen nao|di nho|di ke|cho em di|muon di|goi y chuyen|khung gio|luc \d|tu \d+h|tu .* (di|den|qua|toi))/.test(
+    /(tim chuyen|tim xe|co chuyen|co xe|ai di|chuyen nao|di nho|di ke|cho em di|muon di|muon den|muon toi|muon qua|can di|can den|can qua|can tim|goi y chuyen|khung gio|luc \d|tu \d+h|tu .* (di|den|qua|toi))/.test(
       norm
     );
   const isRegQuestion =
-    /(quy che|quy dinh|phat|tru diem|bao nhieu diem|no show|check in|gps|huy|luu tru|30 ngay|bao mat|nghi dinh|sos|mien tru|tai sao)/.test(
+    /\b(quy che|quy dinh|phat|tru diem|bao nhieu diem|no show|check in|gps|huy|luu tru|30 ngay|bao mat|nghi dinh|sos|mien tru|tai sao)\b/.test(
       norm
     );
 

@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+
+function loadTsModule(relPath, replacements = {}) {
+  const fullPath = path.resolve(process.cwd(), relPath);
+  let source = fs.readFileSync(fullPath, "utf8");
+  for (const [from, to] of Object.entries(replacements)) {
+    source = source.replaceAll(from, to);
+  }
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+    },
+  });
+  const encoded = Buffer.from(compiled.outputText, "utf8").toString("base64");
+  return `data:text/javascript;base64,${encoded}`;
+}
+
+const hotspotsUrl = loadTsModule("src/lib/constants/hotspots.ts");
+const nlpUrl = loadTsModule("src/lib/ai/ktxgo-nlp.ts", {
+  '"@/lib/constants/hotspots"': JSON.stringify(hotspotsUrl),
+  'import type { Hotspot } from "@/types/database";': "",
+});
+
+const { parseRideIntent, matchKtxGoKnowledgeBase, normalizeVietnamese } = await import(nlpUrl);
+
+test("Greeting queries return GREETING intent", () => {
+  for (const q of ["hi", "Hello", "xin chào", "alo", "chào bạn"]) {
+    const parsed = parseRideIntent(q);
+    assert.equal(parsed.intent, "GREETING", `Expected GREETING for "${q}", got ${parsed.intent}`);
+  }
+});
+
+test("Single-destination ride query 'toi muon den nhan van' triggers FIND_RIDE", () => {
+  const parsed = parseRideIntent("toi muon den nhan van");
+  assert.equal(parsed.intent, "FIND_RIDE");
+  assert.equal(parsed.destHotspotId, 8);
+  assert.equal(parsed.originHotspotId, undefined);
+});
+
+test("Typo ride query 'di tu ktx khu b den nhan van co chuyen na o khong' triggers FIND_RIDE and not No-Show", () => {
+  const query = "di tu ktx khu b den nhan van co chuyen na o khong";
+  const parsed = parseRideIntent(query);
+  assert.equal(parsed.intent, "FIND_RIDE");
+  assert.equal(parsed.originHotspotId, 1);
+  assert.equal(parsed.destHotspotId, 8);
+
+  const kb = matchKtxGoKnowledgeBase(query);
+  assert.notEqual(kb?.id, "no_show");
+});
+
+test("Regulation queries with typos still match the right knowledge base entry", () => {
+  assert.equal(matchKtxGoKnowledgeBase("huy chueyn sat gio")?.id, "cancel_3_tiers");
+  assert.equal(matchKtxGoKnowledgeBase("xe bi xep lop")?.id, "noshow_appeal");
+  assert.equal(matchKtxGoKnowledgeBase("chekc in gps")?.id, "gps_checkin");
+});
+
+test("Spacing typo 'na o' normalizes to 'nao' and hour range is parsed", () => {
+  assert.equal(normalizeVietnamese("co chuyen na o khong"), "co chuyen nao khong");
+  const parsed = parseRideIntent("tu ktx khu b di uit tu 7h den 9h");
+  assert.equal(parsed.intent, "FIND_RIDE");
+  assert.equal(parsed.originHotspotId, 1);
+  assert.equal(parsed.destHotspotId, 7);
+  assert.equal(parsed.hourStart, 7);
+  assert.equal(parsed.hourEnd, 9);
+});

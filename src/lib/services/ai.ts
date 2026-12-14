@@ -197,6 +197,14 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
   // 1. Nhận diện ý định thông minh + truy vấn DB thời gian thực
   const parsed = parseRideIntent(q);
 
+  if (parsed.intent === "GREETING") {
+    return {
+      source: "local",
+      answer:
+        "Chào bạn! Mình là Trợ lý AI KTXGo. Bạn đang muốn tìm chuyến đi đâu (VD: 'Từ Khu B đến Nhân văn chiều nay'), hay cần hỏi về quy chế KTXGo?",
+    };
+  }
+
   if (parsed.intent === "ROUTE_COMPATIBILITY") {
     const originName =
       HOTSPOTS_SEED.find((h) => h.id === parsed.originHotspotId)?.name || "Điểm xuất phát";
