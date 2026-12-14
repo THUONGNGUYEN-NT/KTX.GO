@@ -275,7 +275,7 @@ export function RideFeed({
   };
 
   const displayedRides = useMemo(() => {
-    let list = [...rides];
+    let list = rides.filter((r) => r.driver_id !== currentUserId);
     if (quickPriceFilter === "FREE") {
       list = list.filter((r) => r.proposed_fee === 0);
     } else if (quickPriceFilter === "SHARED") {

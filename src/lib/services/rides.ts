@@ -216,6 +216,7 @@ export async function filterRides(
 ): Promise<ActionResult<RideWithDriver[]>> {
   await expireOverdueOpenRides();
   const localUid = getBrowserSessionUid();
+  let currentUserId: string | null = localUid || null;
   let currentUserGender: string | null = null;
   let rawRides: RideWithDriver[] = [];
 
@@ -242,6 +243,7 @@ export async function filterRides(
     } = await supabase.auth.getUser();
 
     if (user) {
+      currentUserId = user.id;
       const { data: me } = await supabase
         .from("profiles")
         .select("gender")
@@ -279,6 +281,10 @@ export async function filterRides(
   const filtered: RideWithDriver[] = [];
 
   for (const ride of rawRides) {
+    if (currentUserId && ride.driver_id === currentUserId) {
+      continue;
+    }
+
     if (
       ride.gender_filter === "SAME_GENDER" &&
       currentUserGender &&
