@@ -11,6 +11,12 @@
   "orientation": "portrait",
   "icons": [
     {
+      "src": "/KTX.GO/images/ktxgo-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
       "src": "/KTX.GO/icons/icon-192.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",

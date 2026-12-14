@@ -11,6 +11,10 @@ export const metadata: Metadata = {
   description:
     "Nền tảng Web App / PWA kết nối đi chung xe máy nội khu Làng Đại học ĐHQG-HCM.",
   manifest: `${BASE_PATH}/manifest.json`,
+  icons: {
+    icon: `${BASE_PATH}/images/ktxgo-logo.jpg`,
+    apple: `${BASE_PATH}/images/ktxgo-logo.jpg`,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",

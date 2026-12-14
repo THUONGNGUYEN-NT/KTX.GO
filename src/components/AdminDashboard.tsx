@@ -480,9 +480,11 @@ export function AdminDashboard({
         <div>
           {/* Admin Brand Header */}
           <div className="flex items-center gap-3 border-b border-[#EEF2F6] px-5 py-5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#008F78] text-[#FFFFFF]">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
+            <img
+              src={`${process.env.NODE_ENV === "production" ? "/KTX.GO" : ""}/images/ktxgo-logo.jpg`}
+              alt="KTXGo Admin Logo"
+              className="h-10 w-10 shrink-0 rounded-[12px] border border-[#E2EAF2] bg-white object-cover p-0.5"
+            />
             <div className="min-w-0">
               <p className="text-[18px] font-bold leading-none tracking-tight text-[#182B43]">
                 KTXGo Admin
