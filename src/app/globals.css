@@ -80,6 +80,7 @@ body {
 .bg-\[\#F2F6FA\],
 .bg-\[\#F2F6FA\]\/95,
 .bg-\[\#F2F6FA\]\/90,
+.bg-\[\#F2F6FA\]\/85,
 .bg-\[\#f1f5f9\],
 .bg-\[\#F7FAFC\],
 .hover\:bg-\[\#F2F6FA\]:hover {
@@ -136,6 +137,7 @@ body {
 [data-theme="dark-night"] .bg-\[\#F8FAFC\],
 [data-theme="dark-night"] .bg-\[\#EEF2F6\],
 [data-theme="dark-night"] .bg-\[\#F7FBFA\],
+[data-theme="dark-night"] .bg-\[\#F2F6FA\]\/85,
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/50,
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/60,
 [data-theme="dark-night"] .bg-\[\#DDF5EF\]\/70 {
