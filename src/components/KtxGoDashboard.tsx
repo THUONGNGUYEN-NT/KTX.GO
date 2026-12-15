@@ -410,9 +410,11 @@ export function KtxGoDashboard({
         <div className="p-5">
           {/* Brand Logo */}
           <div className="flex items-center gap-2.5 pb-6">
-            <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#008F78] text-[#FFFFFF]">
-              <Bike className="h-5 w-5" />
-            </div>
+            <img
+              src={`${BASE_PATH}/images/ktxgo-logo.jpg`}
+              alt="KTXGo Logo"
+              className="h-11 w-11 shrink-0 rounded-[12px] border border-[#E2EAF2] bg-white object-cover p-0.5 shadow-xs"
+            />
             <div>
               <h1 className="text-xl font-bold leading-none tracking-tight text-[#008F78]">
                 KTXGo
@@ -506,9 +508,11 @@ export function KtxGoDashboard({
                 <ArrowLeft className="h-4 w-4" />
               </button>
               <div className="flex items-center gap-2 lg:hidden">
-                <div className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#008F78] text-[#FFFFFF]">
-                  <Bike className="h-4 w-4" />
-                </div>
+                <img
+                  src={`${BASE_PATH}/images/ktxgo-logo.jpg`}
+                  alt="KTXGo Logo"
+                  className="h-8 w-8 shrink-0 rounded-[10px] border border-[#E2EAF2] bg-white object-cover p-0.5"
+                />
                 <span className="text-base font-bold text-[#182B43]">KTXGo</span>
               </div>
             </div>

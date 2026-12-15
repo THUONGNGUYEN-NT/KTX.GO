@@ -249,9 +249,16 @@ export default function HomePage() {
               <Bike className="h-3.5 w-3.5" />
               KTX Khu A &amp; Khu B ĐHQG-HCM
             </span>
-            <h1 className="text-[28px] font-bold leading-tight tracking-tight">
-              KTXGo
-            </h1>
+            <div className="flex items-center gap-3">
+              <img
+                src={`${BASE_PATH}/images/ktxgo-logo.jpg`}
+                alt="KTXGo Logo"
+                className="h-12 w-12 shrink-0 rounded-[12px] border border-white/40 bg-white object-cover p-0.5 shadow-sm"
+              />
+              <h1 className="text-[28px] font-bold leading-tight tracking-tight">
+                KTXGo
+              </h1>
+            </div>
             <p className="text-[15px] leading-relaxed text-[#DDF5EF]">
               Cùng đi xa hơn trong Làng Đại học — kết nối đi chung xe máy an toàn cho sinh viên 24 trường hợp tác.
             </p>

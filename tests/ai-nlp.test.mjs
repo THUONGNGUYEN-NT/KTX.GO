@@ -128,3 +128,18 @@ test("All 5 suggested prompt buttons route to their expected intents", () => {
   const r5 = parseRideIntent("Tôi muốn đăng chuyến đi nhờ");
   assert.equal(r5.intent, "POST_RIDE");
 });
+
+test("Vietnamese slang negations (0, ko, k, khom, hk, khum, hơm, hông), dc/đc, and Telex typos normalize accurately", () => {
+  for (const neg of ["0", "ko", "k", "khom", "hk", "khum", "hơm", "hông"]) {
+    assert.equal(normalizeVietnamese(`di uit dc ${neg}`), "di cong nghe thong tin uit duoc khong");
+    assert.equal(normalizeVietnamese(`di uit đc ${neg}`), "di cong nghe thong tin uit duoc khong");
+  }
+  assert.equal(normalizeVietnamese("di 0 dong"), "di 0 dong");
+  assert.equal(normalizeVietnamese("hom nay xe bi hong"), "hom nay xe bi hong");
+  assert.equal(normalizeVietnamese("muoosn di truwowngf bk"), "muon di truong bach khoa");
+
+  const p = parseRideIntent("tu kb qua uit dc hơm");
+  assert.equal(p.intent, "FIND_RIDE");
+  assert.equal(p.originHotspotId, 1);
+  assert.equal(p.destHotspotId, 7);
+});
