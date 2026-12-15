@@ -10,14 +10,23 @@ const SLANG_AND_ABBR_MAP: Record<string, string> = {
   hk: "khong",
   hok: "khong",
   hem: "khong",
+  khom: "khong",
+  khum: "khong",
   k0: "khong",
+  ko0: "khong",
   khon: "khong",
   dc: "duoc",
   dduoc: "duoc",
+  duocc: "duoc",
+  dck: "duoc khong",
   dk: "dang ky",
   dky: "dang ky",
+  dki: "dang ky",
   bn: "bao nhieu",
+  bnh: "bao nhieu",
+  bnhiu: "bao nhieu",
   ntn: "nhu the nao",
+  tnao: "the nao",
   sv: "sinh vien",
   ktx: "ky tuc xa",
   ktxa: "ky tuc xa khu a",
@@ -65,6 +74,7 @@ const SLANG_AND_ABBR_MAP: Record<string, string> = {
   chyen: "chuyen",
   huyy: "huy",
   cos: "co",
+  coh: "cho",
   dangs: "dang",
   ddang: "dang",
   ddi: "di",
@@ -99,12 +109,34 @@ const SLANG_AND_ABBR_MAP: Record<string, string> = {
   vef: "ve",
   ves: "ve",
   bjo: "bay gio",
+  hnay: "hom nay",
+  hqua: "hom qua",
   vs: "voi",
   cx: "cung",
   cg: "cung",
+  chx: "chua",
+  lun: "luon",
+  mik: "minh",
+  mk: "minh",
+  j: "gi",
+  z: "vay",
+  zay: "vay",
+  nhiu: "nhieu",
+  trc: "truoc",
+  nhma: "nhung",
+  nhg: "nhung",
+  nx: "nua",
+  qc: "quy che",
+  qd: "quy dinh",
+  tt: "thong tin",
+  rep: "tra loi",
+  tl: "tra loi",
+  trl: "tra loi",
+  ib: "nhan tin",
   mn: "moi nguoi",
   mng: "moi nguoi",
   ng: "nguoi",
+  ngta: "nguoi ta",
   tks: "cam on",
   thanks: "cam on",
   ty: "cam on",
@@ -112,16 +144,176 @@ const SLANG_AND_ABBR_MAP: Record<string, string> = {
   cunggioi: "cung gioi",
 };
 
+const PRESERVE_TOKENS = new Set([
+  "gps",
+  "sos",
+  "uit",
+  "ussh",
+  "uhs",
+  "hcmus",
+  "hcmut",
+  "hcmiu",
+  "uel",
+  "iec",
+  "admin",
+  "free",
+  "pass",
+  "ok",
+  "hi",
+  "hello",
+  "hey",
+  "bus",
+  "km",
+  "gplx",
+  "tnds",
+  "cccd",
+  "mssv",
+  "msv",
+  "ktx",
+  "kb",
+  "ka",
+  "bk",
+  "iu",
+  "nv",
+  "0d",
+]);
+
+const CORE_VIET_WORDS = new Set([
+  "co",
+  "khong",
+  "duoc",
+  "di",
+  "den",
+  "toi",
+  "qua",
+  "ve",
+  "tu",
+  "o",
+  "cho",
+  "chuyen",
+  "xe",
+  "tim",
+  "muon",
+  "can",
+  "dang",
+  "nao",
+  "may",
+  "gio",
+  "chieu",
+  "sang",
+  "trua",
+  "hom",
+  "nay",
+  "mai",
+  "gui",
+  "huy",
+  "phat",
+  "diem",
+  "tien",
+  "xang",
+  "truong",
+  "khu",
+  "cong",
+  "nhan",
+  "van",
+  "bach",
+  "khoa",
+  "nghe",
+  "thong",
+  "tin",
+  "kinh",
+  "te",
+  "luat",
+  "quoc",
+  "phong",
+  "thu",
+  "vien",
+  "nha",
+  "hoa",
+  "sinh",
+  "bao",
+  "nhieu",
+  "xa",
+  "cay",
+  "met",
+  "phut",
+  "ghep",
+  "nguoi",
+  "ban",
+  "minh",
+  "check",
+  "xep",
+  "lop",
+  "hong",
+  "khoa",
+  "mat",
+  "khau",
+  "ngay",
+  "tuan",
+  "thang",
+  "mien",
+  "phi",
+  "chi",
+  "non",
+  "mu",
+  "gioi",
+  "tinh",
+]);
+
+function normalizeTelexToken(tok: string): string {
+  if (!tok || tok.length < 2 || PRESERVE_TOKENS.has(tok) || SLANG_AND_ABBR_MAP[tok]) {
+    return tok;
+  }
+
+  // Collapse Telex doubled vowels / dd
+  const deTelex = tok
+    .replace(/^dd/, "d")
+    .replace(/aa/g, "a")
+    .replace(/ee/g, "e")
+    .replace(/oo/g, "o")
+    .replace(/uw/g, "u")
+    .replace(/ow/g, "o")
+    .replace(/aw/g, "a");
+
+  if (SLANG_AND_ABBR_MAP[deTelex]) return SLANG_AND_ABBR_MAP[deTelex];
+  if (CORE_VIET_WORDS.has(deTelex)) return deTelex;
+
+  // Try stripping a stray Telex tone key (s, f, r, x, j) at end or before final consonant
+  if (/^[a-z]+$/.test(deTelex) && deTelex.length >= 3) {
+    const last = deTelex[deTelex.length - 1];
+    if ("sfrxj".includes(last)) {
+      const stem = deTelex.slice(0, -1);
+      if (CORE_VIET_WORDS.has(stem)) return stem;
+      if (SLANG_AND_ABBR_MAP[stem]) return SLANG_AND_ABBR_MAP[stem];
+    }
+    for (let i = 1; i < deTelex.length - 1; i += 1) {
+      if ("sfrxj".includes(deTelex[i])) {
+        const stem = deTelex.slice(0, i) + deTelex.slice(i + 1);
+        if (CORE_VIET_WORDS.has(stem)) return stem;
+      }
+    }
+  }
+
+  return deTelex;
+}
+
 /**
- * Chuẩn hóa chuỗi tiếng Việt: bỏ dấu, chuyển chữ thường, mở rộng từ viết tắt/lỗi gõ phổ biến.
+ * Chuẩn hóa chuỗi tiếng Việt: bỏ dấu, chuyển chữ thường, mở rộng từ viết tắt/teencode/lỗi gõ Telex phổ biến.
  */
 export function normalizeVietnamese(input: string): string {
-  const noAccent = input
+  // Tiền xử lý các từ có dấu đặc trưng vùng miền/teencode trước khi bỏ dấu
+  const preAccent = input
+    .toLowerCase()
+    .replace(/\bhơm\b/g, "khong")
+    .replace(/\bhông\b/g, "khong")
+    .replace(/\bhổng\b/g, "khong")
+    .replace(/\bđc\b/g, "duoc")
+    .replace(/\bđk\b/g, "dang ky");
+
+  const noAccent = preAccent
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "d")
-    .toLowerCase();
+    .replace(/đ/g, "d");
 
   const cleaned = noAccent
     .replace(/[^a-z0-9\s]/g, " ")
@@ -132,11 +324,23 @@ export function normalizeVietnamese(input: string): string {
 
   if (!cleaned) return "";
 
-  return cleaned
-    .split(" ")
-    .map((tok) => {
+  const tokens = cleaned.split(" ");
+  return tokens
+    .map((tok, idx) => {
       const collapsed = tok.replace(/(.)\1{2,}/g, "$1");
-      return SLANG_AND_ABBR_MAP[collapsed] || collapsed;
+      if (collapsed === "0") {
+        const nextTok = tokens[idx + 1] || "";
+        // Giữ "0" khi mang nghĩa số tiền ("0 dong", "0 d", "0 vnd"), ngược lại hiểu là "không"
+        if (!/^(dong|d|vnd)$/.test(nextTok)) {
+          return "khong";
+        }
+        return collapsed;
+      }
+      if (SLANG_AND_ABBR_MAP[collapsed]) {
+        return SLANG_AND_ABBR_MAP[collapsed];
+      }
+      const telexFixed = normalizeTelexToken(collapsed);
+      return SLANG_AND_ABBR_MAP[telexFixed] || telexFixed;
     })
     .join(" ");
 }
