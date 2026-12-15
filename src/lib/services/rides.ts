@@ -10,7 +10,7 @@ import {
   readBrowserDb,
   writeBrowserDb,
 } from "@/lib/local-browser-db";
-import type { ActionResult } from "@/lib/services/auth";
+import { fetchMyFullProfile, type ActionResult } from "@/lib/services/auth";
 import type {
   GenderFilter,
   Hotspot,
@@ -82,13 +82,9 @@ export async function createRide(
 
   if (!user) return { ok: false, message: "Bạn cần đăng nhập để đăng chuyến." };
 
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .single();
+  const profile = await fetchMyFullProfile();
 
-  if (profileError || !profile) {
+  if (!profile) {
     return { ok: false, message: "Vui lòng hoàn tất hồ sơ sinh viên trước khi đăng chuyến." };
   }
 
@@ -391,7 +387,10 @@ export async function updateMyRide(
     const ride = db.rides.find((r) => r.id === rideId && r.driver_id === localUid);
     if (!ride) return { ok: false, message: "Không tìm thấy tin đăng của bạn." };
     if (ride.status !== "OPEN") {
-      return { ok: false, message: "Chỉ chỉnh sửa được chuyến đang mở (OPEN)." };
+      return { ok: false, message: "Chỉ chỉnh sửa được chuyến đang mở." };
+    }
+    if (new Date(ride.departure_time).getTime() <= Date.now()) {
+      return { ok: false, message: "Tin đăng này đã quá hạn giờ khởi hành, không thể chỉnh sửa." };
     }
     ride.origin_hotspot_id = input.originHotspotId;
     ride.dest_hotspot_id = input.destHotspotId;
@@ -410,6 +409,23 @@ export async function updateMyRide(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Vui lòng đăng nhập." };
+
+  const { data: existing } = await supabase
+    .from("rides")
+    .select("id, status, departure_time")
+    .eq("id", rideId)
+    .eq("driver_id", user.id)
+    .maybeSingle();
+
+  if (!existing) {
+    return { ok: false, message: "Không tìm thấy tin đăng của bạn." };
+  }
+  if (existing.status !== "OPEN") {
+    return { ok: false, message: "Chỉ chỉnh sửa được tin đăng đang mở." };
+  }
+  if (new Date(existing.departure_time).getTime() <= Date.now()) {
+    return { ok: false, message: "Tin đăng này đã quá hạn giờ khởi hành, không thể chỉnh sửa." };
+  }
 
   const { data, error } = await supabase
     .from("rides")
@@ -447,6 +463,15 @@ export async function deleteMyRide(rideId: string): Promise<ActionResult> {
         message: "Chuyến này đã chốt người đi cùng. Vui lòng vào Box Chat để hủy theo quy chế.",
       };
     }
+    if (
+      db.rides[idx].status !== "OPEN" ||
+      new Date(db.rides[idx].departure_time).getTime() <= Date.now()
+    ) {
+      return {
+        ok: false,
+        message: "Chỉ có thể xóa tin đăng đang mở và vẫn còn hạn khởi hành.",
+      };
+    }
     db.rides[idx].status = "CANCELLED";
     writeBrowserDb(db);
     return { ok: true, message: "Đã xóa tin đăng khỏi bảng tin." };
@@ -459,7 +484,7 @@ export async function deleteMyRide(rideId: string): Promise<ActionResult> {
 
   const { data: existing } = await supabase
     .from("rides")
-    .select("id, status")
+    .select("id, status, departure_time")
     .eq("id", rideId)
     .eq("driver_id", user.id)
     .maybeSingle();
@@ -469,6 +494,15 @@ export async function deleteMyRide(rideId: string): Promise<ActionResult> {
     return {
       ok: false,
       message: "Chuyến này đã chốt người đi cùng. Vui lòng vào Box Chat để hủy theo quy chế.",
+    };
+  }
+  if (
+    existing.status !== "OPEN" ||
+    new Date(existing.departure_time).getTime() <= Date.now()
+  ) {
+    return {
+      ok: false,
+      message: "Chỉ có thể xóa tin đăng đang mở và vẫn còn hạn khởi hành.",
     };
   }
 

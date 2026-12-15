@@ -9,7 +9,16 @@ import { getUserInbox } from "@/lib/services/inbox";
 import {
   getUserActivityHistory,
   type ActivityHistoryData,
+  type DriverRideLog,
 } from "@/lib/services/history";
+import { deleteMyRide } from "@/lib/services/rides";
+import { formatShortDateTime } from "@/lib/utils/format";
+import {
+  DeleteRideConfirmModal,
+  EditRideModal,
+  getRideStatusMeta,
+  isRideEditable,
+} from "@/components/EditRideModal";
 import {
   getSavedRingtone,
   KTX_RINGTONES,
@@ -52,6 +61,7 @@ import {
   Upload,
   X,
   Palette,
+  Edit3,
 } from "lucide-react";
 import {
   changePersonalPassword,
@@ -116,10 +126,21 @@ export function KtxGoDashboard({
     minsLeft: number;
   } | null>(null);
 
-  // Tab Đăng chuyến: danh sách chuyến đã đăng + nút mở form tạo chuyến mới
+  // Tab Đăng chuyến: danh sách chuyến đã đăng + nút mở form tạo chuyến mới + sửa/xóa tin còn hạn
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [myDriverRides, setMyDriverRides] = useState<ActivityHistoryData["driverRides"]>([]);
   const [loadingMyRides, setLoadingMyRides] = useState(false);
+  const [editingMyRide, setEditingMyRide] = useState<DriverRideLog | null>(null);
+  const [deletingMyRide, setDeletingMyRide] = useState<DriverRideLog | null>(null);
+  const [myRideNotice, setMyRideNotice] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
+
+  // Tab Cá nhân: chia thành 3 tab con (Hồ sơ, Xe của tôi, Cài đặt & bảo mật)
+  const [profileSubTab, setProfileSubTab] = useState<
+    "INFO" | "VEHICLE" | "SECURITY"
+  >("INFO");
 
   const loadMyDriverRides = useCallback(async () => {
     setLoadingMyRides(true);
@@ -613,12 +634,8 @@ export function KtxGoDashboard({
                 canPostRide={canPostRide}
                 lockReason={effectiveLockReason}
                 onGoToVehicleProfile={() => {
+                  setProfileSubTab("VEHICLE");
                   setTab("PROFILE");
-                  setTimeout(() => {
-                    document
-                      .getElementById("vehicle-section")
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }, 120);
                 }}
                 onSuccess={() => {
                   setShowCreateForm(false);
@@ -649,6 +666,18 @@ export function KtxGoDashboard({
                 </Button>
               </div>
 
+              {myRideNotice && (
+                <p
+                  className={`rounded-[10px] p-2.5 text-xs font-bold ${
+                    myRideNotice.isError
+                      ? "bg-[#E76F75]/15 text-[#C8434A]"
+                      : "bg-[#DDF5EF] text-[#087F72]"
+                  }`}
+                >
+                  {myRideNotice.text}
+                </p>
+              )}
+
               {loadingMyRides ? (
                 <p className="text-xs font-medium text-[#60758A]">
                   Đang tải danh sách chuyến đã đăng...
@@ -664,39 +693,103 @@ export function KtxGoDashboard({
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {myDriverRides.map((r) => (
-                    <div
-                      key={r.id}
-                      className="rounded-[12px] border border-[#E2EAF2] bg-[#F7FBFA] p-3.5 space-y-1"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-bold text-[#182B43]">
-                          {r.origin_hotspot.name} → {r.dest_hotspot.name}
-                        </p>
-                        <span className="shrink-0 rounded-md bg-[#DDF5EF] px-2 py-0.5 text-xs font-bold text-[#008F78]">
-                          {r.status}
-                        </span>
+                  {myDriverRides.map((r) => {
+                    const editable = isRideEditable(r);
+                    const rMeta = getRideStatusMeta(r);
+                    return (
+                      <div
+                        key={r.id}
+                        className="rounded-[12px] border border-[#E2EAF2] bg-[#F7FBFA] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-bold text-[#182B43]">
+                            {r.origin_hotspot.name} → {r.dest_hotspot.name}
+                          </p>
+                          <span
+                            className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ${rMeta.badgeClass}`}
+                          >
+                            {rMeta.label}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs text-[#60758A]">
+                            Giờ đi: {formatShortDateTime(r.departure_time)} · Chia sẻ chi phí:{" "}
+                            <strong className="text-[#182B43]">
+                              {r.proposed_fee === 0
+                                ? "0đ (Miễn phí)"
+                                : `${r.proposed_fee.toLocaleString("vi-VN")}đ`}
+                            </strong>
+                          </p>
+                          {editable && (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMyRideNotice(null);
+                                  setEditingMyRide(r);
+                                }}
+                                className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[#DCE5EE] bg-white px-2.5 text-xs font-semibold text-[#182B43] transition hover:bg-[#F2F6FA]"
+                              >
+                                <Edit3 className="h-3.5 w-3.5 text-[#008F78]" />
+                                <span>Sửa</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMyRideNotice(null);
+                                  setDeletingMyRide(r);
+                                }}
+                                className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[#E76F75]/35 bg-[#E76F75]/12 px-2.5 text-xs font-semibold text-[#C8434A] transition hover:bg-[#E76F75]/20"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                <span>Xóa</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-xs text-[#60758A]">
-                        Giờ đi: {new Date(r.departure_time).toLocaleString("vi-VN")} · Chia sẻ chi phí:{" "}
-                        <strong className="text-[#182B43]">
-                          {r.proposed_fee === 0
-                            ? "0đ (Miễn phí)"
-                            : `${r.proposed_fee.toLocaleString("vi-VN")}đ`}
-                        </strong>
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </Card>
+          )}
+
+          {editingMyRide && (
+            <EditRideModal
+              ride={editingMyRide}
+              onClose={() => setEditingMyRide(null)}
+              onSaved={async () => {
+                setEditingMyRide(null);
+                setMyRideNotice({ text: "Đã cập nhật tin đăng thành công!" });
+                await loadMyDriverRides();
+                onRefresh?.();
+              }}
+            />
+          )}
+
+          {deletingMyRide && (
+            <DeleteRideConfirmModal
+              routeLabel={`${deletingMyRide.origin_hotspot.name} → ${deletingMyRide.dest_hotspot.name}`}
+              onClose={() => setDeletingMyRide(null)}
+              onConfirm={async () => {
+                const target = deletingMyRide;
+                const res = await deleteMyRide(target.id);
+                setDeletingMyRide(null);
+                setMyRideNotice({ text: res.message, isError: !res.ok });
+                if (res.ok) {
+                  await loadMyDriverRides();
+                  onRefresh?.();
+                }
+              }}
+            />
           )}
         </div>
       )}
 
       {tab === "INBOX" && <ChatInbox onUnreadChange={setUnreadTotal} />}
 
-      {tab === "HISTORY" && <ActivityHistory />}
+      {tab === "HISTORY" && <ActivityHistory onRideMutated={onRefresh} />}
 
       {tab === "AI" && <KtxAiAssistant onNavigateTab={setTab} />}
 
@@ -777,7 +870,47 @@ export function KtxGoDashboard({
             </Button>
           </Card>
 
-          {/* Tùy chọn phong cách màu sắc giao diện */}
+          {/* Thanh chuyển 3 tab con: Hồ sơ | Xe của tôi | Cài đặt & bảo mật */}
+          <div
+            role="tablist"
+            aria-label="Phân mục trang Cá nhân"
+            className="grid grid-cols-3 gap-1.5 rounded-[14px] border border-[#E2EAF2] bg-[#FFFFFF] p-1.5 shadow-xs"
+          >
+            {(
+              [
+                { id: "INFO" as const, label: "Hồ sơ", icon: UserCog },
+                { id: "VEHICLE" as const, label: "Xe của tôi", icon: Bike },
+                {
+                  id: "SECURITY" as const,
+                  label: "Cài đặt & bảo mật",
+                  icon: KeyRound,
+                },
+              ]
+            ).map((st) => {
+              const Icon = st.icon;
+              const active = profileSubTab === st.id;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setProfileSubTab(st.id)}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-[10px] px-2.5 py-2 text-xs font-bold transition-colors sm:text-[13px] ${
+                    active
+                      ? "bg-[#008F78] text-white shadow-xs"
+                      : "text-[#60758A] hover:bg-[#F2F6FA] hover:text-[#182B43]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{st.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* TAB CON 3: CÀI ĐẶT & BẢO MẬT (Giao diện, Nhạc chuông, Web Push) */}
+          {profileSubTab === "SECURITY" && (
           <Card className="space-y-3">
             <h3 className="inline-flex items-center gap-2 text-sm font-bold text-[#0f172a]">
               <Palette className="h-4 w-4 text-[#0f766e]" />
@@ -821,15 +954,17 @@ export function KtxGoDashboard({
               </div>
 
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#182B43]">
-                  Thông báo đẩy Web Push (nhận tin nhắn &amp; cuộc gọi khi đóng tab)
-                </p>
-                <PushSubscribeButton />
+                  <p className="mb-2 text-xs font-semibold text-[#182B43]">
+                    Thông báo đẩy Web Push (nhận tin nhắn &amp; cuộc gọi khi đóng tab)
+                  </p>
+                  <PushSubscribeButton />
+                </div>
               </div>
-            </div>
-          </Card>
+            </Card>
+          )}
 
-          {/* Chỉnh sửa thông tin cá nhân & Avatar */}
+          {/* TAB CON 1: HỒ SƠ CÁ NHÂN & AVATAR */}
+          {profileSubTab === "INFO" && (
           <Card>
             <form
               className="space-y-3"
@@ -958,8 +1093,10 @@ export function KtxGoDashboard({
               </Button>
             </form>
           </Card>
+          )}
 
-          {/* Cập nhật thông tin xe & hồ sơ giấy tờ chờ Admin duyệt */}
+          {/* TAB CON 2: XE CỦA TÔI (Cập nhật thông tin xe & hồ sơ giấy tờ chờ Admin duyệt) */}
+          {profileSubTab === "VEHICLE" && (
           <Card id="vehicle-section">
             <form
               className="space-y-4"
@@ -1204,7 +1341,11 @@ export function KtxGoDashboard({
               </Button>
             </form>
           </Card>
+          )}
 
+          {/* TAB CON 3 (tiếp): Đổi mật khẩu, Đăng xuất & Xóa tài khoản */}
+          {profileSubTab === "SECURITY" && (
+            <>
           {/* Đổi mật khẩu cá nhân */}
           <Card>
             <form
@@ -1323,6 +1464,8 @@ export function KtxGoDashboard({
               <span>Xóa tài khoản</span>
             </button>
           </Card>
+            </>
+          )}
         </div>
       )}
 

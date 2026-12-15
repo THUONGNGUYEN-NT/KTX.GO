@@ -5,12 +5,28 @@ import Link from "next/link";
 import {
   getUserActivityHistory,
   type ActivityHistoryData,
+  type DriverRideLog,
 } from "@/lib/services/history";
+import { deleteMyRide } from "@/lib/services/rides";
 import { formatShortDateTime, getMatchStatusMeta } from "@/lib/utils/format";
 import { fetchCallHistory, type CallRecord } from "@/lib/services/calls";
+import {
+  DeleteRideConfirmModal,
+  EditRideModal,
+  getRideStatusMeta,
+  isRideEditable,
+} from "@/components/EditRideModal";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
+import {
+  Edit3,
+  Phone,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOutgoing,
+  Trash2,
+  Video,
+} from "lucide-react";
 
 function formatCallSec(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -18,11 +34,18 @@ function formatCallSec(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export function ActivityHistory() {
+export function ActivityHistory({
+  onRideMutated,
+}: {
+  onRideMutated?: () => void;
+} = {}) {
   const [data, setData] = useState<ActivityHistoryData | null>(null);
   const [calls, setCalls] = useState<CallRecord[]>([]);
   const [callUid, setCallUid] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [editingRide, setEditingRide] = useState<DriverRideLog | null>(null);
+  const [deletingRide, setDeletingRide] = useState<DriverRideLog | null>(null);
+  const [rideMsg, setRideMsg] = useState<{ text: string; isError?: boolean } | null>(null);
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
@@ -148,33 +171,79 @@ export function ActivityHistory() {
               </p>
             </div>
 
+            {rideMsg && (
+              <p
+                className={`rounded-lg p-2.5 text-xs font-bold ${
+                  rideMsg.isError
+                    ? "bg-[#E76F75]/15 text-[#C8434A]"
+                    : "bg-[#DDF5EF] text-[#087F72]"
+                }`}
+              >
+                {rideMsg.text}
+              </p>
+            )}
+
             {data.driverRides.length === 0 ? (
               <p className="text-xs font-normal text-[#475569]">
                 Bạn chưa đăng chuyến xe nào.
               </p>
             ) : (
               <div className="space-y-2.5">
-                {data.driverRides.map((r) => (
-                  <div
-                    key={r.id}
-                    className="rounded-lg bg-[#f0fdfa] p-3 space-y-1"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-bold text-[#0f172a]">
-                        {r.origin_hotspot.name} -&gt; {r.dest_hotspot.name}
-                      </p>
-                      <span className="rounded-md bg-[#ccf1eb] px-2 py-0.5 text-xs font-bold text-[#0f766e]">
-                        {r.status}
-                      </span>
+                {data.driverRides.map((r) => {
+                  const editable = isRideEditable(r);
+                  const rMeta = getRideStatusMeta(r);
+                  return (
+                    <div
+                      key={r.id}
+                      className="rounded-lg bg-[#f0fdfa] p-3 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-bold text-[#0f172a]">
+                          {r.origin_hotspot.name} → {r.dest_hotspot.name}
+                        </p>
+                        <span
+                          className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ${rMeta.badgeClass}`}
+                        >
+                          {rMeta.label}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs font-normal text-[#475569]">
+                          Giờ đi: {formatShortDateTime(r.departure_time)} • Đề xuất:{" "}
+                          {r.proposed_fee === 0
+                            ? "0đ (Miễn phí)"
+                            : `${r.proposed_fee.toLocaleString("vi-VN")}đ`}
+                        </p>
+                        {editable && (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRideMsg(null);
+                                setEditingRide(r);
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[#DCE5EE] bg-white px-2.5 text-xs font-semibold text-[#182B43] transition hover:bg-[#F2F6FA]"
+                            >
+                              <Edit3 className="h-3.5 w-3.5 text-[#008F78]" />
+                              <span>Sửa</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRideMsg(null);
+                                setDeletingRide(r);
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[#E76F75]/35 bg-[#E76F75]/12 px-2.5 text-xs font-semibold text-[#C8434A] transition hover:bg-[#E76F75]/20"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>Xóa</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-xs font-normal text-[#475569]">
-                      Giờ đi: {new Date(r.departure_time).toLocaleString("vi-VN")} • Đề xuất:{" "}
-                      {r.proposed_fee === 0
-                        ? "0đ (Miễn phí)"
-                        : `${r.proposed_fee.toLocaleString("vi-VN")}đ`}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Card>
@@ -277,6 +346,36 @@ export function ActivityHistory() {
             )}
           </Card>
         </div>
+      )}
+
+      {editingRide && (
+        <EditRideModal
+          ride={editingRide}
+          onClose={() => setEditingRide(null)}
+          onSaved={async () => {
+            setEditingRide(null);
+            setRideMsg({ text: "Đã cập nhật tin đăng thành công!" });
+            await loadHistory();
+            onRideMutated?.();
+          }}
+        />
+      )}
+
+      {deletingRide && (
+        <DeleteRideConfirmModal
+          routeLabel={`${deletingRide.origin_hotspot.name} → ${deletingRide.dest_hotspot.name}`}
+          onClose={() => setDeletingRide(null)}
+          onConfirm={async () => {
+            const target = deletingRide;
+            const res = await deleteMyRide(target.id);
+            setDeletingRide(null);
+            setRideMsg({ text: res.message, isError: !res.ok });
+            if (res.ok) {
+              await loadHistory();
+              onRideMutated?.();
+            }
+          }}
+        />
       )}
     </div>
   );

@@ -1,12 +1,17 @@
 import { createClient } from "@/lib/supabase/client";
 import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
 import { getBrowserSessionUid, readBrowserDb } from "@/lib/local-browser-db";
-import type { Hotspot, MatchStatus, RideStatus } from "@/types/database";
+import type { GenderFilter, Hotspot, MatchStatus, RideStatus } from "@/types/database";
 
 export interface DriverRideLog {
   id: string;
+  origin_hotspot_id: number;
+  dest_hotspot_id: number;
   departure_time: string;
   proposed_fee: number;
+  has_extra_helmet: boolean;
+  gender_filter: GenderFilter;
+  note: string | null;
   status: RideStatus;
   created_at: string;
   origin_hotspot: Hotspot;
@@ -46,8 +51,13 @@ export async function getUserActivityHistory(): Promise<ActivityHistoryData | nu
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map((r) => ({
         id: r.id,
+        origin_hotspot_id: r.origin_hotspot_id,
+        dest_hotspot_id: r.dest_hotspot_id,
         departure_time: r.departure_time,
         proposed_fee: r.proposed_fee,
+        has_extra_helmet: r.has_extra_helmet,
+        gender_filter: r.gender_filter,
+        note: r.note,
         status: r.status,
         created_at: r.created_at,
         origin_hotspot:
@@ -95,7 +105,8 @@ export async function getUserActivityHistory(): Promise<ActivityHistoryData | nu
       .from("rides")
       .select(
         `
-        id, departure_time, proposed_fee, status, created_at,
+        id, origin_hotspot_id, dest_hotspot_id, departure_time, proposed_fee,
+        has_extra_helmet, gender_filter, note, status, created_at,
         origin_hotspot:hotspots!rides_origin_hotspot_id_fkey(*),
         dest_hotspot:hotspots!rides_dest_hotspot_id_fkey(*)
       `

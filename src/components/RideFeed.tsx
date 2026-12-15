@@ -26,7 +26,11 @@ import {
 } from "lucide-react";
 import { deleteMyRide, filterRides } from "@/lib/services/rides";
 import { startOrGetConversation } from "@/lib/services/chat";
-import { EditRideModal } from "@/components/EditRideModal";
+import {
+  DeleteRideConfirmModal,
+  EditRideModal,
+  isRideEditable,
+} from "@/components/EditRideModal";
 import {
   DestinationMapModal,
   DestinationPreviewCard,
@@ -120,6 +124,7 @@ export function RideFeed({
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const didMountFilterRef = useRef(false);
   const [editingRide, setEditingRide] = useState<RideWithDriver | null>(null);
+  const [deletingRide, setDeletingRide] = useState<RideWithDriver | null>(null);
   const [mapPreview, setMapPreview] = useState<{
     dest: Hotspot;
     origin?: Hotspot | null;
@@ -892,34 +897,26 @@ export function RideFeed({
                           <span className="text-center text-[11px] font-semibold text-[#087F72]">
                             Tin đăng của bạn
                           </span>
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setEditingRide(ride)}
-                              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF] px-2.5 text-[12.5px] font-semibold text-[#182B43] transition-colors hover:bg-[#F2F6FA]"
-                            >
-                              <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#008F78]" />
-                              <span>Sửa</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                if (!window.confirm("Xóa tin đăng này khỏi bảng tin?")) return;
-                                const res = await deleteMyRide(ride.id);
-                                if (res.ok) {
-                                  setInfoMsg(res.message);
-                                  setRides((prev) => prev.filter((x) => x.id !== ride.id));
-                                  onRideMutated?.();
-                                } else {
-                                  setErrorMsg(res.message);
-                                }
-                              }}
-                              className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E76F75]/35 bg-[#E76F75]/12 px-2.5 text-[12.5px] font-semibold text-[#C8434A] transition-colors hover:bg-[#E76F75]/20"
-                            >
-                              <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                              <span>Xóa</span>
-                            </button>
-                          </div>
+                          {isRideEditable(ride) && (
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingRide(ride)}
+                                className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#DCE5EE] bg-[#FFFFFF] px-2.5 text-[12.5px] font-semibold text-[#182B43] transition-colors hover:bg-[#F2F6FA]"
+                              >
+                                <Edit3 className="h-3.5 w-3.5 shrink-0 text-[#008F78]" />
+                                <span>Sửa</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingRide(ride)}
+                                className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] border border-[#E76F75]/35 bg-[#E76F75]/12 px-2.5 text-[12.5px] font-semibold text-[#C8434A] transition-colors hover:bg-[#E76F75]/20"
+                              >
+                                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                                <span>Xóa</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <Button
@@ -950,6 +947,25 @@ export function RideFeed({
             const res = await filterRides({});
             if (res.ok && res.data) setRides(res.data);
             onRideMutated?.();
+          }}
+        />
+      )}
+
+      {deletingRide && (
+        <DeleteRideConfirmModal
+          routeLabel={`${deletingRide.origin_hotspot.name} → ${deletingRide.dest_hotspot.name}`}
+          onClose={() => setDeletingRide(null)}
+          onConfirm={async () => {
+            const target = deletingRide;
+            const res = await deleteMyRide(target.id);
+            setDeletingRide(null);
+            if (res.ok) {
+              setInfoMsg(res.message);
+              setRides((prev) => prev.filter((x) => x.id !== target.id));
+              onRideMutated?.();
+            } else {
+              setErrorMsg(res.message);
+            }
           }}
         />
       )}

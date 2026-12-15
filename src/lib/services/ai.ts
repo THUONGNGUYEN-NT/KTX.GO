@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { fetchMyFullProfile } from "@/lib/services/auth";
 import { filterRides } from "@/lib/services/rides";
 import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
 import { matchKtxGoKnowledgeBase, parseRideIntent } from "@/lib/ai/ktxgo-nlp";
@@ -314,11 +315,7 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
         answer: "Bạn cần đăng nhập để kiểm tra điểm uy tín và trạng thái tài khoản.",
       };
     }
-    const { data: prof } = await supabase
-      .from("profiles")
-      .select("full_name, trust_score, is_verified_student, is_permanently_banned, locked_until, license_plate")
-      .eq("id", authData.user.id)
-      .maybeSingle();
+    const prof = await fetchMyFullProfile();
     if (!prof) {
       return { source: "local", answer: "Chưa tìm thấy hồ sơ sinh viên của bạn." };
     }

@@ -244,23 +244,22 @@ export function AdminDashboard({
     void loadDashboard();
   }, [loadDashboard]);
 
-  // Tự động cập nhật khi có sinh viên đăng ký mới hoặc có báo cáo sự cố mới
+  // Tự động cập nhật báo cáo sự cố qua Realtime; hồ sơ mới hỏi định kỳ (S5 bỏ Realtime trên profiles)
   useEffect(() => {
     const supabase = createClient();
     const ch = supabase
       .channel("ktxgo-admin-live")
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "profiles" },
-        () => void loadDashboard()
-      )
-      .on(
-        "postgres_changes",
         { event: "*", schema: "public", table: "incident_reports" },
         () => void loadDashboard()
       )
       .subscribe();
+    const poll = setInterval(() => {
+      void loadDashboard();
+    }, 15000);
     return () => {
+      clearInterval(poll);
       supabase.removeChannel(ch);
     };
   }, [loadDashboard]);

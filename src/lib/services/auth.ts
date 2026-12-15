@@ -69,6 +69,29 @@ export function clearLocalSessionToken() {
   window.localStorage.removeItem(SESSION_TOKEN_KEY);
 }
 
+export async function fetchMyFullProfile(): Promise<Profile | null> {
+  const localUid = getBrowserSessionUid();
+  if (localUid) {
+    const db = readBrowserDb();
+    return db.profiles.find((p) => p.id === localUid) ?? null;
+  }
+  const supabase = createClient();
+  const rpcRes = await supabase.rpc("get_my_profile");
+  if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+    return (rpcRes.data[0] as Profile | undefined) ?? null;
+  }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle();
+  return (data as Profile | null) ?? null;
+}
+
 export async function issueSessionTokenForUser(userId: string): Promise<string | null> {
   if (typeof window === "undefined") return null;
   const token =
@@ -245,11 +268,7 @@ export async function getKtxSyncedUserInfo(): Promise<KtxSyncedUserInfo> {
   }
 
   const meta = (user.user_metadata || {}) as Record<string, unknown>;
-  const { data: prof } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", user.id)
-    .maybeSingle();
+  const prof = await fetchMyFullProfile();
 
   const p = prof as Partial<Profile> | null;
   const email = (p?.student_email || user.email || "").trim().toLowerCase();
@@ -407,25 +426,51 @@ export async function completeOnboarding(
     }
   }
 
-  let studentIdHash: string;
+  let clientSha: string;
   try {
-    studentIdHash = await hashStudentId(input.studentId);
+    clientSha = await hashStudentId(input.studentId);
   } catch (err) {
     return { ok: false, message: (err as Error).message };
   }
 
-  const { data: bannedByStudentId } = await supabase
-    .from("profiles")
-    .select("id, is_permanently_banned")
-    .eq("student_id_hash", studentIdHash)
-    .neq("id", user.id)
-    .maybeSingle();
+  // S5: Ưu tiên băm HMAC với khóa bí mật ở server qua RPC prepare_student_id_hmac
+  let studentIdHash = clientSha;
+  const hmacRes = await supabase.rpc("prepare_student_id_hmac", {
+    p_client_sha256: clientSha,
+  });
 
-  if (bannedByStudentId?.is_permanently_banned) {
-    return { ok: false, message: "MSSV này đã bị khóa vĩnh viễn trên hệ thống KTXGo." };
-  }
-  if (bannedByStudentId) {
-    return { ok: false, message: "MSSV này đã được liên kết với một tài khoản khác." };
+  if (!hmacRes.error && hmacRes.data) {
+    const payload = hmacRes.data as { status?: string; hash?: string };
+    if (payload.status === "BANNED") {
+      return { ok: false, message: "MSSV này đã bị khóa vĩnh viễn trên hệ thống KTXGo." };
+    }
+    if (payload.status === "TAKEN") {
+      return { ok: false, message: "MSSV này đã được liên kết với một tài khoản khác." };
+    }
+    if (payload.hash) {
+      studentIdHash = payload.hash;
+    }
+  } else {
+    const rpcMissing =
+      hmacRes.error &&
+      (/42883|Could not find the function|does not exist/i.test(hmacRes.error.message) ||
+        hmacRes.error.code === "PGRST202");
+    if (hmacRes.error && !rpcMissing) {
+      return { ok: false, message: hmacRes.error.message };
+    }
+    const { data: bannedByStudentId } = await supabase
+      .from("profiles")
+      .select("id, is_permanently_banned")
+      .eq("student_id_hash", clientSha)
+      .neq("id", user.id)
+      .maybeSingle();
+
+    if (bannedByStudentId?.is_permanently_banned) {
+      return { ok: false, message: "MSSV này đã bị khóa vĩnh viễn trên hệ thống KTXGo." };
+    }
+    if (bannedByStudentId) {
+      return { ok: false, message: "MSSV này đã được liên kết với một tài khoản khác." };
+    }
   }
 
   if (input.password && input.password.trim().length > 0) {

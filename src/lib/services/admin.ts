@@ -114,31 +114,41 @@ export async function fetchAdminDashboardData(): Promise<
         )
         .order("created_at", { ascending: false })
         .limit(100),
-      supabase
-        .from("profiles")
-        .select(
-          "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, driver_safety_pledged, student_card_url, vehicle_doc_url, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
-        )
-        .order("created_at", { ascending: false })
-        .limit(500),
+      supabase.rpc("admin_list_profiles"),
       supabase.from("hotspots").select("id, name"),
     ]);
 
   let missingDocColumns = false;
-  let profilesData = (profilesRes.data || null) as AdminManagedUser[] | null;
-  if (
-    profilesRes.error &&
-    /student_card_url|vehicle_doc_url/i.test(profilesRes.error.message)
-  ) {
-    missingDocColumns = true;
-    const fallbackProfiles = await supabase
+  let profilesData = (
+    Array.isArray(profilesRes.data) ? profilesRes.data : null
+  ) as AdminManagedUser[] | null;
+
+  // Fallback nếu chưa chạy migration 0004 (RPC admin_list_profiles chưa tồn tại)
+  if (!profilesData && profilesRes.error) {
+    const directRes = await supabase
       .from("profiles")
       .select(
-        "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, driver_safety_pledged, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
+        "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, driver_safety_pledged, student_card_url, vehicle_doc_url, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
       )
       .order("created_at", { ascending: false })
       .limit(500);
-    profilesData = (fallbackProfiles.data || null) as AdminManagedUser[] | null;
+
+    if (
+      directRes.error &&
+      /student_card_url|vehicle_doc_url/i.test(directRes.error.message)
+    ) {
+      missingDocColumns = true;
+      const fallbackProfiles = await supabase
+        .from("profiles")
+        .select(
+          "id, full_name, student_email, university, dorm_zone, gender, is_verified_student, license_plate, vehicle_desc, driver_safety_pledged, trust_score, yellow_cancel_count_month, no_show_count, is_permanently_banned, locked_until, role, created_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(500);
+      profilesData = (fallbackProfiles.data || null) as AdminManagedUser[] | null;
+    } else {
+      profilesData = (directRes.data || null) as AdminManagedUser[] | null;
+    }
   }
 
   const rides = (ridesRes.data || []) as Array<{
@@ -292,18 +302,34 @@ export async function fetchAdminDashboardData(): Promise<
   };
 }
 
-export async function approveStudentRegistration(
-  userId: string,
-  alsoApproveVehicle = true
-): Promise<ActionResult> {
+async function fetchAdminTargetProfile(userId: string) {
   const supabase = createClient();
-  const { data: existing } = await supabase
+  const rpcRes = await supabase.rpc("admin_get_profile", { p_user_id: userId });
+  if (!rpcRes.error && Array.isArray(rpcRes.data) && rpcRes.data[0]) {
+    return rpcRes.data[0] as {
+      license_plate: string | null;
+      vehicle_desc: string | null;
+      driver_safety_pledged: boolean;
+      vehicle_doc_url?: string | null;
+      student_card_url?: string | null;
+    };
+  }
+  const { data } = await supabase
     .from("profiles")
     .select(
       "license_plate, vehicle_desc, driver_safety_pledged, vehicle_doc_url, student_card_url"
     )
     .eq("id", userId)
     .maybeSingle();
+  return data;
+}
+
+export async function approveStudentRegistration(
+  userId: string,
+  alsoApproveVehicle = true
+): Promise<ActionResult> {
+  const supabase = createClient();
+  const existing = await fetchAdminTargetProfile(userId);
 
   const updatePayload: Record<string, unknown> = {
     is_verified_student: true,
@@ -362,13 +388,7 @@ export async function approveDriverVehicle(
   userId: string
 ): Promise<ActionResult> {
   const supabase = createClient();
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select(
-      "license_plate, vehicle_desc, driver_safety_pledged, vehicle_doc_url, student_card_url"
-    )
-    .eq("id", userId)
-    .maybeSingle();
+  const existing = await fetchAdminTargetProfile(userId);
 
   if (!existing) {
     return { ok: false, message: "Không tìm thấy hồ sơ sinh viên." };
@@ -417,13 +437,7 @@ export async function rejectDriverVehicle(
   }
 
   const supabase = createClient();
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select(
-      "license_plate, vehicle_desc, driver_safety_pledged, vehicle_doc_url, student_card_url"
-    )
-    .eq("id", userId)
-    .maybeSingle();
+  const existing = await fetchAdminTargetProfile(userId);
 
   if (!existing) {
     return { ok: false, message: "Không tìm thấy hồ sơ sinh viên." };
@@ -473,11 +487,7 @@ export async function rejectStudentRegistration(
   }
 
   const supabase = createClient();
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select("student_card_url")
-    .eq("id", userId)
-    .maybeSingle();
+  const existing = await fetchAdminTargetProfile(userId);
 
   const idDocs = parseIdentityDocs(existing?.student_card_url);
   const updatedIdentity = serializeIdentityDocs({

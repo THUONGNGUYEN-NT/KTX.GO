@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchMyFullProfile } from "@/lib/services/auth";
 import { AdminDashboard } from "@/components/AdminDashboard";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,13 +25,7 @@ export default function AdminPage() {
       return;
     }
 
-    const { data: me } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .single();
-
-    const typed = (me as Profile | null) ?? null;
+    const typed = await fetchMyFullProfile();
     if (!typed || typed.role !== "ADMIN") {
       setStatus("DENIED");
       return;

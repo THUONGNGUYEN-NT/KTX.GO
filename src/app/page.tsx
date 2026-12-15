@@ -7,6 +7,7 @@ import { checkAccountLock } from "@/lib/utils/lock";
 import { isDeletedProfile } from "@/lib/utils/driver-docs";
 import { filterRides, getHotspots } from "@/lib/services/rides";
 import {
+  fetchMyFullProfile,
   getLocalSessionToken,
   issueSessionTokenForUser,
   signOut,
@@ -64,13 +65,7 @@ export default function HomePage() {
     }
 
     setUserEmail(user.email ?? "");
-    const { data: prof } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    const typedProf = (prof as Profile | null) ?? null;
+    const typedProf = await fetchMyFullProfile();
 
     if (typedProf && isDeletedProfile(typedProf)) {
       await signOut();
@@ -116,28 +111,35 @@ export default function HomePage() {
     loadState();
   }, [loadState]);
 
+  // S5: Bỏ lắng nghe Realtime trên bảng profiles; dùng hỏi định kỳ qua RPC get_my_profile()
   useEffect(() => {
     if (!profile || profile.role === "ADMIN" || profile.is_verified_student) return;
-    const supabase = createClient();
-    const ch = supabase
-      .channel(`ktxgo-approval-${profile.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "profiles",
-          filter: `id=eq.${profile.id}`,
-        },
-        () => {
-          void loadState();
-        }
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
+    const timer = setInterval(() => {
+      void loadState();
+    }, 8000);
+    return () => clearInterval(timer);
   }, [profile, loadState]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const timer = setInterval(async () => {
+      const latest = await fetchMyFullProfile();
+      const localToken = getLocalSessionToken();
+      if (
+        latest?.active_session_token &&
+        localToken &&
+        latest.active_session_token !== localToken
+      ) {
+        await signOut();
+        setSessionNotice(
+          "Tài khoản đã được đăng nhập trên thiết bị khác. Phiên hiện tại đã tự động đăng xuất."
+        );
+        setUserEmail(null);
+        setProfile(null);
+      }
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [profile]);
 
   const lockStatus = profile ? checkAccountLock(profile) : { isLocked: false };
 

@@ -1,10 +1,69 @@
 "use client";
 
 import { useState } from "react";
-import { Save, X } from "lucide-react";
+import { AlertTriangle, Save, Trash2, X } from "lucide-react";
 import { updateMyRide } from "@/lib/services/rides";
 import { HOTSPOTS_SEED } from "@/lib/constants/hotspots";
-import type { GenderFilter, RideWithDriver } from "@/types/database";
+import type { GenderFilter, Ride } from "@/types/database";
+
+export type EditableRide = Pick<
+  Ride,
+  | "id"
+  | "origin_hotspot_id"
+  | "dest_hotspot_id"
+  | "departure_time"
+  | "proposed_fee"
+  | "has_extra_helmet"
+  | "gender_filter"
+  | "note"
+>;
+
+export function isRideEditable(ride: {
+  status: string;
+  departure_time: string;
+}): boolean {
+  return (
+    ride.status === "OPEN" &&
+    new Date(ride.departure_time).getTime() > Date.now()
+  );
+}
+
+export function getRideStatusMeta(ride: {
+  status: string;
+  departure_time: string;
+}): { label: string; badgeClass: string } {
+  const expiredOpen =
+    ride.status === "OPEN" &&
+    new Date(ride.departure_time).getTime() <= Date.now();
+  if (expiredOpen || ride.status === "EXPIRED") {
+    return {
+      label: "Đã hết hạn",
+      badgeClass: "bg-[#F2F6FA] text-[#60758A]",
+    };
+  }
+  if (ride.status === "OPEN") {
+    return {
+      label: "Đang mở (Còn hạn)",
+      badgeClass: "bg-[#DDF5EF] text-[#087F72]",
+    };
+  }
+  if (ride.status === "MATCHED") {
+    return {
+      label: "Đã chốt người đi",
+      badgeClass: "bg-[#DDF5EF] text-[#008F78]",
+    };
+  }
+  if (ride.status === "COMPLETED") {
+    return {
+      label: "Hoàn thành",
+      badgeClass: "bg-[#DDF5EF] text-[#087F72]",
+    };
+  }
+  return {
+    label: "Đã xóa / Hủy",
+    badgeClass: "bg-[#E76F75]/15 text-[#C8434A]",
+  };
+}
 
 const FEE_CHIPS = [0, 5000, 8000, 10000, 15000];
 
@@ -21,7 +80,7 @@ export function EditRideModal({
   onClose,
   onSaved,
 }: {
-  ride: RideWithDriver;
+  ride: EditableRide;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -208,13 +267,88 @@ export function EditRideModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-700 py-2.5 text-xs font-bold text-white hover:bg-teal-800 disabled:opacity-60"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#008F78] py-2.5 text-xs font-bold text-white hover:bg-[#087F72] disabled:opacity-60"
             >
               <Save className="h-3.5 w-3.5" />
               {saving ? "Đang lưu..." : "Lưu thay đổi"}
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+export function DeleteRideConfirmModal({
+  routeLabel,
+  onClose,
+  onConfirm,
+}: {
+  routeLabel: string;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [deleting, setDeleting] = useState(false);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B43]/60 p-4 backdrop-blur-[2px]">
+      <div className="w-full max-w-md space-y-4 rounded-[16px] border border-[#E76F75]/40 bg-white p-5 shadow-xl">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E76F75]/15 text-[#C8434A]">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-[#182B43]">
+                Xác nhận xóa tin đăng
+              </h3>
+              <p className="text-xs text-[#60758A]">
+                Tin sẽ được gỡ khỏi Bảng tin tìm chuyến
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={onClose}
+            className="rounded-lg p-1 text-[#60758A] hover:bg-[#F2F6FA]"
+            aria-label="Đóng"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="rounded-[12px] bg-[#F2F6FA] p-3 text-xs text-[#182B43]">
+          Bạn có chắc chắn muốn xóa tin đăng tuyến{" "}
+          <strong>{routeLabel}</strong> không?
+        </p>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={onClose}
+            className="rounded-[12px] border border-[#DCE5EE] bg-white px-4 py-2 text-xs font-bold text-[#60758A] hover:bg-[#F2F6FA]"
+          >
+            Giữ lại
+          </button>
+          <button
+            type="button"
+            disabled={deleting}
+            onClick={async () => {
+              setDeleting(true);
+              try {
+                await onConfirm();
+              } finally {
+                setDeleting(false);
+              }
+            }}
+            className="inline-flex items-center justify-center gap-1.5 rounded-[12px] bg-[#E76F75] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#D45B61] disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>{deleting ? "Đang xóa..." : "Xác nhận xóa tin"}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

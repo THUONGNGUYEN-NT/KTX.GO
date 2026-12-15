@@ -110,6 +110,7 @@ create policy "Owner or admin reads verification docs"
 -- ============================================================================
 -- 3. S6: Siết RLS bảng rides, conversations, reviews & Trigger tính điểm đánh giá
 -- ============================================================================
+drop policy if exists "Drivers can insert own rides when not banned/locked" on public.rides;
 drop policy if exists "Verified driver can create rides" on public.rides;
 create policy "Verified driver can create rides"
   on public.rides for insert to authenticated

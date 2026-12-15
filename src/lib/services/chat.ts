@@ -6,7 +6,7 @@ import {
   readBrowserDb,
   writeBrowserDb,
 } from "@/lib/local-browser-db";
-import type { ActionResult } from "@/lib/services/auth";
+import { fetchMyFullProfile, type ActionResult } from "@/lib/services/auth";
 
 export async function startOrGetConversation(
   rideId: string,
@@ -57,11 +57,7 @@ export async function startOrGetConversation(
 
   if (!user) return { ok: false, message: "Bạn cần đăng nhập để nhắn tin." };
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("is_permanently_banned, locked_until")
-    .eq("id", user.id)
-    .single();
+  const profile = await fetchMyFullProfile();
 
   if (!profile) return { ok: false, message: "Chưa có hồ sơ sinh viên." };
   const lock = checkAccountLock(profile);
