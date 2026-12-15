@@ -124,24 +124,24 @@ export function CreateRideForm({
           <h2 className="text-lg font-bold text-[#182B43]">Đăng chuyến mới</h2>
           <p className="text-sm font-normal text-[#475569]">
             {lockReason ||
-              "Bạn cần khai báo Biển số xe, Loại xe, Màu sắc và nộp ảnh GPLX, Cà vẹt xe, CCCD trong mục Cá nhân (được Cán bộ phê duyệt) để đăng chuyến."}
+              "Bạn cần khai báo và lưu thông tin xe máy trong mục Cá nhân → Xe của tôi để mở quyền đăng chuyến."}
           </p>
         </div>
         <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F2F6FA] p-3.5 text-xs text-[#182B43] space-y-1.5">
           <p className="font-bold">Các bước mở quyền Chủ xe:</p>
           <ul className="list-disc pl-4 space-y-1 text-[#475569]">
-            <li>Điền Biển số, Loại xe, Màu xe, Số đăng ký xe và Số GPLX.</li>
-            <li>Tải lên đủ 3 ảnh rõ nét: GPLX, Cà vẹt xe và CCCD.</li>
-            <li>Bấm gửi và chờ Cán bộ quản lý KTX phê duyệt.</li>
+            <li>Điền đủ Loại xe, Màu sắc, Biển số xe, Số GCN đăng ký xe và Số GPLX.</li>
+            <li>Tích chọn cam kết có GPLX hợp lệ &amp; Bảo hiểm TNDS còn hiệu lực.</li>
+            <li>Bấm Lưu thông tin xe để mở quyền đăng chuyến ngay.</li>
           </ul>
         </div>
         {onGoToVehicleProfile && (
           <Button type="button" onClick={onGoToVehicleProfile} className="w-full">
-            Khai báo / Kiểm tra hồ sơ xe ngay
+            Khai báo thông tin xe ngay
           </Button>
         )}
         <p className="text-xs font-normal text-[#60758A]">
-          Tài khoản chưa đăng ký xe vẫn có thể tìm chuyến và đi nhờ trên Bảng tin.
+          Tài khoản chưa khai báo xe vẫn có thể tìm chuyến và đi nhờ trên Bảng tin.
         </p>
       </Card>
     );

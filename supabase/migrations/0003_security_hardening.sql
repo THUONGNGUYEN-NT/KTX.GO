@@ -27,7 +27,6 @@ as $$
   select exists (
     select 1 from public.profiles
     where id = auth.uid()
-      and is_verified_student = true
       and is_permanently_banned = false
       and (locked_until is null or locked_until <= now())
   );
@@ -46,8 +45,7 @@ begin
 
   if tg_op = 'INSERT' then
     new.role := 'USER';
-    new.is_verified_student := false;
-    new.driver_safety_pledged := false;
+    new.is_verified_student := true;
     new.trust_score := 5.0;
     new.rating_avg := 5.0;
     new.rating_count := 0;
@@ -58,7 +56,6 @@ begin
   else
     new.role := old.role;
     new.is_verified_student := old.is_verified_student;
-    new.driver_safety_pledged := old.driver_safety_pledged;
     new.trust_score := old.trust_score;
     new.rating_avg := old.rating_avg;
     new.rating_count := old.rating_count;
@@ -79,7 +76,7 @@ create trigger trg_protect_profile
   before insert or update on public.profiles
   for each row execute function public.protect_profile_columns();
 
-alter table public.profiles alter column is_verified_student set default false;
+alter table public.profiles alter column is_verified_student set default true;
 
 -- ============================================================================
 -- 2. S2: Bucket riêng tư verification-docs cho ảnh CCCD, Thẻ SV, GPLX, Cà vẹt

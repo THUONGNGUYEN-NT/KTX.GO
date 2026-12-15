@@ -111,15 +111,6 @@ export default function HomePage() {
     loadState();
   }, [loadState]);
 
-  // S5: Bỏ lắng nghe Realtime trên bảng profiles; dùng hỏi định kỳ qua RPC get_my_profile()
-  useEffect(() => {
-    if (!profile || profile.role === "ADMIN" || profile.is_verified_student) return;
-    const timer = setInterval(() => {
-      void loadState();
-    }, 8000);
-    return () => clearInterval(timer);
-  }, [profile, loadState]);
-
   useEffect(() => {
     if (!profile) return;
     const timer = setInterval(async () => {
@@ -154,77 +145,6 @@ export default function HomePage() {
       );
     }
 
-    if (!profile.is_verified_student) {
-      return (
-        <main className="mx-auto flex min-h-screen max-w-lg items-center px-4 py-10">
-          <Card className="w-full space-y-5 rounded-[16px] border-[#E2EAF2] p-6 text-center shadow-[0_4px_16px_rgba(24,43,67,0.06)]">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F4B942]/20 text-[#9A6B06]">
-              <Clock className="h-7 w-7" />
-            </div>
-            <div className="space-y-1.5">
-              <h1 className="text-[20px] font-bold text-[#182B43]">
-                Đang chờ Cán bộ quản lý duyệt đăng ký
-              </h1>
-              <p className="text-[13px] leading-relaxed text-[#60758A]">
-                Hồ sơ của bạn đã được ghi nhận trên hệ thống KTXGo. Vui lòng chờ Cán bộ quản lý KTX kiểm tra và phê duyệt kích hoạt tài khoản.
-              </p>
-            </div>
-
-            <div className="space-y-1.5 rounded-[12px] border border-[#E2EAF2] bg-[#F2F6FA] p-4 text-left text-[13px]">
-              <p>
-                <span className="text-[#60758A]">Họ và tên:</span>{" "}
-                <strong className="text-[#182B43]">{profile.full_name}</strong>
-              </p>
-              <p>
-                <span className="text-[#60758A]">Email sinh viên:</span>{" "}
-                <strong className="text-[#182B43]">{profile.student_email}</strong>
-              </p>
-              <p>
-                <span className="text-[#60758A]">Đơn vị &amp; KTX:</span>{" "}
-                <strong className="text-[#182B43]">
-                  {profile.university} ·{" "}
-                  {profile.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A"}
-                </strong>
-              </p>
-            </div>
-
-            <div className="space-y-2.5">
-              <Button
-                type="button"
-                disabled
-                className="w-full cursor-default bg-[#F4B942]/25 text-[#9A6B06] hover:bg-[#F4B942]/25 disabled:opacity-100"
-              >
-                <Clock className="h-4 w-4" />
-                Chờ Cán bộ duyệt đăng ký
-              </Button>
-              <div className="grid grid-cols-2 gap-2.5">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={loading}
-                  onClick={loadState}
-                >
-                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-                  Kiểm tra lại
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={async () => {
-                    await signOut();
-                    await loadState();
-                  }}
-                  className="text-[#C8434A] hover:bg-[#E76F75]/10"
-                >
-                  <LogOut className="h-4 w-4" />
-                  Đăng xuất
-                </Button>
-              </div>
-            </div>
-          </Card>
-        </main>
-      );
-    }
     return (
       <KtxGoDashboard
         profile={profile}

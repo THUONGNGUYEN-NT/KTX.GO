@@ -409,15 +409,6 @@ export function AdminDashboard({
       icon: LayoutDashboard,
     },
     {
-      id: "APPROVALS",
-      label: "Duyệt ĐK & Hồ sơ xe",
-      mobileLabel: "Duyệt ĐK",
-      icon: UserCheck,
-      badge:
-        (stats?.pendingRegistrations ?? 0) +
-          (stats?.pendingVehicleApprovals ?? 0) || undefined,
-    },
-    {
       id: "TRIPS",
       label: "Theo dõi chuyến đi",
       mobileLabel: "Chuyến đi",
@@ -448,7 +439,7 @@ export function AdminDashboard({
   const sectionTitle: Record<AdminSection, { title: string; desc: string }> = {
     OVERVIEW: {
       title: "Tổng quan quản lý đi chung KTX",
-      desc: "Báo cáo số lượt đi chung thành công, thất bại, duyệt đăng ký mới và sự cố nội khu ĐHQG-HCM",
+      desc: "Báo cáo số lượt đi chung thành công, thất bại và xử lý sự cố nội khu ĐHQG-HCM",
     },
     APPROVALS: {
       title: "Duyệt đăng ký mới & Hồ sơ xe máy",
@@ -872,27 +863,27 @@ export function AdminDashboard({
                 </Card>
 
                 <Card
-                  onClick={() => setSection("APPROVALS")}
+                  onClick={() => setSection("REPORTS")}
                   className="cursor-pointer rounded-[16px] border-[#E2EAF2] p-5 transition-colors hover:border-[#008F78]/40"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[13px] font-semibold text-[#60758A]">
-                      Đăng ký mới chờ duyệt
+                      Báo cáo sự cố chờ xử lý
                     </span>
                     <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#F4B942]/20 text-[#9A6B06]">
-                      <UserCheck className="h-5 w-5" />
+                      <FileWarning className="h-5 w-5" />
                     </div>
                   </div>
                   <div className="mt-3 flex items-baseline gap-2">
                     <p className="text-[28px] font-bold text-[#182B43]">
-                      {stats?.pendingRegistrations ?? 0}
+                      {stats?.pendingReports ?? 0}
                     </p>
                     <span className="text-[12px] font-semibold text-[#60758A]">
-                      tài khoản mới
+                      sự cố cần xem
                     </span>
                   </div>
                   <p className="mt-1 text-[12px] font-semibold text-[#008F78]">
-                    {stats?.pendingReports ?? 0} báo cáo sự cố chờ xử lý →
+                    {stats?.totalUsers ?? 0} tài khoản sinh viên trên hệ thống →
                   </p>
                 </Card>
               </section>
@@ -1022,12 +1013,6 @@ export function AdminDashboard({
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-[13px]">
-                        <span className="text-[#60758A]">Đăng ký mới chờ duyệt</span>
-                        <span className="font-bold text-[#9A6B06]">
-                          {stats?.pendingRegistrations ?? 0}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-[13px]">
                         <span className="text-[#60758A]">Đang bị khóa / Ban</span>
                         <span className="font-bold text-[#E76F75]">
                           {stats?.lockedOrBannedUsers ?? 0}
@@ -1040,18 +1025,18 @@ export function AdminDashboard({
                     <Button
                       type="button"
                       variant="primary"
-                      onClick={() => setSection("APPROVALS")}
+                      onClick={() => setSection("REPORTS")}
                       className="h-10 text-[13px]"
                     >
-                      Duyệt ĐK mới ({stats?.pendingRegistrations ?? 0})
+                      Xử lý sự cố ({stats?.pendingReports ?? 0})
                     </Button>
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() => setSection("REPORTS")}
+                      onClick={() => setSection("USERS")}
                       className="h-10 text-[13px]"
                     >
-                      Duyệt sự cố ({stats?.pendingReports ?? 0})
+                      TK bị khóa ({stats?.lockedOrBannedUsers ?? 0})
                     </Button>
                   </div>
                 </Card>
@@ -2089,7 +2074,7 @@ export function AdminDashboard({
       {/* MOBILE BOTTOM NAV FOR ADMIN */}
       <nav
         aria-label="Điều hướng quản trị di động"
-        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-6 border-t border-[#E2EAF2] bg-[#FFFFFF] px-1 py-1.5 lg:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-[#E2EAF2] bg-[#FFFFFF] px-1 py-1.5 lg:hidden"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

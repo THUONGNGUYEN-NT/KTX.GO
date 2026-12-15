@@ -138,12 +138,10 @@ export function parseVehicleDocs(
   if (raw.startsWith("{")) {
     try {
       const parsed = JSON.parse(raw) as Partial<VehicleDocsBundle>;
-      const status: DriverApprovalStatus =
-        parsed.approvalStatus === "APPROVED" && profile.driver_safety_pledged
-          ? "APPROVED"
-          : parsed.approvalStatus === "REJECTED"
-            ? "REJECTED"
-            : "PENDING";
+      const hasVehicle = Boolean(
+        profile.license_plate &&
+          (profile.vehicle_desc || profile.vehicle_type || parsed.vehicleType)
+      );
       return {
         driverLicenseUrl: parsed.driverLicenseUrl || null,
         vehicleRegUrl: parsed.vehicleRegUrl || null,
@@ -152,16 +150,16 @@ export function parseVehicleDocs(
         vehicleColor: profile.vehicle_color || parsed.vehicleColor || null,
         vehicleRegNumber: profile.vehicle_reg_number || parsed.vehicleRegNumber || null,
         driverLicenseNumber: profile.driver_license_number || parsed.driverLicenseNumber || null,
-        approvalStatus: status,
+        approvalStatus: hasVehicle ? "APPROVED" : "NONE",
         submittedAt: parsed.submittedAt,
-        rejectionReason: parsed.rejectionReason || null,
+        rejectionReason: null,
       };
     } catch {
       // fall through
     }
   }
 
-  if (profile.license_plate && profile.vehicle_desc && profile.driver_safety_pledged) {
+  if (profile.license_plate && (profile.vehicle_desc || profile.vehicle_type)) {
     return {
       driverLicenseUrl: raw || null,
       vehicleRegUrl: null,
@@ -193,6 +191,10 @@ export function getDriverPostingGate(
     Profile,
     | "license_plate"
     | "vehicle_desc"
+    | "vehicle_type"
+    | "vehicle_color"
+    | "vehicle_reg_number"
+    | "driver_license_number"
     | "driver_safety_pledged"
     | "vehicle_doc_url"
     | "student_card_url"
@@ -203,36 +205,14 @@ export function getDriverPostingGate(
   reason?: string;
   rejectionReason?: string | null;
 } {
-  const docs = parseVehicleDocs(profile);
+  const hasVehicle = Boolean(
+    profile.license_plate?.trim() &&
+      (profile.vehicle_desc?.trim() || profile.vehicle_type?.trim()) &&
+      (profile.driver_safety_pledged || Boolean(profile.vehicle_doc_url))
+  );
 
-  if (
-    docs.approvalStatus === "APPROVED" &&
-    profile.license_plate &&
-    profile.vehicle_desc &&
-    profile.driver_safety_pledged
-  ) {
+  if (hasVehicle) {
     return { allowed: true, status: "APPROVED", rejectionReason: null };
-  }
-
-  if (docs.approvalStatus === "PENDING") {
-    return {
-      allowed: false,
-      status: "PENDING",
-      reason:
-        "Hồ sơ đăng ký xe máy (Giấy phép lái xe, Cà vẹt xe, CCCD) của bạn đang chờ Cán bộ quản lý (Admin) phê duyệt. Sau khi được duyệt bạn sẽ được mở quyền đăng chuyến.",
-      rejectionReason: null,
-    };
-  }
-
-  if (docs.approvalStatus === "REJECTED") {
-    return {
-      allowed: false,
-      status: "REJECTED",
-      rejectionReason: docs.rejectionReason,
-      reason: docs.rejectionReason
-        ? `Hồ sơ xe máy bị từ chối (${docs.rejectionReason}). Vui lòng vào mục Cá nhân cập nhật và gửi duyệt lại.`
-        : "Hồ sơ đăng ký xe máy chưa được phê duyệt. Vui lòng vào mục Cá nhân kiểm tra và nộp lại ảnh Giấy phép lái xe, Cà vẹt xe và CCCD rõ nét để gửi duyệt lại.",
-    };
   }
 
   return {
@@ -240,6 +220,6 @@ export function getDriverPostingGate(
     status: "NONE",
     rejectionReason: null,
     reason:
-      "Bạn cần khai báo Biển số xe, Mô tả xe và nộp đủ ảnh Giấy phép lái xe, Cà vẹt xe, CCCD trong mục Cá nhân (được Admin phê duyệt) để đăng chuyến.",
+      "Bạn cần khai báo và lưu thông tin xe máy (Loại xe, Màu sắc, Biển số xe, Số GCN đăng ký xe, Số GPLX) trong mục Cá nhân → Xe của tôi để đăng chuyến.",
   };
 }

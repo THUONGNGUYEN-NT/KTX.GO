@@ -394,27 +394,12 @@ export async function completeOnboarding(
     return { ok: false, message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại." };
   }
 
-  if (!input.cccdUrl) {
-    return {
-      ok: false,
-      message:
-        "Vui lòng tải lên hình ảnh Căn cước công dân (CCCD) để Cán bộ quản lý đối chiếu phê duyệt.",
-    };
-  }
-
   if (input.isDriver) {
     if (!input.licensePlate?.trim() || !vType || !vColor || !vRegNo || !gplxNo) {
       return {
         ok: false,
         message:
           "Chủ xe bắt buộc khai báo đầy đủ: Loại xe, Màu sắc, Biển số xe, Số giấy chứng nhận đăng ký xe và Số giấy phép lái xe.",
-      };
-    }
-    if (!input.driverLicenseUrl || !input.vehicleRegUrl) {
-      return {
-        ok: false,
-        message:
-          "Chủ xe bắt buộc tải lên đủ hình ảnh Giấy phép lái xe (GPLX) và Cà vẹt xe để Cán bộ quản lý phê duyệt.",
       };
     }
     if (!input.driverSafetyPledged) {
@@ -502,7 +487,7 @@ export async function completeOnboarding(
         vehicleColor: vColor || null,
         vehicleRegNumber: vRegNo || null,
         driverLicenseNumber: gplxNo || null,
-        approvalStatus: "PENDING",
+        approvalStatus: "APPROVED",
         submittedAt: nowIso,
       })
     : null;
@@ -515,11 +500,10 @@ export async function completeOnboarding(
     university: input.university.trim(),
     dorm_zone: input.dormZone,
     gender: input.gender,
-    is_verified_student: false,
+    is_verified_student: true,
     license_plate: input.isDriver ? input.licensePlate!.trim().toUpperCase() : null,
     vehicle_desc: input.isDriver ? effectiveVehicleDesc : null,
-    // Luôn giữ false cho đến khi Cán bộ quản lý (Admin) bấm phê duyệt hồ sơ xe
-    driver_safety_pledged: false,
+    driver_safety_pledged: input.isDriver ? Boolean(input.driverSafetyPledged) : false,
     tos_accepted_at: nowIso,
   };
 
@@ -565,7 +549,7 @@ export async function completeOnboarding(
   await issueSessionTokenForUser(user.id);
   return {
     ok: true,
-    message: "Đã gửi hồ sơ đăng ký! Vui lòng chờ Cán bộ quản lý KTX phê duyệt.",
+    message: "Đã lưu hồ sơ sinh viên thành công!",
   };
 }
 
@@ -660,13 +644,6 @@ export async function updateDriverVehicle(input: {
   if (!input.licensePlate.trim() || !effectiveDesc) {
     return { ok: false, message: "Vui lòng nhập đầy đủ biển số xe và loại xe/màu sắc." };
   }
-  if (!input.driverLicenseUrl || !input.vehicleRegUrl || !input.cccdUrl) {
-    return {
-      ok: false,
-      message:
-        "Vui lòng tải lên đầy đủ 3 ảnh minh chứng: Giấy phép lái xe (GPLX), Cà vẹt xe và Căn cước công dân (CCCD) để gửi Admin phê duyệt.",
-    };
-  }
   if (!input.driverSafetyPledged) {
     return {
       ok: false,
@@ -675,14 +652,14 @@ export async function updateDriverVehicle(input: {
   }
 
   const vehicleBundle = serializeVehicleDocs({
-    driverLicenseUrl: input.driverLicenseUrl,
-    vehicleRegUrl: input.vehicleRegUrl,
-    cccdUrl: input.cccdUrl,
+    driverLicenseUrl: input.driverLicenseUrl || null,
+    vehicleRegUrl: input.vehicleRegUrl || null,
+    cccdUrl: input.cccdUrl || null,
     vehicleType: vType || null,
     vehicleColor: vColor || null,
     vehicleRegNumber: vRegNo || null,
     driverLicenseNumber: gplxNo || null,
-    approvalStatus: "PENDING",
+    approvalStatus: "APPROVED",
     submittedAt: new Date().toISOString(),
   });
 
@@ -698,12 +675,11 @@ export async function updateDriverVehicle(input: {
     db.profiles[idx].vehicle_reg_number = vRegNo || null;
     db.profiles[idx].driver_license_number = gplxNo || null;
     db.profiles[idx].vehicle_doc_url = vehicleBundle;
-    db.profiles[idx].driver_safety_pledged = false;
+    db.profiles[idx].driver_safety_pledged = true;
     writeBrowserDb(db);
     return {
       ok: true,
-      message:
-        "Đã gửi hồ sơ đăng ký xe máy (GPLX, Cà vẹt xe, CCCD)! Vui lòng chờ Admin phê duyệt để mở quyền đăng chuyến.",
+      message: "Đã lưu thông tin xe máy thành công!",
     };
   }
 
@@ -716,8 +692,7 @@ export async function updateDriverVehicle(input: {
   const baseVehicleUpdate = {
     license_plate: input.licensePlate.trim().toUpperCase(),
     vehicle_desc: effectiveDesc,
-    // Khóa tạm quyền đăng chuyến cho tới khi Admin phê duyệt bộ giấy tờ xe
-    driver_safety_pledged: false,
+    driver_safety_pledged: true,
   };
 
   let { error } = await supabase
@@ -758,8 +733,7 @@ export async function updateDriverVehicle(input: {
   if (error) return { ok: false, message: error.message };
   return {
     ok: true,
-    message:
-      "Đã gửi hồ sơ xe máy (GPLX, Cà vẹt xe, CCCD)! Vui lòng chờ Admin phê duyệt để được phép đăng chuyến.",
+    message: "Đã lưu thông tin xe máy thành công!",
   };
 }
 

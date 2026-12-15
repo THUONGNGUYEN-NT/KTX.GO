@@ -204,7 +204,11 @@ export function AuthOnboarding({
     setIsError(!res.ok);
     setNotice(res.message);
     if (res.ok) {
-      setStep("PENDING_APPROVAL");
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.refresh();
+      }
     }
     setLoading(false);
   };
@@ -458,103 +462,6 @@ export function AuthOnboarding({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="scan-student-card">
-              Ảnh Thẻ sinh viên để Cán bộ đối chiếu &amp; quét AI (khuyên dùng)
-            </Label>
-            <Input
-              id="scan-student-card"
-              type="file"
-              accept="image/*"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                setLoading(true);
-                const [uploadedUrl, res] = await Promise.all([
-                  uploadVerificationImage("student-cards", file),
-                  extractInfoFromImage(file, "STUDENT_CARD"),
-                ]);
-                setStudentCardUrl(uploadedUrl);
-                if (res.ok && res.data) {
-                  if (res.data.fullName) setFullName(res.data.fullName);
-                  if (res.data.studentId) setStudentId(res.data.studentId);
-                }
-                setNotice(
-                  `${res.message} Ảnh Thẻ sinh viên đã được đính kèm để Cán bộ KTX đối chiếu.`
-                );
-                setLoading(false);
-              }}
-            />
-            {studentCardUrl && (
-              <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2">
-                <img
-                  src={studentCardUrl}
-                  alt="Ảnh Thẻ sinh viên đã tải lên"
-                  className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold text-[#008F78]">
-                    Đã đính kèm ảnh Thẻ sinh viên
-                  </p>
-                  <p className="text-[11px] text-[#60758A]">
-                    Cán bộ KTX sẽ xem ảnh này khi phê duyệt hồ sơ.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStudentCardUrl(null)}
-                  className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
-                >
-                  Xóa
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="upload-cccd">
-              Ảnh Căn cước công dân (CCCD) * (Bắt buộc để Cán bộ duyệt)
-            </Label>
-            <Input
-              id="upload-cccd"
-              type="file"
-              accept="image/*"
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                setLoading(true);
-                const uploadedUrl = await uploadVerificationImage("cccd", file);
-                setCccdUrl(uploadedUrl);
-                setNotice("Đã đính kèm ảnh Căn cước công dân (CCCD) cho Cán bộ duyệt.");
-                setLoading(false);
-              }}
-            />
-            {cccdUrl && (
-              <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2">
-                <img
-                  src={cccdUrl}
-                  alt="Ảnh CCCD đã tải lên"
-                  className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] font-semibold text-[#008F78]">
-                    Đã đính kèm ảnh CCCD
-                  </p>
-                  <p className="text-[11px] text-[#60758A]">
-                    Dùng để Cán bộ quản lý xác minh danh tính &amp; hồ sơ xe.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCccdUrl(null)}
-                  className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
-                >
-                  Xóa
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
             <Label htmlFor="student-id">Mã số sinh viên (MSSV) *</Label>
             <Input
               id="student-id"
@@ -620,109 +527,8 @@ export function AuthOnboarding({
             {isDriver && (
               <div className="space-y-3 pt-1">
                 <p className="text-[11.5px] italic text-[#087F72]">
-                  *Chủ xe bắt buộc nộp đủ 3 ảnh: Giấy phép lái xe (GPLX), Cà vẹt xe và CCCD (đã nộp ở trên) để Cán bộ quản lý phê duyệt trước khi đăng chuyến.
+                  *Khai báo đầy đủ thông tin xe máy của bạn ngay tại đây để mở quyền đăng chuyến cho đi nhờ.
                 </p>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="upload-gplx">
-                    Ảnh Giấy phép lái xe (GPLX hạng A1/A) *
-                  </Label>
-                  <Input
-                    id="upload-gplx"
-                    type="file"
-                    accept="image/*"
-                    className="bg-white"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      setLoading(true);
-                      const uploadedUrl = await uploadVerificationImage("gplx", file);
-                      setDriverLicenseUrl(uploadedUrl);
-                      setNotice("Đã đính kèm ảnh Giấy phép lái xe (GPLX).");
-                      setLoading(false);
-                    }}
-                  />
-                  {driverLicenseUrl && (
-                    <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-white p-2">
-                      <img
-                        src={driverLicenseUrl}
-                        alt="Ảnh GPLX đã tải lên"
-                        className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[12px] font-semibold text-[#008F78]">
-                          Đã đính kèm ảnh Giấy phép lái xe (GPLX)
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setDriverLicenseUrl(null)}
-                        className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
-                      >
-                        Xóa
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label htmlFor="scan-plate">
-                    Ảnh Cà vẹt xe (Giấy đăng ký xe) * (tự động quét AI biển số)
-                  </Label>
-                  <Input
-                    id="scan-plate"
-                    type="file"
-                    accept="image/*"
-                    className="bg-white"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      setLoading(true);
-                      const [uploadedUrl, res] = await Promise.all([
-                        uploadVerificationImage("vehicle-reg", file),
-                        extractInfoFromImage(file, "VEHICLE_PLATE"),
-                      ]);
-                      setVehicleRegUrl(uploadedUrl);
-                      if (res.ok && res.data) {
-                        if (res.data.licensePlate) setLicensePlate(res.data.licensePlate);
-                        if (res.data.vehicleDesc) {
-                          const parts = res.data.vehicleDesc.trim().split(/\s+/);
-                          if (parts.length >= 2) {
-                            setVehicleColor(parts.pop() || "");
-                            setVehicleType(parts.join(" "));
-                          } else {
-                            setVehicleType(res.data.vehicleDesc.trim());
-                          }
-                        }
-                      }
-                      setNotice(
-                        `${res.message} Ảnh Cà vẹt xe đã được đính kèm cho Cán bộ duyệt.`
-                      );
-                      setLoading(false);
-                    }}
-                  />
-                  {vehicleRegUrl && (
-                    <div className="mt-2 flex items-center gap-3 rounded-[10px] border border-[#C3EAE0] bg-white p-2">
-                      <img
-                        src={vehicleRegUrl}
-                        alt="Ảnh Cà vẹt xe đã tải lên"
-                        className="h-14 w-20 rounded-[6px] border border-[#DCE5EE] object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[12px] font-semibold text-[#008F78]">
-                          Đã đính kèm ảnh Cà vẹt xe
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setVehicleRegUrl(null)}
-                        className="text-[11.5px] font-semibold text-[#C8434A] hover:underline"
-                      >
-                        Xóa
-                      </button>
-                    </div>
-                  )}
-                </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
@@ -818,8 +624,8 @@ export function AuthOnboarding({
           </div>
 
           <Button type="submit" disabled={loading} className="w-full">
-            <Clock className="h-4 w-4" />
-            {loading ? "Đang gửi hồ sơ..." : "Gửi hồ sơ & Chờ Cán bộ duyệt đăng ký"}
+            <ShieldCheck className="h-4 w-4" />
+            {loading ? "Đang lưu thông tin..." : "Lưu thông tin & Vào hệ thống"}
           </Button>
         </form>
       )}

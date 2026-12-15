@@ -1099,7 +1099,7 @@ export function KtxGoDashboard({
           </Card>
           )}
 
-          {/* TAB CON 2: XE CỦA TÔI (Cập nhật thông tin xe & hồ sơ giấy tờ chờ Admin duyệt) */}
+          {/* TAB CON 2: XE CỦA TÔI (Lưu thông tin xe máy của Chủ xe) */}
           {profileSubTab === "VEHICLE" && (
           <Card id="vehicle-section">
             <form
@@ -1108,15 +1108,15 @@ export function KtxGoDashboard({
                 e.preventDefault();
                 setVehicleError(null);
                 setVehicleNotice(null);
-                if (!licensePlate.trim() || !vehicleType.trim() || !vehicleColor.trim() || !vehicleRegNumber.trim() || !driverLicenseNumber.trim()) {
+                if (
+                  !licensePlate.trim() ||
+                  !vehicleType.trim() ||
+                  !vehicleColor.trim() ||
+                  !vehicleRegNumber.trim() ||
+                  !driverLicenseNumber.trim()
+                ) {
                   setVehicleError(
                     "Vui lòng nhập đầy đủ: Loại xe, Màu sắc, Biển số xe, Số giấy chứng nhận đăng ký xe và Số giấy phép lái xe."
-                  );
-                  return;
-                }
-                if (!driverLicenseUrl || !vehicleRegUrl || !cccdUrl) {
-                  setVehicleError(
-                    "Vui lòng tải đủ 3 ảnh giấy tờ: Giấy phép lái xe (GPLX), Cà vẹt xe và Căn cước công dân (CCCD)."
                   );
                   return;
                 }
@@ -1127,7 +1127,9 @@ export function KtxGoDashboard({
                   return;
                 }
                 setSavingVehicle(true);
-                const combinedDesc = [vehicleType.trim(), vehicleColor.trim()].filter(Boolean).join(" ");
+                const combinedDesc = [vehicleType.trim(), vehicleColor.trim()]
+                  .filter(Boolean)
+                  .join(" ");
                 const res = await updateDriverVehicle({
                   licensePlate,
                   vehicleDesc: combinedDesc,
@@ -1136,9 +1138,9 @@ export function KtxGoDashboard({
                   vehicleRegNumber,
                   driverLicenseNumber,
                   driverSafetyPledged: pledged,
-                  driverLicenseUrl,
-                  vehicleRegUrl,
-                  cccdUrl,
+                  driverLicenseUrl: driverLicenseUrl || null,
+                  vehicleRegUrl: vehicleRegUrl || null,
+                  cccdUrl: cccdUrl || null,
                 });
                 setSavingVehicle(false);
                 if (!res.ok) {
@@ -1154,36 +1156,10 @@ export function KtxGoDashboard({
                   <Bike className="h-4 w-4 text-[#008F78]" />
                   Thông tin Xe máy (Dành cho Chủ xe)
                 </h3>
-
-                {driverGate.status === "APPROVED" && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#DDF5EF] px-2.5 py-1 text-[11px] font-bold text-[#087F72]">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Đã duyệt
-                  </span>
-                )}
-                {driverGate.status === "PENDING" && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F4B942]/20 px-2.5 py-1 text-[11px] font-bold text-[#9A6B06]">
-                    <Clock className="h-3.5 w-3.5" />
-                    Chờ duyệt
-                  </span>
-                )}
-                {driverGate.status === "REJECTED" && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#E76F75]/15 px-2.5 py-1 text-[11px] font-bold text-[#C8434A]">
-                    <XCircle className="h-3.5 w-3.5" />
-                    Hồ sơ xe bị từ chối
-                  </span>
-                )}
               </div>
 
-              {driverGate.status === "REJECTED" && driverGate.rejectionReason && (
-                <div className="rounded-[12px] border border-[#E76F75]/40 bg-[#FFF5F5] p-3 text-xs text-[#C8434A]">
-                  <span className="font-bold">Lý do từ chối từ Cán bộ quản lý: </span>
-                  <span>{driverGate.rejectionReason}</span>
-                </div>
-              )}
-
               <p className="text-xs italic text-[#60758A]">
-                *Để đăng chuyến cho đi nhờ, bạn cần cập nhật thông tin xe kèm ảnh GPLX, Cà vẹt xe và CCCD để Cán bộ quản lý xét duyệt.
+                *Khai báo và lưu thông tin xe máy của bạn để sử dụng khi đăng chuyến cho bạn bè KTX đi nhờ.
               </p>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1246,71 +1222,6 @@ export function KtxGoDashboard({
                 </div>
               </div>
 
-              {/* 3 ô nộp hình ảnh giấy tờ bắt buộc */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {[
-                  {
-                    key: "license" as const,
-                    label: "Ảnh Giấy phép lái xe (GPLX) *",
-                    url: driverLicenseUrl,
-                  },
-                  {
-                    key: "reg" as const,
-                    label: "Ảnh Cà vẹt xe (Đăng ký xe) *",
-                    url: vehicleRegUrl,
-                  },
-                  {
-                    key: "cccd" as const,
-                    label: "Ảnh Căn cước công dân (CCCD) *",
-                    url: cccdUrl,
-                  },
-                ].map((doc) => (
-                  <div
-                    key={doc.key}
-                    className="flex flex-col justify-between gap-2 rounded-[12px] border border-[#E2EAF2] bg-[#F8FAFC] p-3"
-                  >
-                    <span className="text-xs font-semibold text-[#182B43]">
-                      {doc.label}
-                    </span>
-                    {doc.url ? (
-                      <div className="relative overflow-hidden rounded-[10px] border border-[#DCE4EE] bg-white">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={doc.url}
-                          alt={doc.label}
-                          className="h-24 w-full object-cover"
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex h-24 items-center justify-center rounded-[10px] border border-dashed border-[#CBD5E1] bg-white text-[11px] text-[#60758A]">
-                        Chưa tải ảnh
-                      </div>
-                    )}
-                    <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-[#DCE4EE] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#008F78] transition hover:bg-[#DDF5EF]/60">
-                      <Upload className="h-3.5 w-3.5" />
-                      <span>
-                        {uploadingVehicleDoc === doc.key
-                          ? "Đang tải..."
-                          : doc.url
-                            ? "Đổi ảnh"
-                            : "Chọn ảnh"}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        disabled={uploadingVehicleDoc !== null}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.target.value = "";
-                          void handleVehicleDocUpload(doc.key, f);
-                        }}
-                      />
-                    </label>
-                  </div>
-                ))}
-              </div>
-
               <label className="flex cursor-pointer items-start gap-2 rounded-[12px] bg-[#DDF5EF]/70 p-2.5 text-xs text-[#182B43]">
                 <input
                   type="checkbox"
@@ -1336,12 +1247,10 @@ export function KtxGoDashboard({
 
               <Button
                 type="submit"
-                disabled={savingVehicle || uploadingVehicleDoc !== null}
+                disabled={savingVehicle}
                 className="w-full"
               >
-                {savingVehicle
-                  ? "Đang gửi hồ sơ..."
-                  : "Gửi hồ sơ xe cho Cán bộ quản lý duyệt"}
+                {savingVehicle ? "Đang lưu..." : "Lưu thông tin xe"}
               </Button>
             </form>
           </Card>
