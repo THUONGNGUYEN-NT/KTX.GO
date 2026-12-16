@@ -317,47 +317,26 @@ export function AuthOnboarding({
             </p>
           </div>
 
-          <div className="space-y-1.5">
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant={authMode === "PASSWORD" ? "primary" : "subtle"}
-                onClick={() => setAuthMode("PASSWORD")}
-              >
-                Mật khẩu
-              </Button>
-              <Button
-                type="button"
-                variant={authMode === "OTP" ? "primary" : "subtle"}
-                onClick={() => setAuthMode("OTP")}
-              >
-                Mã OTP Email
-              </Button>
+      <div className="space-y-1.5">
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {SAMPLE_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.email}
+                  type="button"
+                  onClick={() => {
+                    setEmail(acc.email);
+                    setPassword("123456");
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                    email === acc.email
+                      ? "bg-[#008F78] text-white"
+                      : "border border-[#DCE5EE] bg-[#F2F6FA] text-[#182B43] hover:bg-[#DDF5EF]"
+                  }`}
+                >
+                  {acc.label}
+                </button>
+              ))}
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            {authMode === "PASSWORD" && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {SAMPLE_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => {
-                      setEmail(acc.email);
-                      setPassword("123456");
-                    }}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                      email === acc.email
-                        ? "bg-[#008F78] text-white"
-                        : "border border-[#DCE5EE] bg-[#F2F6FA] text-[#182B43] hover:bg-[#DDF5EF]"
-                    }`}
-                  >
-                    {acc.label}
-                  </button>
-                ))}
-              </div>
-            )}
             <Label htmlFor="student-email">Email sinh viên (.edu)</Label>
             <Input
               id="student-email"
@@ -367,46 +346,35 @@ export function AuthOnboarding({
               onChange={(e) => setEmail(e.target.value)}
               placeholder="minhanh@st.uel.edu.vn"
             />
-            {authMode === "OTP" && (
-              <p className="text-xs font-normal text-[#60758A]">
-                Hệ thống sẽ gửi mã OTP 6 số tới hộp thư sinh viên của bạn.
-              </p>
-            )}
           </div>
 
-          {authMode === "PASSWORD" && (
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="student-password">Mật khẩu</Label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNotice(null);
-                    setIsError(false);
-                    setStep("FORGOT_PASSWORD");
-                  }}
-                  className="text-xs font-semibold text-[#008F78] hover:underline"
-                >
-                  Quên mật khẩu?
-                </button>
-              </div>
-              <Input
-                id="student-password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu của bạn"
-              />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="student-password">Mật khẩu</Label>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotice(null);
+                  setIsError(false);
+                  setStep("FORGOT_PASSWORD");
+                }}
+                className="text-xs font-semibold text-[#008F78] hover:underline"
+              >
+                Quên mật khẩu?
+              </button>
             </div>
-          )}
+            <Input
+              id="student-password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Nhập mật khẩu của bạn"
+            />
+          </div>
 
           <Button type="submit" disabled={loading} className="w-full">
-            {loading
-              ? "Đang xử lý..."
-              : authMode === "PASSWORD"
-                ? "Đăng nhập ngay"
-                : "Nhận mã OTP qua Email"}
+            {loading ? "Đang xử lý..." : "Đăng nhập ngay"}
           </Button>
         </form>
       )}
