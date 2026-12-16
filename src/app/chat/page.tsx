@@ -36,6 +36,8 @@ interface LoadedChat {
   pickupLat: number;
   pickupLng: number;
   dropoffName: string;
+  dropoffLat: number;
+  dropoffLng: number;
   departureTime: string;
   shareToken: string | null;
 }
@@ -98,6 +100,8 @@ function ChatContent() {
           pickupLat: pickup?.lat ?? 10.8781,
           pickupLng: pickup?.lng ?? 106.8065,
           dropoffName: dropoff?.name || "Điểm đến",
+          dropoffLat: dropoff?.lat ?? 10.8731,
+          dropoffLng: dropoff?.lng ?? 106.802,
           departureTime: ride?.departure_time || new Date().toISOString(),
           shareToken: conv.share_token,
         });
@@ -124,7 +128,7 @@ function ChatContent() {
           share_token,
           ride:rides!inner(departure_time),
           pickup:hotspots!conversations_pickup_hotspot_id_fkey(name, lat, lng),
-          dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name),
+          dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name, lat, lng),
           driver:profiles!conversations_driver_id_fkey(full_name, avatar_url),
           passenger:profiles!conversations_passenger_id_fkey(full_name, avatar_url)
         `
@@ -211,7 +215,7 @@ function ChatContent() {
 
       const ride = conv.ride as unknown as { departure_time: string };
       const pickup = conv.pickup as unknown as { name: string; lat: number; lng: number };
-      const dropoff = conv.dropoff as unknown as { name: string };
+      const dropoff = conv.dropoff as unknown as { name: string; lat?: number; lng?: number };
       const driverProf = conv.driver as unknown as {
         full_name?: string;
         avatar_url?: string | null;
@@ -255,6 +259,8 @@ function ChatContent() {
         pickupLat: pickup.lat,
         pickupLng: pickup.lng,
         dropoffName: dropoff.name,
+        dropoffLat: dropoff.lat ?? 10.8731,
+        dropoffLng: dropoff.lng ?? 106.802,
         departureTime: ride.departure_time,
         shareToken: conv.share_token,
       });
@@ -308,6 +314,8 @@ function ChatContent() {
       pickupLat={data.pickupLat}
       pickupLng={data.pickupLng}
       dropoffName={data.dropoffName}
+      dropoffLat={data.dropoffLat}
+      dropoffLng={data.dropoffLng}
       departureTime={data.departureTime}
       shareToken={data.shareToken}
       autoAcceptCall={acceptCall}

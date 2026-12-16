@@ -20,6 +20,7 @@ import {
   submitReview,
 } from "@/lib/services/trips";
 import { evaluateCancelTier, isWithinCheckinWindow } from "@/lib/utils/penalties";
+import { LiveTripMap } from "@/components/LiveTripMap";
 import { formatShortDateTime, getMatchStatusMeta } from "@/lib/utils/format";
 import {
   playMessageSound,
@@ -98,6 +99,8 @@ interface ChatRoomProps {
   pickupLat?: number;
   pickupLng?: number;
   dropoffName: string;
+  dropoffLat?: number;
+  dropoffLng?: number;
   departureTime: string;
   shareToken: string | null;
   autoAcceptCall?: boolean;
@@ -155,6 +158,8 @@ export function ChatRoom({
   pickupLat = 10.8781,
   pickupLng = 106.8065,
   dropoffName,
+  dropoffLat = 10.8731,
+  dropoffLng = 106.802,
   departureTime,
   shareToken,
   autoAcceptCall = false,
@@ -241,6 +246,8 @@ export function ChatRoom({
   } | null>(null);
   const [liveLocError, setLiveLocError] = useState<string | null>(null);
   const liveLocChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
+  const shareLocChannelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
+  const lastRpcLocSentRef = useRef<number>(0);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -1216,11 +1223,20 @@ export function ChatRoom({
         }
       });
     liveLocChannelRef.current = ch;
+    const shareCh = shareToken
+      ? supabase.channel(`share-trip-${shareToken}`).subscribe()
+      : null;
+    shareLocChannelRef.current = shareCh;
+
     return () => {
       supabase.removeChannel(ch);
       liveLocChannelRef.current = null;
+      if (shareCh) {
+        supabase.removeChannel(shareCh);
+      }
+      shareLocChannelRef.current = null;
     };
-  }, [conversationId, currentUserId]);
+  }, [conversationId, currentUserId, shareToken]);
 
   useEffect(() => {
     if (!sharingLiveLoc) return;
@@ -1231,6 +1247,7 @@ export function ChatRoom({
     }
 
     setLiveLocError(null);
+    const supabase = createClient();
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         const lat = pos.coords.latitude;
@@ -1238,17 +1255,36 @@ export function ChatRoom({
         const dist = Math.round(
           calculateHaversineDistanceMeters(lat, lng, pickupLat, pickupLng)
         );
-        setMyLiveLoc({ lat, lng, distanceToPickup: dist, updatedAt: Date.now() });
+        const now = Date.now();
+        setMyLiveLoc({ lat, lng, distanceToPickup: dist, updatedAt: now });
+        const locPayload = {
+          from: currentUserId,
+          role: isDriver ? "DRIVER" : "PASSENGER",
+          lat,
+          lng,
+          distanceToPickup: dist,
+          updatedAt: now,
+        };
         liveLocChannelRef.current?.send({
           type: "broadcast",
           event: "loc-update",
-          payload: {
-            from: currentUserId,
-            lat,
-            lng,
-            distanceToPickup: dist,
-          },
+          payload: locPayload,
         });
+        shareLocChannelRef.current?.send({
+          type: "broadcast",
+          event: "loc-update",
+          payload: locPayload,
+        });
+        if (now - lastRpcLocSentRef.current >= 6000) {
+          lastRpcLocSentRef.current = now;
+          void supabase
+            .rpc("update_trip_live_location", {
+              p_conversation_id: conversationId,
+              p_lat: lat,
+              p_lng: lng,
+            })
+            .then(() => undefined, () => undefined);
+        }
       },
       (err) => {
         setLiveLocError(err.message || "Không thể lấy vị trí GPS.");
@@ -1260,7 +1296,7 @@ export function ChatRoom({
     return () => {
       navigator.geolocation.clearWatch(watchId);
     };
-  }, [sharingLiveLoc, pickupLat, pickupLng, currentUserId]);
+  }, [sharingLiveLoc, pickupLat, pickupLng, currentUserId, isDriver, conversationId]);
 
   const handleConfirmMatch = async () => {
     const res = await confirmTwoWayMatch(conversationId);
@@ -2088,6 +2124,15 @@ export function ChatRoom({
               {liveLocError && (
                 <p className="text-[11px] font-medium text-rose-600">{liveLocError}</p>
               )}
+
+              <LiveTripMap
+                pickup={{ name: pickupName, lat: pickupLat, lng: pickupLng }}
+                dropoff={{ name: dropoffName, lat: dropoffLat, lng: dropoffLng }}
+                driverLoc={isDriver ? myLiveLoc : peerLiveLoc}
+                passengerLoc={isDriver ? peerLiveLoc : myLiveLoc}
+                isOnTrip={Boolean(driverCheckinAt && passengerCheckinAt)}
+                heightClass="h-48 sm:h-52"
+              />
 
               <div className="grid grid-cols-1 gap-1.5 text-xs text-[#475569]">
                 <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 border border-[#E2EAF2]">
