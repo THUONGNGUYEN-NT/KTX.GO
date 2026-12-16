@@ -1075,7 +1075,7 @@ export function KtxGoDashboard({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-semibold text-[#475569]">
-                    Email sinh viên (.edu) — Không thể sửa
+                    Email sinh viên (.edu)
                   </label>
                   <input
                     type="email"

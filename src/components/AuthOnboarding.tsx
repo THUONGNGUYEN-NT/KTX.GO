@@ -60,10 +60,6 @@ export function AuthOnboarding({
   // Onboarding / First-login personal details (pulled from KTX system)
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [syncedFromKtx, setSyncedFromKtx] = useState<{
-    fullName: boolean;
-    phone: boolean;
-  }>({ fullName: false, phone: false });
   const [studentId, setStudentId] = useState("");
   const [university, setUniversity] = useState<string>(UNIVERSITIES[0]);
   const [dormZone, setDormZone] = useState<DormZone>("KHU_B");
@@ -99,10 +95,6 @@ export function AuthOnboarding({
       if (info.phone) {
         setPhone((prev) => prev || info.phone);
       }
-      setSyncedFromKtx({
-        fullName: Boolean(info.fullName),
-        phone: Boolean(info.phone),
-      });
       if (info.studentId) setStudentId((prev) => prev || info.studentId);
       if (info.university) setUniversity(info.university);
       if (info.dormZone) setDormZone(info.dormZone);
@@ -549,17 +541,13 @@ export function AuthOnboarding({
               Hoàn tất hồ sơ lần đăng nhập đầu tiên
             </h2>
             <p className="mt-1 text-xs font-normal text-[#60758A]">
-              Họ và tên, Email và Số điện thoại được kéo tự động từ hệ thống KTX. Email sinh viên sẽ được khóa cố định và không thể sửa sau này.
+              Vui lòng kiểm tra và hoàn tất thông tin cá nhân bên dưới để bắt đầu sử dụng KTXGo.
             </p>
           </div>
 
-          {/* Thông tin kéo tự động từ hệ thống KTX */}
-          <div className="space-y-3 rounded-[12px] border border-[#DCE5EE] bg-[#F2F6FA] p-3.5">
-            <p className="text-xs font-bold text-[#182B43]">
-              Thông tin đồng bộ từ hệ thống KTX
-            </p>
+          <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="synced-email">Email sinh viên (.edu) * (Không thể sửa)</Label>
+              <Label htmlFor="synced-email">Email sinh viên (.edu) *</Label>
               <Input
                 id="synced-email"
                 type="email"
@@ -571,33 +559,25 @@ export function AuthOnboarding({
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="full-name">
-                  Họ và tên * {syncedFromKtx.fullName ? "(Đồng bộ KTX)" : ""}
-                </Label>
+                <Label htmlFor="full-name">Họ và tên *</Label>
                 <Input
                   id="full-name"
                   required
-                  readOnly={syncedFromKtx.fullName}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Nguyễn Văn A"
-                  className={syncedFromKtx.fullName ? "bg-[#E9EFF5]" : "bg-white"}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="synced-phone">
-                  Số điện thoại {syncedFromKtx.phone ? "(Đồng bộ KTX)" : "*"}
-                </Label>
+                <Label htmlFor="synced-phone">Số điện thoại *</Label>
                 <Input
                   id="synced-phone"
                   type="tel"
-                  required={!syncedFromKtx.phone}
-                  readOnly={syncedFromKtx.phone}
+                  required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="09xxxxxxxx"
-                  className={syncedFromKtx.phone ? "bg-[#E9EFF5]" : "bg-white"}
                 />
               </div>
             </div>
