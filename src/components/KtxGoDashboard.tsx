@@ -659,15 +659,30 @@ export function KtxGoDashboard({
                     Quản lý các chuyến đi bạn đã tạo với tư cách Chủ xe.
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => setShowCreateForm(true)}
-                  className="h-9 px-3.5 text-xs"
-                >
-                  <PlusCircle className="h-4 w-4" />
-                  Tạo chuyến mới
-                </Button>
+                {canPostRide ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => setShowCreateForm(true)}
+                    className="h-9 px-3.5 text-xs"
+                  >
+                    <PlusCircle className="h-4 w-4" />
+                    Tạo chuyến mới
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => {
+                      setProfileSubTab("VEHICLE");
+                      setTab("PROFILE");
+                    }}
+                    className="h-9 px-3.5 text-xs"
+                  >
+                    <Bike className="h-4 w-4" />
+                    Khai báo thông tin xe ngay
+                  </Button>
+                )}
               </div>
 
               {myRideNotice && (
@@ -687,13 +702,39 @@ export function KtxGoDashboard({
                   Đang tải danh sách chuyến đã đăng...
                 </p>
               ) : myDriverRides.length === 0 ? (
-                <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F7FAFC] p-5 text-center space-y-2">
-                  <p className="text-sm font-semibold text-[#182B43]">
-                    Bạn chưa đăng chuyến xe nào.
-                  </p>
-                  <p className="text-xs text-[#60758A]">
-                    Bấm nút <strong>Tạo chuyến mới</strong> ở góc trên bên phải để đăng chuyến cho bạn bè KTX đi nhờ.
-                  </p>
+                <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F7FAFC] p-5 text-center space-y-3">
+                  {canPostRide ? (
+                    <>
+                      <p className="text-sm font-semibold text-[#182B43]">
+                        Bạn chưa đăng chuyến xe nào.
+                      </p>
+                      <p className="text-xs text-[#60758A]">
+                        Bấm nút <strong>Tạo chuyến mới</strong> ở góc trên bên phải để đăng chuyến cho bạn bè KTX đi nhờ.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-semibold text-[#182B43]">
+                        Bạn chưa khai báo thông tin xe máy để mở quyền Chủ xe.
+                      </p>
+                      <p className="text-xs text-[#60758A]">
+                        {effectiveLockReason ||
+                          "Hãy khai báo thông tin xe trong mục Cá nhân → Xe của tôi để lưu thông tin và mở quyền đăng chuyến tức thì."}
+                      </p>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        onClick={() => {
+                          setProfileSubTab("VEHICLE");
+                          setTab("PROFILE");
+                        }}
+                        className="mx-auto"
+                      >
+                        <Bike className="h-4 w-4" />
+                        Khai báo thông tin xe ngay
+                      </Button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2.5">
