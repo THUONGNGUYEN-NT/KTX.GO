@@ -6,6 +6,7 @@ import { ArrowLeft, Clock, ShieldCheck } from "lucide-react";
 import {
   completeOnboarding,
   getKtxSyncedUserInfo,
+  resetPasswordWithOtp,
   sendStudentOtp,
   signInWithPassword,
   signOut,
@@ -42,12 +43,14 @@ export function AuthOnboarding({
   onSuccess,
 }: AuthOnboardingProps) {
   const router = useRouter();
-  const [step, setStep] = useState<"LOGIN" | "OTP" | "ONBOARDING" | "PENDING_APPROVAL">(
-    initialStep
-  );
+  const [step, setStep] = useState<
+    "LOGIN" | "OTP" | "FORGOT_PASSWORD" | "RESET_PASSWORD" | "ONBOARDING" | "PENDING_APPROVAL"
+  >(initialStep);
   const [authMode, setAuthMode] = useState<"PASSWORD" | "OTP">("PASSWORD");
   const [email, setEmail] = useState(userEmail);
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -213,11 +216,66 @@ export function AuthOnboarding({
     setLoading(false);
   };
 
+  const handleSendForgotOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setNotice(null);
+    setIsError(false);
+    const res = await sendStudentOtp(email);
+    setIsError(!res.ok);
+    setNotice(
+      res.ok
+        ? `Đã gửi mã OTP 6 số tới ${email.trim().toLowerCase()} để đặt lại mật khẩu (hiệu lực 5 phút).`
+        : res.message
+    );
+    if (res.ok) {
+      setOtp("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setOtpCooldown(60);
+      setStep("RESET_PASSWORD");
+    }
+    setLoading(false);
+  };
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice(null);
+    setIsError(false);
+    if (newPassword.trim().length < 6) {
+      setIsError(true);
+      setNotice("Mật khẩu mới phải có ít nhất 6 ký tự.");
+      return;
+    }
+    if (newPassword.trim() !== confirmNewPassword.trim()) {
+      setIsError(true);
+      setNotice("Xác nhận mật khẩu mới không khớp.");
+      return;
+    }
+    setLoading(true);
+    const res = await resetPasswordWithOtp(email, otp, newPassword);
+    setIsError(!res.ok);
+    setNotice(res.message);
+    if (res.ok) {
+      setPassword("");
+      setOtp("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setAuthMode("PASSWORD");
+      setStep("LOGIN");
+    }
+    setLoading(false);
+  };
+
   const handleBackNavigation = async () => {
     setNotice(null);
     setIsError(false);
-    if (step === "OTP") {
+    if (step === "OTP" || step === "FORGOT_PASSWORD") {
       setStep("LOGIN");
+      return;
+    }
+    if (step === "RESET_PASSWORD") {
+      setStep("FORGOT_PASSWORD");
       return;
     }
     if (step === "ONBOARDING" || step === "PENDING_APPROVAL") {
@@ -318,7 +376,20 @@ export function AuthOnboarding({
 
           {authMode === "PASSWORD" && (
             <div className="space-y-1.5">
-              <Label htmlFor="student-password">Mật khẩu</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="student-password">Mật khẩu</Label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotice(null);
+                    setIsError(false);
+                    setStep("FORGOT_PASSWORD");
+                  }}
+                  className="text-xs font-semibold text-[#008F78] hover:underline"
+                >
+                  Quên mật khẩu?
+                </button>
+              </div>
               <Input
                 id="student-password"
                 type="password"
@@ -336,6 +407,109 @@ export function AuthOnboarding({
               : authMode === "PASSWORD"
                 ? "Đăng nhập ngay"
                 : "Nhận mã OTP qua Email"}
+          </Button>
+        </form>
+      )}
+
+      {/* ==================== QUÊN MẬT KHẨU - GỬI OTP ==================== */}
+      {step === "FORGOT_PASSWORD" && (
+        <form onSubmit={handleSendForgotOtp} className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-[#182B43]">
+              Quên mật khẩu
+            </h2>
+            <p className="mt-1 text-xs font-normal text-[#60758A]">
+              Nhập Email sinh viên (<strong>.edu</strong>) của bạn. Hệ thống sẽ gửi mã OTP 6 chữ số để xác thực và đặt lại mật khẩu mới.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="forgot-email">Email sinh viên (.edu) *</Label>
+            <Input
+              id="forgot-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="mssv@gm.uit.edu.vn"
+            />
+          </div>
+
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? "Đang gửi mã OTP..." : "Gửi mã OTP đặt lại mật khẩu"}
+          </Button>
+        </form>
+      )}
+
+      {/* ==================== ĐẶT LẠI MẬT KHẨU BẰNG OTP ==================== */}
+      {step === "RESET_PASSWORD" && (
+        <form onSubmit={handleResetPasswordSubmit} className="space-y-4">
+          <div>
+            <h2 className="text-lg font-bold text-[#182B43]">
+              Đặt lại mật khẩu mới
+            </h2>
+            <p className="mt-1 text-xs font-normal text-[#60758A]">
+              Nhập mã OTP 6 số đã gửi tới <strong>{email}</strong> và mật khẩu mới (tối thiểu 6 ký tự).
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="reset-otp-code">Mã OTP (6 chữ số) *</Label>
+            <Input
+              id="reset-otp-code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={8}
+              required
+              value={otp}
+              onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+              placeholder="000000"
+              className="text-center font-mono text-lg tracking-[0.35em]"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="reset-new-pass">Mật khẩu mới *</Label>
+              <Input
+                id="reset-new-pass"
+                type="password"
+                minLength={6}
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="reset-confirm-pass">Nhập lại mật khẩu *</Label>
+              <Input
+                id="reset-confirm-pass"
+                type="password"
+                minLength={6}
+                required
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Xác nhận mật khẩu"
+              />
+            </div>
+          </div>
+
+          <Button type="submit" disabled={loading} className="w-full">
+            {loading ? "Đang đặt lại mật khẩu..." : "Xác nhận OTP & Đặt lại mật khẩu"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={otpCooldown > 0 || loading}
+            onClick={handleResendOtp}
+            className="w-full"
+          >
+            {otpCooldown > 0
+              ? `Gửi lại mã OTP sau ${otpCooldown}s`
+              : "Gửi lại mã OTP mới"}
           </Button>
         </form>
       )}

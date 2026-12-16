@@ -226,6 +226,40 @@ export async function signInWithPassword(
   };
 }
 
+export async function resetPasswordWithOtp(
+  email: string,
+  otp: string,
+  newPassword: string
+): Promise<ActionResult> {
+  const cleanEmail = email.trim().toLowerCase();
+  const cleanPass = newPassword.trim();
+  if (!isAllowedStudentEmail(cleanEmail)) {
+    return { ok: false, message: "Chỉ chấp nhận email có đuôi .edu sau @." };
+  }
+  if (cleanPass.length < 6) {
+    return { ok: false, message: "Mật khẩu mới phải có ít nhất 6 ký tự." };
+  }
+
+  const verifyRes = await verifyStudentOtp(cleanEmail, otp);
+  if (!verifyRes.ok) {
+    return { ok: false, message: verifyRes.message };
+  }
+
+  const supabase = createClient();
+  const { error } = await supabase.auth.updateUser({ password: cleanPass });
+  if (error) {
+    return { ok: false, message: error.message };
+  }
+
+  await supabase.auth.signOut();
+  clearLocalSessionToken();
+
+  return {
+    ok: true,
+    message: "Đã đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.",
+  };
+}
+
 export interface KtxSyncedUserInfo {
   email: string;
   fullName: string;
