@@ -49,6 +49,8 @@ interface RideFeedProps {
   initialRides: RideWithDriver[];
   hotspots: Hotspot[];
   currentUserId?: string;
+  priceFilter?: QuickPriceFilter;
+  onPriceFilterChange?: (next: QuickPriceFilter) => void;
   onRideMutated?: () => void;
 }
 
@@ -61,7 +63,7 @@ type TimeSlotOption =
   | "AFTERNOON"
   | "CUSTOM";
 
-type QuickPriceFilter = "ALL" | "FREE" | "SHARED";
+export type QuickPriceFilter = "ALL" | "FREE" | "SHARED";
 type SortOption = "SOONEST" | "RATING" | "PRICE_ASC";
 
 function buildTimeRange(
@@ -117,6 +119,8 @@ export function RideFeed({
   initialRides,
   hotspots,
   currentUserId,
+  priceFilter,
+  onPriceFilterChange,
   onRideMutated,
 }: RideFeedProps) {
   const router = useRouter();
@@ -134,7 +138,13 @@ export function RideFeed({
   const [timeSlot, setTimeSlot] = useState<TimeSlotOption>("");
   const [customTimeFrom, setCustomTimeFrom] = useState<string>("");
   const [onlySameGender, setOnlySameGender] = useState(false);
-  const [quickPriceFilter, setQuickPriceFilter] = useState<QuickPriceFilter>("ALL");
+  const [internalPriceFilter, setInternalPriceFilter] =
+    useState<QuickPriceFilter>("ALL");
+  const quickPriceFilter = priceFilter ?? internalPriceFilter;
+  const setQuickPriceFilter = (next: QuickPriceFilter) => {
+    setInternalPriceFilter(next);
+    onPriceFilterChange?.(next);
+  };
   const [sortBy, setSortBy] = useState<SortOption>("SOONEST");
   const [loading, setLoading] = useState(false);
   const [chatBusyId, setChatBusyId] = useState<string | null>(null);
