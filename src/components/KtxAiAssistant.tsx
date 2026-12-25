@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Bot, ExternalLink, MessageSquare, Send, Star } from "lucide-react";
+import { Bot, ExternalLink, MessageSquare, Send, Star, Trash2 } from "lucide-react";
 
 type DashboardTab = "FEED" | "CREATE" | "INBOX" | "HISTORY" | "AI" | "PROFILE";
 
@@ -24,7 +24,19 @@ interface QaMessage {
 }
 
 interface KtxAiAssistantProps {
+  userId?: string;
   onNavigateTab?: (tab: DashboardTab) => void;
+}
+
+const DEFAULT_WELCOME_MESSAGE: QaMessage = {
+  role: "assistant",
+  text: "Xin chào! Mình là Trợ lý AI KTXGo.",
+};
+
+const AI_HISTORY_STORAGE_PREFIX = "ktxgo_ai_chat_history_v1";
+
+function getHistoryStorageKey(userId?: string): string {
+  return `${AI_HISTORY_STORAGE_PREFIX}:${userId || "default"}`;
 }
 
 const SAMPLE_QUESTIONS = [
@@ -35,18 +47,51 @@ const SAMPLE_QUESTIONS = [
   "Tôi muốn đăng chuyến đi nhờ",
 ];
 
-export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
+export function KtxAiAssistant({ userId, onNavigateTab }: KtxAiAssistantProps) {
   const router = useRouter();
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<QaMessage[]>([
-    {
-      role: "assistant",
-      text: "Xin chào! Mình là Trợ lý AI KTXGo.",
-    },
-  ]);
+  const [messages, setMessages] = useState<QaMessage[]>(() => {
+    if (typeof window === "undefined") return [DEFAULT_WELCOME_MESSAGE];
+    try {
+      const raw = window.localStorage.getItem(getHistoryStorageKey(userId));
+      if (raw) {
+        const parsed = JSON.parse(raw) as QaMessage[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore malformed cache
+    }
+    return [DEFAULT_WELCOME_MESSAGE];
+  });
   const [loading, setLoading] = useState(false);
   const [openingRideId, setOpeningRideId] = useState<string | null>(null);
   const messagesBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const trimmed = messages.slice(-50);
+      window.localStorage.setItem(
+        getHistoryStorageKey(userId),
+        JSON.stringify(trimmed)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [messages, userId]);
+
+  const handleClearHistory = () => {
+    setMessages([DEFAULT_WELCOME_MESSAGE]);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(getHistoryStorageKey(userId));
+      } catch {
+        // Ignore
+      }
+    }
+  };
 
   useEffect(() => {
     const box = messagesBoxRef.current;
@@ -108,7 +153,20 @@ export function KtxAiAssistant({ onNavigateTab }: KtxAiAssistantProps) {
               Trợ lý AI Hỏi đáp &amp; Tìm chuyến KTXGo
             </h2>
           </div>
-          <Bot className="h-5 w-5 shrink-0 text-[#0f766e]" />
+          <div className="flex items-center gap-2">
+            {hasStartedChat && (
+              <button
+                type="button"
+                onClick={handleClearHistory}
+                title="Xóa lịch sử trò chuyện AI"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5EE] bg-white px-2.5 py-1 text-xs font-semibold text-[#60758A] transition hover:border-[#E76F75]/40 hover:bg-[#E76F75]/10 hover:text-[#C8434A]"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Xóa lịch sử</span>
+              </button>
+            )}
+            <Bot className="h-5 w-5 shrink-0 text-[#0f766e]" />
+          </div>
         </div>
 
         <div

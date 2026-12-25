@@ -143,3 +143,22 @@ test("Vietnamese slang negations (0, ko, k, khom, hk, khum, hơm, hông), dc/đc
   assert.equal(p.originHotspotId, 1);
   assert.equal(p.destHotspotId, 7);
 });
+
+test("Review, ride sharing, edit/delete ride, and PWA questions match KTXGo knowledge base", () => {
+  assert.equal(
+    matchKtxGoKnowledgeBase("làm sao đánh giá chuyến đi")?.id,
+    "ride_review_rating"
+  );
+  assert.equal(
+    matchKtxGoKnowledgeBase("chia se hanh trinh cho nguoi than nhu the nao")?.id,
+    "share_trip_and_match"
+  );
+  assert.equal(
+    matchKtxGoKnowledgeBase("sua tin da dang o dau")?.id,
+    "edit_delete_ride"
+  );
+  assert.equal(
+    matchKtxGoKnowledgeBase("cai dat app ra man hinh chinh")?.id,
+    "pwa_install_and_push"
+  );
+});

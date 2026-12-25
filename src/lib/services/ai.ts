@@ -455,6 +455,6 @@ export async function askKtxGoAssistant(question: string): Promise<AiAssistantRe
   return {
     source: "local",
     answer:
-      "Mình hỗ trợ tìm/đăng chuyến nhanh và giải đáp toàn bộ quy chế KTXGo:\n• Tìm chuyến (VD: 'Có chuyến nào từ Khu B đi UIT chiều nay không?')\n• Quy chế hủy chuyến 3 mốc, Check-in GPS 200m, No-Show & khiếu nại\n• Điều kiện Chủ xe, tiền xăng, bảo mật NĐ 13/2023, gọi thoại/video & lưu lịch sử 30 ngày.\nBạn có thể hỏi lại cụ thể hơn nhé!",
+      "Xin lỗi bạn, mình chưa hiểu rõ ý hoặc câu hỏi của bạn không thuộc phạm vi trả lời của mình.\n\nHiện tại mình hỗ trợ tìm/đăng chuyến nhanh và giải đáp các quy chế của KTXGo:\n• Tìm chuyến (VD: 'Có chuyến nào từ Khu B đi UIT chiều nay không?')\n• Quy chế hủy chuyến 3 mốc, Check-in GPS 200m, No-Show, khiếu nại & đánh giá 1-5 sao\n• Điều kiện Chủ xe, tiền xăng, bảo mật NĐ 13/2023, gọi thoại/video & lưu lịch sử 30 ngày.\nBạn có thể hỏi lại cụ thể hơn về các nội dung trên nhé!",
   };
 }

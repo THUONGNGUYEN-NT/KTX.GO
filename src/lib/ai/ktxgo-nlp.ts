@@ -540,8 +540,6 @@ export const KTXGO_KNOWLEDGE_BASE: KnowledgeEntry[] = [
       "nghi dinh 13",
       "so dien thoai",
       "lo thong tin",
-      "chia se hanh trinh",
-      "link chia se",
       "ma hoa mssv",
       "rieng tu",
     ],
@@ -621,7 +619,60 @@ export const KTXGO_KNOWLEDGE_BASE: KnowledgeEntry[] = [
       "quen mat khau",
     ],
     answer:
-      "Quy định tài khoản, Điểm Uy Tín & Thiết bị:\n• Điểm Uy Tín khởi điểm là 5.0đ; bị trừ khi hủy sát giờ (Mốc Vàng/Đỏ) hoặc No-Show.\n• Mỗi tài khoản được lưu đăng nhập tối đa 2 thiết bị và chỉ được phép online trên 1 thiết bị tại một thời điểm (máy mới online sẽ tự động đăng xuất máy cũ).\n• Bạn có thể đổi mật khẩu trực tiếp trong trang Hồ sơ hoặc đăng nhập bằng mã OTP Email .edu.",
+      "Quy định tài khoản, Điểm Uy Tín & Thiết bị:\n• Điểm Uy Tín khởi điểm là 5.0đ; bị trừ khi hủy sát giờ (Mốc Vàng/Đỏ) hoặc No-Show.\n• Mỗi tài khoản được lưu đăng nhập tối đa 2 thiết bị và chỉ được phép online trên 1 thiết bị tại một thời điểm (máy mới online sẽ tự động đăng xuất máy cũ).\n• Bạn có thể đổi mật khẩu trực tiếp trong trang Cá nhân → Cài đặt & bảo mật, hoặc bấm Quên mật khẩu để nhận mã OTP Email .edu.",
+  },
+  {
+    id: "ride_review_rating",
+    keywords: [
+      "danh gia",
+      "danh gia chuyen",
+      "lam sao danh gia",
+      "cham sao",
+      "1-5 sao",
+      "5 sao",
+      "nhan xet",
+      "review",
+    ],
+    answer:
+      "Cách đánh giá chuyến đi (1–5 sao):\n• Sau khi hai bên đã Check-in GPS và kết thúc chuyến đi, vào lại Box Chat của chuyến đó và bấm nút \"Hoàn thành chuyến đi\" (hoặc hệ thống tự chuyển sang Hoàn thành sau giờ hẹn 15 phút nếu cả hai đã Check-in).\n• Khi trạng thái chuyến chuyển sang Đã hoàn thành, khung \"Đánh giá chuyến đi 1–5 sao\" sẽ tự động mở ngay trong Box Chat để bạn chọn số sao và gửi nhận xét cho bạn đồng hành.",
+  },
+  {
+    id: "share_trip_and_match",
+    keywords: [
+      "chot chuyen",
+      "xac nhan dong hanh",
+      "chia se hanh trinh",
+      "chia se vi tri",
+      "live map",
+      "ban do truc tiep",
+    ],
+    answer:
+      "Chốt chuyến 2 chiều & Chia sẻ hành trình trực tiếp:\n• Sau khi trao đổi trong Box Chat, Chủ xe bấm \"Chốt đi cùng bạn này\" và Bạn đi nhờ bấm \"Xác nhận đồng hành\" để khóa chuyến 2 chiều.\n• Hai bên có thể bật \"Bật chia sẻ vị trí\" ngay trong phòng chat để xem vị trí di chuyển trực tiếp trên bản đồ kiểu Grab/Be.\n• Bấm \"Chia sẻ hành trình\" để gửi link cho người thân theo dõi bản đồ GPS, biển số xe và lộ trình (không cần đăng nhập; link tự hết hạn sau 2 giờ).",
+  },
+  {
+    id: "edit_delete_ride",
+    keywords: [
+      "sua chuyen",
+      "xoa chuyen",
+      "sua tin",
+      "xoa tin",
+      "chinh sua tin dang",
+    ],
+    answer:
+      "Cách Sửa / Xóa chuyến xe đã đăng:\n• Vào tab \"Đăng chuyến\" (hoặc tab \"Lịch sử\" → mục Chuyến xe bạn đã đăng).\n• Với các tin đang ở trạng thái \"Đang mở (Còn hạn)\" (chưa chốt người đi và chưa quá giờ khởi hành), Chủ xe có thể bấm nút \"Sửa\" để đổi lộ trình/giờ đi/chi phí hoặc bấm \"Xóa\" để gỡ tin.",
+  },
+  {
+    id: "pwa_install_and_push",
+    keywords: [
+      "cai dat app",
+      "cai ung dung",
+      "pwa",
+      "man hinh chinh",
+      "thong bao day",
+      "web push",
+    ],
+    answer:
+      "Cài đặt KTXGo ra màn hình chính (PWA) & Bật thông báo:\n• Trên iPhone (Safari): bấm biểu tượng Chia sẻ (mũi tên lên) ở thanh dưới cùng → chọn \"Thêm vào MH chính\" → Thêm (cần bước này để iOS nhận Web Push).\n• Trên Android (Chrome): bấm menu 3 chấm góc trên bên phải → chọn \"Cài đặt ứng dụng / Thêm vào màn hình chính\".\n• Vào Cá nhân → Cài đặt & bảo mật để bật Thông báo Web Push khi có tin nhắn hoặc cuộc gọi mới.",
   },
 ];
 
