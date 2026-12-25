@@ -30,6 +30,27 @@ function generateSixDigitOtp(): string {
   return String(100000 + (arr[0] % 900000));
 }
 
+async function findAuthUserByEmail(
+  supabaseAdmin: ReturnType<typeof createClient>,
+  email: string
+) {
+  let page = 1;
+  const perPage = 1000;
+  while (true) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (error || !data?.users?.length) return null;
+    const hit = data.users.find(
+      (u) => (u.email || "").trim().toLowerCase() === email
+    );
+    if (hit) return hit;
+    if (data.users.length < perPage) return null;
+    page += 1;
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: CORS_HEADERS });
@@ -65,6 +86,14 @@ Deno.serve(async (req: Request) => {
           ok: false,
           message:
             "Chưa cấu hình GAS_OTP_WEBHOOK_URL trong Supabase Edge Function Secrets.",
+        });
+      }
+
+      const existingUser = await findAuthUserByEmail(supabaseAdmin, cleanEmail);
+      if (!existingUser) {
+        return jsonResponse({
+          ok: false,
+          message: "Tài khoản không thuộc hệ sinh thái của KTXGo.",
         });
       }
 
@@ -147,18 +176,20 @@ Deno.serve(async (req: Request) => {
         });
       }
 
+      const existingUser = await findAuthUserByEmail(supabaseAdmin, cleanEmail);
+      if (!existingUser) {
+        return jsonResponse({
+          ok: false,
+          message: "Tài khoản không thuộc hệ sinh thái của KTXGo.",
+        });
+      }
+
       await supabaseAdmin
         .from("email_otps")
         .update({ consumed_at: nowIso })
         .eq("id", otpRow.id);
 
-      // Tạo tài khoản Auth nếu chưa tồn tại (email đã xác thực qua OTP)
-      await supabaseAdmin.auth.admin.createUser({
-        email: cleanEmail,
-        email_confirm: true,
-      });
-
-      // Tạo session token hợp lệ để client đăng nhập ngay mà không cần gửi mail qua Supabase SMTP
+      // Chỉ cấp phiên cho tài khoản đã được tạo sẵn trong hệ thống (không tự tạo tài khoản mới)
       const { data: linkData, error: linkErr } =
         await supabaseAdmin.auth.admin.generateLink({
           type: "magiclink",

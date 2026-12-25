@@ -541,19 +541,29 @@ export async function completeOnboarding(
     tos_accepted_at: nowIso,
   };
 
-  let { error } = await supabase.from("profiles").upsert(
-    {
-      ...basePayload,
-      phone: cleanPhone || null,
-      vehicle_type: input.isDriver ? vType || null : null,
-      vehicle_color: input.isDriver ? vColor || null : null,
-      vehicle_reg_number: input.isDriver ? vRegNo || null : null,
-      driver_license_number: input.isDriver ? gplxNo || null : null,
-      student_card_url: identityBundle,
-      vehicle_doc_url: vehicleBundle,
-    },
-    { onConflict: "id" }
-  );
+  const existingProfile = await fetchMyFullProfile();
+
+  const writeProfileRow = async (payload: Record<string, unknown>) => {
+    if (existingProfile) {
+      const updatePayload = { ...payload };
+      delete updatePayload.id;
+      delete updatePayload.student_email;
+      delete updatePayload.student_id_hash;
+      return supabase.from("profiles").update(updatePayload).eq("id", user.id);
+    }
+    return supabase.from("profiles").insert(payload);
+  };
+
+  let { error } = await writeProfileRow({
+    ...basePayload,
+    phone: cleanPhone || null,
+    vehicle_type: input.isDriver ? vType || null : null,
+    vehicle_color: input.isDriver ? vColor || null : null,
+    vehicle_reg_number: input.isDriver ? vRegNo || null : null,
+    driver_license_number: input.isDriver ? gplxNo || null : null,
+    student_card_url: identityBundle,
+    vehicle_doc_url: vehicleBundle,
+  });
 
   // Fallback nếu DB Supabase chưa chạy ALTER TABLE thêm các cột mới
   if (
@@ -562,19 +572,14 @@ export async function completeOnboarding(
       error.message
     )
   ) {
-    const retry = await supabase.from("profiles").upsert(
-      {
-        ...basePayload,
-        student_card_url: identityBundle,
-        vehicle_doc_url: vehicleBundle,
-      },
-      { onConflict: "id" }
-    );
+    const retry = await writeProfileRow({
+      ...basePayload,
+      student_card_url: identityBundle,
+      vehicle_doc_url: vehicleBundle,
+    });
     error = retry.error;
     if (error && /student_card_url|vehicle_doc_url/i.test(error.message)) {
-      const retryBase = await supabase
-        .from("profiles")
-        .upsert(basePayload, { onConflict: "id" });
+      const retryBase = await writeProfileRow(basePayload);
       error = retryBase.error;
     }
   }

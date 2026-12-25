@@ -28,7 +28,7 @@ import {
   type KtxRingtoneId,
 } from "@/lib/utils/sound";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
-import { RideFeed, type QuickPriceFilter } from "@/components/RideFeed";
+import { RideFeed } from "@/components/RideFeed";
 import { CreateRideForm } from "@/components/CreateRideForm";
 import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
@@ -112,11 +112,11 @@ export function KtxGoDashboard({
 }: KtxGoDashboardProps) {
   const router = useRouter();
   const [internalTab, setInternalTab] = useState<DashboardTab>("FEED");
-  const [feedPriceFilter, setFeedPriceFilter] = useState<QuickPriceFilter>("ALL");
+  const [tabHistory, setTabHistory] = useState<DashboardTab[]>([]);
   const tab = activeTab ?? internalTab;
   const setTab = (next: DashboardTab) => {
-    if (next === "FEED" && tab === "FEED") {
-      setFeedPriceFilter("ALL");
+    if (next !== tab) {
+      setTabHistory((prev) => [...prev, tab]);
     }
     setInternalTab(next);
     onTabChange?.(next);
@@ -399,7 +399,7 @@ export function KtxGoDashboard({
     { id: "PROFILE", label: "Cá nhân", mobileLabel: "Cá nhân", icon: User },
   ];
 
-  const canGoBack = tab !== "FEED" || feedPriceFilter !== "ALL";
+  const canGoBack = tabHistory.length > 0 || (tab === "CREATE" && showCreateForm);
 
   const handleTopBack = () => {
     if (!canGoBack) return;
@@ -407,13 +407,11 @@ export function KtxGoDashboard({
       setShowCreateForm(false);
       return;
     }
-    if (tab !== "FEED") {
-      setTab("FEED");
-      return;
-    }
-    if (feedPriceFilter !== "ALL") {
-      setFeedPriceFilter("ALL");
-    }
+    const prevTab = tabHistory[tabHistory.length - 1];
+    if (!prevTab) return;
+    setTabHistory((prev) => prev.slice(0, -1));
+    setInternalTab(prevTab);
+    onTabChange?.(prevTab);
   };
 
   return (
@@ -521,7 +519,7 @@ export function KtxGoDashboard({
                     ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-[#E2EAF2] bg-[#FFFFFF] text-[#182B43] shadow-[0_1px_2px_rgba(24,43,67,0.04)] transition-all hover:bg-[#DDF5EF] hover:text-[#008F78] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008F78]/30"
                     : "flex h-9 w-9 shrink-0 cursor-not-allowed items-center justify-center rounded-[10px] border border-[#E2EAF2] bg-[#FFFFFF] text-[#60758A] opacity-35 transition-all"
                 }
-                title={canGoBack ? "Quay lại" : "Đang ở trang Tất cả chuyến đi"}
+                title={canGoBack ? "Quay lại trang trước" : "Không có trang trước"}
                 aria-label="Quay lại"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -633,8 +631,6 @@ export function KtxGoDashboard({
           initialRides={initialRides}
           hotspots={hotspots}
           currentUserId={profile.id}
-          priceFilter={feedPriceFilter}
-          onPriceFilterChange={setFeedPriceFilter}
           onRideMutated={onRefresh}
         />
       )}
