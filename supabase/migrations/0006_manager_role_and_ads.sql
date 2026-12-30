@@ -171,6 +171,15 @@ begin
     email,
     encrypted_password,
     email_confirmed_at,
+    confirmation_token,
+    recovery_token,
+    email_change_token_new,
+    email_change,
+    email_change_token_current,
+    reauthentication_token,
+    phone_change,
+    phone_change_token,
+    is_super_admin,
     raw_app_meta_data,
     raw_user_meta_data,
     created_at,
@@ -183,6 +192,15 @@ begin
     v_email,
     crypt(v_pass, gen_salt('bf')),
     now(),
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    '',
+    false,
     '{"provider":"email","providers":["email"]}'::jsonb,
     jsonb_build_object('role', p_role, 'full_name', trim(p_full_name)),
     now(),
@@ -201,7 +219,7 @@ begin
   ) values (
     gen_random_uuid(),
     v_user_id,
-    jsonb_build_object('sub', v_user_id::text, 'email', v_email),
+    jsonb_build_object('sub', v_user_id::text, 'email', v_email, 'email_verified', true, 'phone_verified', false),
     'email',
     v_user_id::text,
     now(),
@@ -252,6 +270,29 @@ end;
 $$;
 
 grant execute on function public.admin_create_user(text, text, text, text, text, text, text, text) to authenticated;
+
+-- Sửa lỗi GoTrue "Database error querying schema" cho các tài khoản tạo trực tiếp trước đó (các cột token không được để NULL)
+update auth.users
+set
+  confirmation_token = coalesce(confirmation_token, ''),
+  recovery_token = coalesce(recovery_token, ''),
+  email_change_token_new = coalesce(email_change_token_new, ''),
+  email_change = coalesce(email_change, ''),
+  email_change_token_current = coalesce(email_change_token_current, ''),
+  reauthentication_token = coalesce(reauthentication_token, ''),
+  phone_change = coalesce(phone_change, ''),
+  phone_change_token = coalesce(phone_change_token, ''),
+  is_super_admin = coalesce(is_super_admin, false)
+where
+  confirmation_token is null
+  or recovery_token is null
+  or email_change_token_new is null
+  or email_change is null
+  or email_change_token_current is null
+  or reauthentication_token is null
+  or phone_change is null
+  or phone_change_token is null
+  or is_super_admin is null;
 
 -- 7. Làm sạch hậu tố (Chủ xe) / (Đi nhờ) trong tên người dùng mẫu đã có sẵn
 update public.profiles
