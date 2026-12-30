@@ -129,3 +129,8 @@ create policy "Admin can update any profile" on public.profiles for update to au
 drop policy if exists "Admin can delete any profile" on public.profiles;
 create policy "Admin can delete any profile" on public.profiles for delete to authenticated
   using (public.is_admin());
+
+-- 7. Làm sạch hậu tố (Chủ xe) / (Đi nhờ) trong tên người dùng mẫu đã có sẵn
+update public.profiles
+set full_name = trim(regexp_replace(full_name, '\s*\((Chủ xe|Đi nhờ|Người đi cùng|Tài xế|Hành khách)\)\s*$', '', 'i'))
+where full_name ~* '\((Chủ xe|Đi nhờ|Người đi cùng|Tài xế|Hành khách)\)\s*$';

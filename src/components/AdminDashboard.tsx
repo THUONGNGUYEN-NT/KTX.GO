@@ -2044,7 +2044,7 @@ export function AdminDashboard({
           onClick={() => setLockTarget(null)}
         >
           <div
-            className="w-full max-w-md space-y-4 rounded-[16px] border border-[#F4B942]/60 bg-white p-5 shadow-2xl"
+            className="w-full max-w-lg space-y-4 rounded-[16px] border border-[#F4B942]/60 bg-white p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">
@@ -2101,40 +2101,14 @@ export function AdminDashboard({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setLockTarget(null)}
-                className="h-9 px-3.5 text-[13px]"
+                className="h-10 shrink-0 whitespace-nowrap px-4 text-[13px]"
               >
                 Hủy bỏ
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                disabled={busyUserId !== null}
-                onClick={async () => {
-                  const daysNum = parseInt(lockDays, 10);
-                  if (Number.isNaN(daysNum) || daysNum < 1) {
-                    setLockError("Vui lòng nhập số ngày hợp lệ (tối thiểu 1 ngày).");
-                    return;
-                  }
-                  setBusyUserId(lockTarget.id);
-                  const res = await lockUserForDays(lockTarget.id, daysNum);
-                  setUserActionMsg(res.message);
-                  setBusyUserId(null);
-                  if (res.ok) {
-                    setLockTarget(null);
-                    await loadDashboard();
-                  } else {
-                    setLockError(res.message);
-                  }
-                }}
-                className="h-9 px-4 text-[13px]"
-              >
-                <Lock className="h-4 w-4" />
-                Xác nhận tạm khóa
               </Button>
               <Button
                 type="button"
@@ -2157,10 +2131,36 @@ export function AdminDashboard({
                     await loadDashboard();
                   }
                 }}
-                className="h-9 px-3 text-[12px] text-[#C8434A]"
+                className="h-10 shrink-0 whitespace-nowrap px-4 text-[13px] text-[#C8434A] hover:border-[#E76F75]/40 hover:bg-[#FFF5F5]"
               >
-                <Ban className="h-3.5 w-3.5" />
-                Vĩnh viễn
+                <Ban className="h-4 w-4 shrink-0" />
+                Khóa vĩnh viễn
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={busyUserId !== null}
+                onClick={async () => {
+                  const daysNum = parseInt(lockDays, 10);
+                  if (Number.isNaN(daysNum) || daysNum < 1) {
+                    setLockError("Vui lòng nhập số ngày hợp lệ (tối thiểu 1 ngày).");
+                    return;
+                  }
+                  setBusyUserId(lockTarget.id);
+                  const res = await lockUserForDays(lockTarget.id, daysNum);
+                  setUserActionMsg(res.message);
+                  setBusyUserId(null);
+                  if (res.ok) {
+                    setLockTarget(null);
+                    await loadDashboard();
+                  } else {
+                    setLockError(res.message);
+                  }
+                }}
+                className="h-10 shrink-0 whitespace-nowrap px-4 text-[13px]"
+              >
+                <Lock className="h-4 w-4 shrink-0" />
+                Xác nhận tạm khóa
               </Button>
             </div>
           </div>

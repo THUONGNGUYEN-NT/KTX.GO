@@ -116,6 +116,13 @@ function writeLocalAds(ads: Advertisement[]) {
   window.localStorage.setItem(LOCAL_ADS_KEY, JSON.stringify(ads));
 }
 
+export function stripRoleSuffix(name?: string | null): string {
+  if (!name) return "";
+  return name
+    .replace(/\s*\((Chủ xe|Đi nhờ|Người đi cùng|Tài xế|Hành khách)\)\s*$/i, "")
+    .trim();
+}
+
 export async function fetchAdminDashboardData(): Promise<
   ActionResult<AdminDashboardData>
 > {
@@ -211,7 +218,10 @@ export async function fetchAdminDashboardData(): Promise<
     admin_resolution: string | null;
     created_at: string;
   }>;
-  const profiles = (profilesData || []) as AdminManagedUser[];
+  const profiles = (profilesData || []).map((p) => ({
+    ...p,
+    full_name: stripRoleSuffix(p.full_name),
+  })) as AdminManagedUser[];
   const hotspots = (hotspotsRes.data || []) as Array<{
     id: number;
     name: string;
