@@ -1677,6 +1677,13 @@ export function AdminDashboard({
                     );
                     const isRestricted = u.is_permanently_banned || isTempLocked;
                     const roleMeta = ROLE_META[u.role] || ROLE_META.USER;
+                    const isSelf = u.id === profile.id;
+                    const canLockThisUser =
+                      !isSelf &&
+                      u.role !== "ADMIN" &&
+                      (isAdmin || u.role === "USER");
+                    const canDeleteThisUser =
+                      isAdmin && !isSelf && u.role !== "ADMIN";
 
                     return (
                       <Card
@@ -1716,40 +1723,41 @@ export function AdminDashboard({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          {isRestricted ? (
-                            <Button
-                              type="button"
-                              variant="primary"
-                              disabled={busyUserId === u.id}
-                              onClick={async () => {
-                                setBusyUserId(u.id);
-                                setUserActionMsg(null);
-                                const res = await unlockOrUnbanUser(u.id);
-                                setUserActionMsg(res.message);
-                                setBusyUserId(null);
-                                if (res.ok) await loadDashboard();
-                              }}
-                              className="h-9 px-3 text-[12.5px]"
-                            >
-                              <Unlock className="h-3.5 w-3.5" />
-                              Mở khóa
-                            </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              disabled={busyUserId === u.id || u.id === profile.id}
-                              onClick={() => {
-                                setLockTarget(u);
-                                setLockDays("7");
-                                setLockError(null);
-                              }}
-                              className="h-9 px-3 text-[12.5px] text-[#9A6B06] hover:border-[#F4B942]"
-                            >
-                              <Lock className="h-3.5 w-3.5" />
-                              Tạm khóa
-                            </Button>
-                          )}
+                          {canLockThisUser &&
+                            (isRestricted ? (
+                              <Button
+                                type="button"
+                                variant="primary"
+                                disabled={busyUserId === u.id}
+                                onClick={async () => {
+                                  setBusyUserId(u.id);
+                                  setUserActionMsg(null);
+                                  const res = await unlockOrUnbanUser(u.id);
+                                  setUserActionMsg(res.message);
+                                  setBusyUserId(null);
+                                  if (res.ok) await loadDashboard();
+                                }}
+                                className="h-9 px-3 text-[12.5px]"
+                              >
+                                <Unlock className="h-3.5 w-3.5" />
+                                Mở khóa
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                disabled={busyUserId === u.id}
+                                onClick={() => {
+                                  setLockTarget(u);
+                                  setLockDays("7");
+                                  setLockError(null);
+                                }}
+                                className="h-9 px-3 text-[12.5px] text-[#9A6B06] hover:border-[#F4B942]"
+                              >
+                                <Lock className="h-3.5 w-3.5" />
+                                Tạm khóa
+                              </Button>
+                            ))}
 
                           {isAdmin && (
                             <>
@@ -1762,29 +1770,31 @@ export function AdminDashboard({
                                 <Pencil className="h-3.5 w-3.5" />
                                 Sửa
                               </Button>
-                              <Button
-                                type="button"
-                                variant="danger"
-                                disabled={busyUserId === u.id || u.id === profile.id}
-                                onClick={async () => {
-                                  if (
-                                    !window.confirm(
-                                      `Xác nhận xóa tài khoản ${u.full_name}?`
-                                    )
-                                  ) {
-                                    return;
-                                  }
-                                  setBusyUserId(u.id);
-                                  const res = await deleteManagedUser(u.id);
-                                  setUserActionMsg(res.message);
-                                  setBusyUserId(null);
-                                  if (res.ok) await loadDashboard();
-                                }}
-                                className="h-9 px-3 text-[12.5px]"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                Xóa
-                              </Button>
+                              {canDeleteThisUser && (
+                                <Button
+                                  type="button"
+                                  variant="danger"
+                                  disabled={busyUserId === u.id}
+                                  onClick={async () => {
+                                    if (
+                                      !window.confirm(
+                                        `Xác nhận xóa tài khoản ${u.full_name}?`
+                                      )
+                                    ) {
+                                      return;
+                                    }
+                                    setBusyUserId(u.id);
+                                    const res = await deleteManagedUser(u.id);
+                                    setUserActionMsg(res.message);
+                                    setBusyUserId(null);
+                                    if (res.ok) await loadDashboard();
+                                  }}
+                                  className="h-9 px-3 text-[12.5px]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Xóa
+                                </Button>
+                              )}
                             </>
                           )}
                         </div>

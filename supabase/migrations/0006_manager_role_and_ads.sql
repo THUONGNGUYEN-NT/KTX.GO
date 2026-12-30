@@ -124,7 +124,14 @@ create policy "Admin can update incident reports" on public.incident_reports for
 
 drop policy if exists "Admin can update any profile" on public.profiles;
 create policy "Admin can update any profile" on public.profiles for update to authenticated
-  using (public.is_manager_or_admin());
+  using (
+    public.is_admin()
+    or (public.is_manager_or_admin() and role = 'USER')
+  )
+  with check (
+    public.is_admin()
+    or (public.is_manager_or_admin() and role = 'USER')
+  );
 
 drop policy if exists "Admin can delete any profile" on public.profiles;
 create policy "Admin can delete any profile" on public.profiles for delete to authenticated

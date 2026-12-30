@@ -691,7 +691,30 @@ export async function unlockOrUnbanUser(userId: string): Promise<ActionResult> {
   };
 }
 
+async function validateLockPermission(userId: string): Promise<ActionResult | null> {
+  const supabase = createClient();
+  const [{ data: meRpc }, { data: targetRpc }] = await Promise.all([
+    supabase.rpc("get_my_profile"),
+    supabase.rpc("admin_get_profile", { p_user_id: userId }),
+  ]);
+  const me = Array.isArray(meRpc) ? (meRpc[0] as { id?: string; role?: UserRole } | undefined) : undefined;
+  const target = Array.isArray(targetRpc) ? (targetRpc[0] as { role?: UserRole } | undefined) : undefined;
+  if (me?.id === userId) {
+    return { ok: false, message: "Bạn không thể tự khóa tài khoản của chính mình." };
+  }
+  if (target?.role === "ADMIN") {
+    return { ok: false, message: "Không ai có quyền khóa tài khoản Quản trị viên." };
+  }
+  if (target?.role === "MANAGER" && me?.role !== "ADMIN") {
+    return { ok: false, message: "Chỉ Quản trị viên mới có quyền khóa tài khoản Quản lý." };
+  }
+  return null;
+}
+
 export async function banUserDirectly(userId: string): Promise<ActionResult> {
+  const denied = await validateLockPermission(userId);
+  if (denied) return denied;
+
   const supabase = createClient();
   const { error } = await supabase
     .from("profiles")
@@ -709,6 +732,9 @@ export async function lockUserForDays(
   userId: string,
   days: number
 ): Promise<ActionResult> {
+  const denied = await validateLockPermission(userId);
+  if (denied) return denied;
+
   const cleanDays = Math.max(1, Math.min(365, Math.floor(days)));
   const unlockAt = new Date(Date.now() + cleanDays * 86_400_000);
   const supabase = createClient();
