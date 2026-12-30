@@ -371,10 +371,12 @@ export async function fetchAdminDashboardData(): Promise<
       `Một số bảng/cột trên Supabase chưa được cập nhật (${errDetail}). Bấm nút 'Sao chép SQL cấp quyền' bên phải và chạy trong Supabase SQL Editor.`;
   }
 
-  const advertisements: Advertisement[] =
+  const fetchedAds: Advertisement[] =
     !adsRes.error && Array.isArray(adsRes.data)
       ? (adsRes.data as Advertisement[])
       : readLocalAds();
+  const advertisements: Advertisement[] =
+    fetchedAds.length > 0 ? fetchedAds : [SAMPLE_ADVERTISEMENT];
 
   return {
     ok: true,
