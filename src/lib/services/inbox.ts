@@ -8,10 +8,12 @@ export interface InboxConversation {
   ride_id: string;
   driver_id: string;
   passenger_id: string;
+  otherUserId: string;
   match_status: MatchStatus;
   created_at: string;
   otherPersonName: string;
   otherPersonUniversity: string;
+  otherPersonAvatar: string | null;
   roleLabel: string;
   pickupName: string;
   dropoffName: string;
@@ -19,11 +21,79 @@ export interface InboxConversation {
   lastMessage: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
+  isExpired: boolean;
+}
+
+export interface GroupedInboxThread {
+  otherUserId: string;
+  otherPersonName: string;
+  otherPersonUniversity: string;
+  otherPersonAvatar: string | null;
+  primaryConversation: InboxConversation;
+  conversations: InboxConversation[];
+  totalUnread: number;
+  lastMessage: string | null;
+  lastMessageAt: string | null;
+  isExpired: boolean;
+}
+
+function isClosedStatus(status: MatchStatus): boolean {
+  return (
+    status === "CANCELLED" ||
+    status === "NO_SHOW" ||
+    status === "EXPIRED"
+  );
+}
+
+export function groupInboxByUser(
+  items: InboxConversation[]
+): GroupedInboxThread[] {
+  const byUser = new Map<string, InboxConversation[]>();
+  for (const item of items) {
+    const list = byUser.get(item.otherUserId) || [];
+    list.push(item);
+    byUser.set(item.otherUserId, list);
+  }
+
+  const threads: GroupedInboxThread[] = [];
+  for (const [otherUserId, convs] of byUser.entries()) {
+    // Ưu tiên cuộc trò chuyện mới nhất (đang mở trước nếu cùng thời điểm)
+    const sorted = [...convs].sort((a, b) => {
+      const tA = new Date(a.lastMessageAt || a.created_at).getTime();
+      const tB = new Date(b.lastMessageAt || b.created_at).getTime();
+      return tB - tA;
+    });
+    const latestActive = sorted.find((c) => !c.isExpired);
+    const primary = latestActive || sorted[0];
+    const latestMsgConv = sorted[0];
+
+    threads.push({
+      otherUserId,
+      otherPersonName: primary.otherPersonName,
+      otherPersonUniversity: primary.otherPersonUniversity,
+      otherPersonAvatar: primary.otherPersonAvatar,
+      primaryConversation: primary,
+      conversations: sorted,
+      totalUnread: sorted.reduce((acc, c) => acc + c.unreadCount, 0),
+      lastMessage: latestMsgConv.lastMessage,
+      lastMessageAt: latestMsgConv.lastMessageAt || latestMsgConv.created_at,
+      isExpired: primary.isExpired,
+    });
+  }
+
+  threads.sort((a, b) => {
+    const tA = new Date(a.lastMessageAt || a.primaryConversation.created_at).getTime();
+    const tB = new Date(b.lastMessageAt || b.primaryConversation.created_at).getTime();
+    return tB - tA;
+  });
+
+  return threads;
 }
 
 export async function getUserInbox(): Promise<{
   currentUserId: string;
   items: InboxConversation[];
+  threads: GroupedInboxThread[];
   totalUnread: number;
 } | null> {
   const localUid = getBrowserSessionUid();
@@ -34,33 +104,37 @@ export async function getUserInbox(): Promise<{
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .map((c) => {
         const isDriver = c.driver_id === localUid;
-        const other = db.profiles.find(
-          (p) => p.id === (isDriver ? c.passenger_id : c.driver_id)
-        );
+        const otherUserId = isDriver ? c.passenger_id : c.driver_id;
+        const other = db.profiles.find((p) => p.id === otherUserId);
         const ride = db.rides.find((r) => r.id === c.ride_id);
         const pickup = HOTSPOTS_SEED.find((h) => h.id === c.pickup_hotspot_id);
         const dropoff = HOTSPOTS_SEED.find((h) => h.id === c.dropoff_hotspot_id);
         const msgs = db.messages.filter((m) => m.conversation_id === c.id);
         const last = msgs[msgs.length - 1];
+        const status = c.match_status as MatchStatus;
         return {
           id: c.id,
           ride_id: c.ride_id,
           driver_id: c.driver_id,
           passenger_id: c.passenger_id,
-          match_status: c.match_status,
+          otherUserId,
+          match_status: status,
           created_at: c.created_at,
           otherPersonName: other?.full_name || "Sinh viên",
           otherPersonUniversity: other?.university || "",
+          otherPersonAvatar: other?.avatar_url ?? null,
           roleLabel: isDriver ? "Bạn chở" : "Chủ xe",
           pickupName: pickup?.name || "Điểm đón",
           dropoffName: dropoff?.name || "Điểm đến",
           departureTime: ride?.departure_time || c.created_at,
-          lastMessage: last?.content || null,
+          lastMessage: last?.content || (last?.image_url ? "[Hình ảnh]" : null),
           lastMessageAt: last?.created_at || null,
           unreadCount: 0,
+          isExpired: isClosedStatus(status),
         };
       });
-    return { currentUserId: localUid, items, totalUnread: 0 };
+    const threads = groupInboxByUser(items);
+    return { currentUserId: localUid, items, threads, totalUnread: 0 };
   }
 
   const supabase = createClient();
@@ -75,8 +149,8 @@ export async function getUserInbox(): Promise<{
     .select(
       `
       id, ride_id, driver_id, passenger_id, match_status, created_at,
-      driver:profiles!conversations_driver_id_fkey(full_name, university),
-      passenger:profiles!conversations_passenger_id_fkey(full_name, university),
+      driver:profiles!conversations_driver_id_fkey(full_name, university, avatar_url),
+      passenger:profiles!conversations_passenger_id_fkey(full_name, university, avatar_url),
       pickup:hotspots!conversations_pickup_hotspot_id_fkey(name),
       dropoff:hotspots!conversations_dropoff_hotspot_id_fkey(name),
       ride:rides!inner(departure_time)
@@ -84,22 +158,28 @@ export async function getUserInbox(): Promise<{
     )
     .or(`driver_id.eq.${user.id},passenger_id.eq.${user.id}`)
     .order("created_at", { ascending: false })
-    .limit(30);
+    .limit(50);
 
   if (error || !convs) {
-    return { currentUserId: user.id, items: [], totalUnread: 0 };
+    return { currentUserId: user.id, items: [], threads: [], totalUnread: 0 };
   }
 
   const convIds = convs.map((c) => c.id);
   const messagesByConv = new Map<
     string,
-    { content: string | null; created_at: string; sender_id: string; is_read: boolean }[]
+    {
+      content: string | null;
+      image_url: string | null;
+      created_at: string;
+      sender_id: string;
+      is_read: boolean;
+    }[]
   >();
 
   if (convIds.length > 0) {
     const { data: msgs } = await supabase
       .from("messages")
-      .select("conversation_id, content, created_at, sender_id, is_read")
+      .select("conversation_id, content, image_url, created_at, sender_id, is_read")
       .in("conversation_id", convIds)
       .order("created_at", { ascending: false });
 
@@ -114,8 +194,17 @@ export async function getUserInbox(): Promise<{
 
   const items: InboxConversation[] = convs.map((c) => {
     const isDriver = c.driver_id === user.id;
-    const driver = c.driver as unknown as { full_name: string; university: string } | null;
-    const passenger = c.passenger as unknown as { full_name: string; university: string } | null;
+    const otherUserId = isDriver ? c.passenger_id : c.driver_id;
+    const driver = c.driver as unknown as {
+      full_name: string;
+      university: string;
+      avatar_url?: string | null;
+    } | null;
+    const passenger = c.passenger as unknown as {
+      full_name: string;
+      university: string;
+      avatar_url?: string | null;
+    } | null;
     const pickup = c.pickup as unknown as { name: string };
     const dropoff = c.dropoff as unknown as { name: string };
     const ride = c.ride as unknown as { departure_time: string };
@@ -128,23 +217,27 @@ export async function getUserInbox(): Promise<{
     ).length;
 
     totalUnread += unreadCount;
+    const status = c.match_status as MatchStatus;
 
     return {
       id: c.id,
       ride_id: c.ride_id,
       driver_id: c.driver_id,
       passenger_id: c.passenger_id,
-      match_status: c.match_status as MatchStatus,
+      otherUserId,
+      match_status: status,
       created_at: c.created_at,
       otherPersonName: other?.full_name || "Sinh viên KTX",
       otherPersonUniversity: other?.university || "ĐHQG-HCM",
-      roleLabel: isDriver ? "Bạn là Chủ xe" : "Bạn đi nhờ",
+      otherPersonAvatar: other?.avatar_url ?? null,
+      roleLabel: isDriver ? "Chuyến của bạn" : "Chuyến bạn đi nhờ",
       pickupName: pickup.name,
       dropoffName: dropoff.name,
       departureTime: ride.departure_time,
-      lastMessage: latest?.content ?? null,
+      lastMessage: latest?.content || (latest?.image_url ? "[Hình ảnh]" : null),
       lastMessageAt: latest?.created_at ?? null,
       unreadCount,
+      isExpired: isClosedStatus(status),
     };
   });
 
@@ -154,5 +247,6 @@ export async function getUserInbox(): Promise<{
     return tB - tA;
   });
 
-  return { currentUserId: user.id, items, totalUnread };
+  const threads = groupInboxByUser(items);
+  return { currentUserId: user.id, items, threads, totalUnread };
 }

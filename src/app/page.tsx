@@ -77,6 +77,38 @@ export default function HomePage() {
     }
 
     if (typedProf) {
+      if (typedProf.is_permanently_banned) {
+        await signOut();
+        setSessionNotice(
+          "Tài khoản của bạn đã bị khóa vĩnh viễn. Vui lòng liên hệ bộ phận quản lý KTX."
+        );
+        setUserEmail(null);
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
+      if (typedProf.locked_until) {
+        const unlockAt = new Date(typedProf.locked_until);
+        if (!Number.isNaN(unlockAt.getTime()) && unlockAt.getTime() > Date.now()) {
+          await signOut();
+          setSessionNotice(
+            `Tài khoản đang bị tạm khóa đến ${unlockAt.toLocaleString("vi-VN")}. Hệ thống sẽ tự động mở lại sau thời gian này.`
+          );
+          setUserEmail(null);
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+        // Tự động mở lại khi hết hạn tạm khóa
+        await supabase
+          .from("profiles")
+          .update({ locked_until: null })
+          .eq("id", typedProf.id);
+        typedProf.locked_until = null;
+      }
+    }
+
+    if (typedProf) {
       const localToken = getLocalSessionToken();
       if (
         typedProf.active_session_token &&
@@ -99,7 +131,7 @@ export default function HomePage() {
 
     setProfile(typedProf);
 
-    if (typedProf && typedProf.role !== "ADMIN") {
+    if (typedProf && typedProf.role !== "ADMIN" && typedProf.role !== "MANAGER") {
       const [hs, ridesRes] = await Promise.all([getHotspots(), filterRides()]);
       setHotspots(hs);
       setRides(ridesRes.data ?? []);
@@ -115,6 +147,27 @@ export default function HomePage() {
     if (!profile) return;
     const timer = setInterval(async () => {
       const latest = await fetchMyFullProfile();
+      if (latest?.is_permanently_banned) {
+        await signOut();
+        setSessionNotice(
+          "Tài khoản của bạn đã bị khóa vĩnh viễn. Vui lòng liên hệ bộ phận quản lý KTX."
+        );
+        setUserEmail(null);
+        setProfile(null);
+        return;
+      }
+      if (latest?.locked_until) {
+        const unlockAt = new Date(latest.locked_until);
+        if (!Number.isNaN(unlockAt.getTime()) && unlockAt.getTime() > Date.now()) {
+          await signOut();
+          setSessionNotice(
+            `Tài khoản đang bị tạm khóa đến ${unlockAt.toLocaleString("vi-VN")}. Hệ thống sẽ tự động mở lại sau thời gian này.`
+          );
+          setUserEmail(null);
+          setProfile(null);
+          return;
+        }
+      }
       const localToken = getLocalSessionToken();
       if (
         latest?.active_session_token &&
@@ -135,7 +188,7 @@ export default function HomePage() {
   const lockStatus = profile ? checkAccountLock(profile) : { isLocked: false };
 
   if (profile) {
-    if (profile.role === "ADMIN") {
+    if (profile.role === "ADMIN" || profile.role === "MANAGER") {
       return (
         <AdminDashboard
           profile={profile}

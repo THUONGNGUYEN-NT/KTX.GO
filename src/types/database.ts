@@ -1,4 +1,15 @@
-export type UserRole = "USER" | "ADMIN";
+export type UserRole = "USER" | "MANAGER" | "ADMIN";
+
+export interface Advertisement {
+  id: string;
+  title: string;
+  content: string;
+  image_url?: string | null;
+  link_url?: string | null;
+  is_active: boolean;
+  created_by?: string | null;
+  created_at: string;
+}
 export type DormZone = "KHU_A" | "KHU_B";
 export type Gender = "NAM" | "NU" | "KHAC";
 export type GenderFilter = "ALL" | "SAME_GENDER";

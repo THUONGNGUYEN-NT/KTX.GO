@@ -7,9 +7,8 @@ export interface LockCheckResult {
 }
 
 /**
- * Kiểm tra trạng thái khóa tài khoản (khóa vĩnh viễn hoặc tạm khóa ghép/đăng chuyến).
- * Lưu ý: Người bị khóa vẫn được đăng nhập để gửi khiếu nại bất khả kháng trong 2h,
- * nhưng bị chặn tạo chuyến mới hoặc ghép chuyến mới.
+ * Kiểm tra trạng thái khóa tài khoản (khóa vĩnh viễn hoặc tạm khóa theo số ngày).
+ * Trong thời gian bị tạm khóa, tài khoản không thể đăng nhập; khi hết hạn sẽ tự động mở lại.
  */
 export function checkAccountLock(
   profile: Pick<Profile, "is_permanently_banned" | "locked_until">
@@ -18,7 +17,7 @@ export function checkAccountLock(
     return {
       isLocked: true,
       reason:
-        "Tài khoản Email .edu.vn & MSSV này đã bị khóa vĩnh viễn do tái phạm quy chế No-Show hoặc vi phạm nghiêm trọng.",
+        "Tài khoản này đã bị khóa vĩnh viễn do vi phạm quy chế sử dụng KTXGo.",
       lockedUntil: null,
     };
   }
@@ -28,7 +27,7 @@ export function checkAccountLock(
     if (!Number.isNaN(unlockAt.getTime()) && unlockAt.getTime() > Date.now()) {
       return {
         isLocked: true,
-        reason: `Tài khoản đang bị tạm khóa quyền đăng/ghép chuyến đến ${unlockAt.toLocaleString("vi-VN")}.`,
+        reason: `Tài khoản đang bị tạm khóa đến ${unlockAt.toLocaleString("vi-VN")}. Hệ thống sẽ tự động mở lại sau thời gian này.`,
         lockedUntil: profile.locked_until,
       };
     }

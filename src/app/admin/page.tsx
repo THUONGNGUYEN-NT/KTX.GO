@@ -26,7 +26,7 @@ export default function AdminPage() {
     }
 
     const typed = await fetchMyFullProfile();
-    if (!typed || typed.role !== "ADMIN") {
+    if (!typed || (typed.role !== "ADMIN" && typed.role !== "MANAGER")) {
       setStatus("DENIED");
       return;
     }
@@ -45,7 +45,7 @@ export default function AdminPage() {
         <Card className="flex items-center gap-3 p-6">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#008F78] border-t-transparent" />
           <p className="text-[14px] font-semibold text-[#182B43]">
-            Đang kiểm tra quyền Cán bộ quản lý...
+            Đang kiểm tra quyền truy cập...
           </p>
         </Card>
       </main>
@@ -64,7 +64,7 @@ export default function AdminPage() {
               Không có quyền truy cập
             </h1>
             <p className="text-[13px] text-[#60758A]">
-              Khu vực này chỉ dành cho Cán bộ quản lý (tài khoản có vai trò ADMIN).
+              Khu vực này chỉ dành cho tài khoản Quản lý hoặc Quản trị viên.
             </p>
           </div>
           <Link href="/" className="inline-block">

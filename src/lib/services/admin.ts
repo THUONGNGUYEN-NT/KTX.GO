@@ -1,13 +1,21 @@
 import { createClient } from "@/lib/supabase/client";
 import type { ActionResult } from "@/lib/services/auth";
 import {
+  DELETED_ACCOUNT_MARKER,
   isDeletedProfile,
   parseIdentityDocs,
   parseVehicleDocs,
   serializeIdentityDocs,
   serializeVehicleDocs,
 } from "@/lib/utils/driver-docs";
-import type { DormZone, Gender, MatchStatus } from "@/types/database";
+import { hashStudentId } from "@/lib/utils/crypto";
+import type {
+  Advertisement,
+  DormZone,
+  Gender,
+  MatchStatus,
+  UserRole,
+} from "@/types/database";
 
 export interface AdminOverviewStats {
   totalRidesPosted: number;
@@ -61,7 +69,7 @@ export interface AdminManagedUser {
   is_permanently_banned: boolean;
   student_card_url?: string | null;
   vehicle_doc_url?: string | null;
-  role: "USER" | "ADMIN";
+  role: UserRole;
   created_at: string;
 }
 
@@ -85,7 +93,27 @@ export interface AdminDashboardData {
   trips: AdminTripItem[];
   reports: AdminIncidentReport[];
   users: AdminManagedUser[];
+  advertisements: Advertisement[];
   rlsWarning?: string;
+}
+
+const LOCAL_ADS_KEY = "ktxgo_local_advertisements";
+
+function readLocalAds(): Advertisement[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ADS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as Advertisement[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalAds(ads: Advertisement[]) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(LOCAL_ADS_KEY, JSON.stringify(ads));
 }
 
 export async function fetchAdminDashboardData(): Promise<
@@ -93,7 +121,10 @@ export async function fetchAdminDashboardData(): Promise<
 > {
   const supabase = createClient();
 
-  const [ridesRes, convsRes, reportsRes, profilesRes, hotspotsRes] =
+  // Tự động mở lại các tài khoản đã hết hạn tạm khóa
+  void supabase.rpc("auto_unlock_expired_accounts");
+
+  const [ridesRes, convsRes, reportsRes, profilesRes, hotspotsRes, adsRes] =
     await Promise.all([
       supabase
         .from("rides")
@@ -116,6 +147,11 @@ export async function fetchAdminDashboardData(): Promise<
         .limit(100),
       supabase.rpc("admin_list_profiles"),
       supabase.from("hotspots").select("id, name"),
+      supabase
+        .from("advertisements")
+        .select("id, title, content, image_url, link_url, is_active, created_by, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100),
     ]);
 
   let missingDocColumns = false;
@@ -200,9 +236,8 @@ export async function fetchAdminDashboardData(): Promise<
   const pendingReports = rawReports.filter((r) => !r.admin_resolution).length;
   const resolvedReports = rawReports.length - pendingReports;
 
-  const studentProfiles = profiles.filter(
-    (p) => p.role !== "ADMIN" && !isDeletedProfile(p)
-  );
+  const activeProfiles = profiles.filter((p) => !isDeletedProfile(p));
+  const studentProfiles = activeProfiles.filter((p) => p.role === "USER");
   const pendingRegistrations = studentProfiles.filter(
     (p) => !p.is_verified_student && !p.is_permanently_banned
   ).length;
@@ -295,10 +330,22 @@ export async function fetchAdminDashboardData(): Promise<
       `Một số bảng/cột trên Supabase chưa được cập nhật (${errDetail}). Bấm nút 'Sao chép SQL cấp quyền' bên phải và chạy trong Supabase SQL Editor.`;
   }
 
+  const advertisements: Advertisement[] =
+    !adsRes.error && Array.isArray(adsRes.data)
+      ? (adsRes.data as Advertisement[])
+      : readLocalAds();
+
   return {
     ok: true,
     message: "OK",
-    data: { stats, trips, reports, users: studentProfiles, rlsWarning },
+    data: {
+      stats,
+      trips,
+      reports,
+      users: activeProfiles,
+      advertisements,
+      rlsWarning,
+    },
   };
 }
 
@@ -611,6 +658,198 @@ export async function banUserDirectly(userId: string): Promise<ActionResult> {
   if (error) return { ok: false, message: error.message };
   return {
     ok: true,
-    message: "Đã khóa vĩnh viễn tài khoản sinh viên vi phạm.",
+    message: "Đã khóa vĩnh viễn tài khoản người dùng vi phạm.",
   };
+}
+
+export async function lockUserForDays(
+  userId: string,
+  days: number
+): Promise<ActionResult> {
+  const cleanDays = Math.max(1, Math.min(365, Math.floor(days)));
+  const unlockAt = new Date(Date.now() + cleanDays * 86_400_000);
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      locked_until: unlockAt.toISOString(),
+      is_permanently_banned: false,
+    })
+    .eq("id", userId);
+
+  if (error) return { ok: false, message: error.message };
+  return {
+    ok: true,
+    message: `Đã tạm khóa tài khoản trong ${cleanDays} ngày (tự động mở lại lúc ${unlockAt.toLocaleString("vi-VN")}).`,
+  };
+}
+
+export async function createManagedUser(input: {
+  fullName: string;
+  studentEmail: string;
+  university: string;
+  dormZone: DormZone;
+  gender: Gender;
+  role: UserRole;
+}): Promise<ActionResult> {
+  const cleanEmail = input.studentEmail.trim().toLowerCase();
+  const cleanName = input.fullName.trim();
+  if (!cleanName || !cleanEmail) {
+    return { ok: false, message: "Vui lòng nhập đầy đủ họ tên và email." };
+  }
+  const supabase = createClient();
+  const id =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const emailHash = await hashStudentId(cleanEmail);
+
+  const { error } = await supabase.from("profiles").insert({
+    id,
+    full_name: cleanName,
+    student_email: cleanEmail,
+    student_id_hash: emailHash,
+    university: input.university,
+    dorm_zone: input.dormZone,
+    gender: input.gender,
+    role: input.role,
+    is_verified_student: true,
+    is_permanently_banned: false,
+    trust_score: 5,
+    rating_avg: 5,
+    rating_count: 0,
+    yellow_cancel_count_month: 0,
+    no_show_count: 0,
+    driver_safety_pledged: false,
+  });
+
+  if (error) {
+    return {
+      ok: false,
+      message: `Không thể tạo tài khoản: ${error.message}`,
+    };
+  }
+  return { ok: true, message: `Đã thêm tài khoản ${cleanName} thành công.` };
+}
+
+export async function updateManagedUser(
+  userId: string,
+  input: {
+    fullName: string;
+    university: string;
+    dormZone: DormZone;
+    gender: Gender;
+    role: UserRole;
+  }
+): Promise<ActionResult> {
+  const cleanName = input.fullName.trim();
+  if (!cleanName) {
+    return { ok: false, message: "Họ và tên không được để trống." };
+  }
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      full_name: cleanName,
+      university: input.university,
+      dorm_zone: input.dormZone,
+      gender: input.gender,
+      role: input.role,
+    })
+    .eq("id", userId);
+
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã cập nhật thông tin tài khoản." };
+}
+
+export async function deleteManagedUser(userId: string): Promise<ActionResult> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      full_name: DELETED_ACCOUNT_MARKER,
+      is_permanently_banned: true,
+      is_verified_student: false,
+      active_session_token: null,
+    })
+    .eq("id", userId);
+
+  if (error) return { ok: false, message: error.message };
+  return { ok: true, message: "Đã xóa tài khoản người dùng khỏi hệ thống." };
+}
+
+export async function createAdvertisement(input: {
+  title: string;
+  content: string;
+  linkUrl?: string;
+  createdBy?: string;
+}): Promise<ActionResult> {
+  const title = input.title.trim();
+  const content = input.content.trim();
+  if (!title || !content) {
+    return { ok: false, message: "Vui lòng nhập tiêu đề và nội dung quảng cáo." };
+  }
+
+  const supabase = createClient();
+  const payload = {
+    title,
+    content,
+    link_url: input.linkUrl?.trim() || null,
+    is_active: true,
+    created_by: input.createdBy || null,
+  };
+  const { error } = await supabase.from("advertisements").insert(payload);
+
+  if (error) {
+    // Fallback local khi chưa chạy migration 0006
+    const localAds = readLocalAds();
+    const newAd: Advertisement = {
+      id: `ad-${Date.now()}`,
+      ...payload,
+      created_at: new Date().toISOString(),
+    };
+    writeLocalAds([newAd, ...localAds]);
+    return {
+      ok: true,
+      message: "Đã đăng quảng cáo thành công (lưu cục bộ — chạy tệp SQL 0006 để đồng bộ lên máy chủ).",
+    };
+  }
+  return { ok: true, message: "Đã đăng quảng cáo thành công." };
+}
+
+export async function toggleAdvertisement(
+  adId: string,
+  isActive: boolean
+): Promise<ActionResult> {
+  const supabase = createClient();
+  const { error } = await supabase
+    .from("advertisements")
+    .update({ is_active: isActive })
+    .eq("id", adId);
+
+  if (error) {
+    const updated = readLocalAds().map((ad) =>
+      ad.id === adId ? { ...ad, is_active: isActive } : ad
+    );
+    writeLocalAds(updated);
+    return {
+      ok: true,
+      message: isActive ? "Đã hiển thị lại quảng cáo." : "Đã tạm ẩn quảng cáo.",
+    };
+  }
+  return {
+    ok: true,
+    message: isActive ? "Đã hiển thị lại quảng cáo." : "Đã tạm ẩn quảng cáo.",
+  };
+}
+
+export async function deleteAdvertisement(adId: string): Promise<ActionResult> {
+  const supabase = createClient();
+  const { error } = await supabase.from("advertisements").delete().eq("id", adId);
+
+  if (error) {
+    writeLocalAds(readLocalAds().filter((ad) => ad.id !== adId));
+    return { ok: true, message: "Đã xóa quảng cáo." };
+  }
+  return { ok: true, message: "Đã xóa quảng cáo." };
 }

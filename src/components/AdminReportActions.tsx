@@ -56,7 +56,7 @@ export function AdminReportActions({
     <div className="mt-3 space-y-3 border-t border-[#E2EAF2] pt-3">
       <div className="space-y-1.5">
         <label className="text-[12px] font-semibold text-[#60758A]">
-          Ghi chú / Kết luận xử lý của Cán bộ quản lý
+          Ghi chú / Kết luận xử lý
         </label>
         <Input
           value={note}
@@ -119,14 +119,14 @@ export function AdminReportActions({
               );
               return {
                 ok: true,
-                message: `Kiểm duyệt AI (${mod.source}): ${mod.safe ? "Hợp lệ" : "Cần lưu ý"} — ${mod.reason}`,
+                message: `Gợi ý kiểm duyệt: ${mod.safe ? "Hợp lệ" : "Cần lưu ý"} — ${mod.reason}`,
               };
             }, false)
           }
           className="h-9 px-3 text-[13px]"
         >
           <Bot className="h-4 w-4" />
-          Gợi ý AI
+          Gợi ý tự động
         </Button>
 
         <Button

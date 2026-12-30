@@ -471,7 +471,7 @@ export function KtxGoDashboard({
               >
                 <span className="flex items-center gap-3">
                   <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>Quản trị (Admin)</span>
+                  <span>Quản trị hệ thống</span>
                 </span>
               </Link>
             )}
@@ -615,7 +615,7 @@ export function KtxGoDashboard({
                 onClick={() => router.push(`/chat?id=${upcomingReminder.id}`)}
                 className="h-8 px-3 text-xs"
               >
-                Mở Box Chat &amp; Check-in
+                Mở trò chuyện &amp; điểm danh
               </Button>
             </div>
           )}
@@ -919,7 +919,7 @@ export function KtxGoDashboard({
                 <p className="text-base font-bold text-[#0f172a]">
                   {profile.no_show_count} lần
                 </p>
-                <p className="text-xs text-[#475569]">Lỗi bỏ hẹn (No-Show)</p>
+                <p className="text-xs text-[#475569]">Lỗi bỏ hẹn (không đến)</p>
               </div>
             </div>
 
@@ -1392,7 +1392,7 @@ export function KtxGoDashboard({
                   href="/admin"
                   className="inline-flex items-center justify-center rounded-[10px] bg-[#DDF5EF] px-3 py-2 text-xs font-bold text-[#087F72] hover:bg-[#CBECE3]"
                 >
-                  Mở Trang Admin
+                  Mở trang Quản trị
                 </Link>
               )}
               <Button

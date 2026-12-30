@@ -21,7 +21,7 @@ export const MATCH_STATUS_META: Record<
     badgeClass: "bg-[#E76F75]/15 text-[#C8434A]",
   },
   NO_SHOW: {
-    label: "Bùng kèo",
+    label: "Không đến",
     badgeClass: "bg-[#E76F75]/20 text-[#B8323A]",
   },
   EXPIRED: {

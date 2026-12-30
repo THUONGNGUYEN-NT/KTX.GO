@@ -7,6 +7,7 @@ import {
   Ban,
   Bike,
   Building2,
+  Calendar,
   Camera,
   Check,
   CheckCircle2,
@@ -14,10 +15,17 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileWarning,
   KeyRound,
   LayoutDashboard,
+  Lock,
   LogOut,
+  MapPin,
+  Megaphone,
+  Pencil,
+  Plus,
   RefreshCw,
   Route,
   Search,
@@ -25,10 +33,8 @@ import {
   Trash2,
   TrendingUp,
   Unlock,
-  UserCheck,
   UserCog,
   Users,
-  UserX,
   XCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -40,20 +46,19 @@ import {
   updatePersonalProfile,
 } from "@/lib/services/auth";
 import {
-  approveDriverVehicle,
-  approveStudentRegistration,
   banUserDirectly,
+  createAdvertisement,
+  createManagedUser,
+  deleteAdvertisement,
+  deleteManagedUser,
   fetchAdminDashboardData,
-  rejectDriverVehicle,
-  rejectStudentRegistration,
+  lockUserForDays,
+  toggleAdvertisement,
   unlockOrUnbanUser,
+  updateManagedUser,
   type AdminDashboardData,
   type AdminManagedUser,
 } from "@/lib/services/admin";
-import {
-  parseIdentityDocs,
-  parseVehicleDocs,
-} from "@/lib/utils/driver-docs";
 import { UNIVERSITIES } from "@/lib/constants/domains";
 import { AdminReportActions } from "@/components/AdminReportActions";
 import { Card } from "@/components/ui/card";
@@ -61,19 +66,28 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import type { DormZone, Gender, MatchStatus, Profile } from "@/types/database";
+import type {
+  DormZone,
+  Gender,
+  MatchStatus,
+  Profile,
+  UserRole,
+} from "@/types/database";
 
 type AdminSection =
   | "OVERVIEW"
-  | "APPROVALS"
   | "TRIPS"
   | "REPORTS"
+  | "ADS"
   | "USERS"
   | "PROFILE";
+
 type ReportStatusFilter = "ALL" | "PENDING" | "RESOLVED";
 type ReportReasonFilter = "ALL" | "NO_SHOW" | "UNSAFE" | "APPEAL" | "OTHER";
 type TripStatusFilter = "ALL" | "SUCCESS" | "ACTIVE" | "FAILED";
-type UserStatusFilter = "LOCKED_OR_BANNED" | "ALL";
+type UserStatusFilter = "ALL" | "ACTIVE" | "TEMP_LOCKED" | "BANNED";
+type UserRoleFilter = "ALL" | UserRole;
+type DormFilter = "ALL" | DormZone;
 
 interface AdminDashboardProps {
   profile: Profile;
@@ -81,37 +95,24 @@ interface AdminDashboardProps {
   onSignedOut?: () => void;
 }
 
-const ADMIN_RLS_SQL = `-- Cấp quyền đọc thống kê & duyệt tài khoản/sự cố cho Cán bộ quản lý (ADMIN)
-drop policy if exists "Admin can read all rides" on public.rides;
-create policy "Admin can read all rides" on public.rides for select to authenticated
-  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'));
-
-drop policy if exists "Admin can read all conversations" on public.conversations;
-create policy "Admin can read all conversations" on public.conversations for select to authenticated
-  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'));
-
-drop policy if exists "Reporter or admin can read incident reports" on public.incident_reports;
-create policy "Reporter or admin can read incident reports" on public.incident_reports for select to authenticated
-  using (
-    reporter_id = auth.uid()
-    or exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN')
-  );
-
-drop policy if exists "Admin can update incident reports" on public.incident_reports;
-create policy "Admin can update incident reports" on public.incident_reports for update to authenticated
-  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'))
-  with check (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'));
-
-drop policy if exists "Admin can update any profile" on public.profiles;
-create policy "Admin can update any profile" on public.profiles for update to authenticated
-  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'ADMIN'));
-
-alter table public.profiles add column if not exists student_card_url text;
-alter table public.profiles add column if not exists vehicle_doc_url text;`;
+const ROLE_META: Record<UserRole, { label: string; badgeClass: string }> = {
+  USER: {
+    label: "Người dùng",
+    badgeClass: "bg-[#F2F6FA] text-[#4A657C]",
+  },
+  MANAGER: {
+    label: "Quản lý",
+    badgeClass: "bg-[#F4B942]/20 text-[#9A6B06]",
+  },
+  ADMIN: {
+    label: "Quản trị viên",
+    badgeClass: "bg-[#DDF5EF] text-[#008F78]",
+  },
+};
 
 const REASON_META: Record<string, { label: string; badgeClass: string }> = {
   NO_SHOW: {
-    label: "Bùng kèo (No-show)",
+    label: "Không đến điểm hẹn",
     badgeClass: "bg-[#E76F75]/15 text-[#C8434A]",
   },
   UNSAFE: {
@@ -149,7 +150,7 @@ const MATCH_STATUS_META: Record<
     badgeClass: "bg-[#E76F75]/15 text-[#C8434A]",
   },
   NO_SHOW: {
-    label: "Bùng kèo",
+    label: "Không đến",
     badgeClass: "bg-[#E76F75]/20 text-[#B8323A]",
   },
   EXPIRED: {
@@ -157,6 +158,9 @@ const MATCH_STATUS_META: Record<
     badgeClass: "bg-[#E76F75]/10 text-[#9A4A4F]",
   },
 };
+
+const ADMIN_RLS_SQL = `-- Cấp quyền 3 cấp (Người dùng / Quản lý / Quản trị viên) và bảng quảng cáo
+-- Vui lòng chạy nội dung tệp supabase/migrations/0006_manager_role_and_ads.sql trong trình soạn thảo SQL của Supabase.`;
 
 function getResolutionBadge(resolution: string | null) {
   if (!resolution) {
@@ -177,24 +181,21 @@ export function AdminDashboard({
   onSignedOut,
 }: AdminDashboardProps) {
   const router = useRouter();
+  const isAdmin = profile.role === "ADMIN";
+  const roleLabel = isAdmin ? "Quản trị viên" : "Quản lý";
+
   const [section, setSection] = useState<AdminSection>("OVERVIEW");
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
   const [userActionMsg, setUserActionMsg] = useState<string | null>(null);
   const [copiedSql, setCopiedSql] = useState(false);
-  const [previewDoc, setPreviewDoc] = useState<{
-    url: string;
-    title: string;
-  } | null>(null);
-  const [rejectTarget, setRejectTarget] = useState<{
-    type: "VEHICLE" | "REGISTRATION";
-    user: AdminManagedUser;
-  } | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
-  const [rejectFormError, setRejectFormError] = useState<string | null>(null);
 
-  // Admin Personal Profile State
+  // Số ngày thống kê linh hoạt (0 = Tất cả)
+  const [statsDays, setStatsDays] = useState<number>(7);
+  const [customDaysInput, setCustomDaysInput] = useState<string>("7");
+
+  // Hồ sơ cá nhân
   const [fullName, setFullName] = useState(profile.full_name);
   const [university, setUniversity] = useState(
     UNIVERSITIES.includes(profile.university as (typeof UNIVERSITIES)[number])
@@ -216,8 +217,7 @@ export function AdminDashboard({
   const [savingPass, setSavingPass] = useState(false);
   const [passNotice, setPassNotice] = useState<string | null>(null);
 
-  // Filters
-  const [approvalQuery, setApprovalQuery] = useState("");
+  // Bộ lọc các bảng
   const [tripFilter, setTripFilter] = useState<TripStatusFilter>("ALL");
   const [tripQuery, setTripQuery] = useState("");
   const [reportStatusFilter, setReportStatusFilter] =
@@ -225,10 +225,35 @@ export function AdminDashboard({
   const [reportReasonFilter, setReportReasonFilter] =
     useState<ReportReasonFilter>("ALL");
   const [reportQuery, setReportQuery] = useState("");
-  const [userFilter, setUserFilter] =
-    useState<UserStatusFilter>("LOCKED_OR_BANNED");
+  const [userStatusFilter, setUserStatusFilter] =
+    useState<UserStatusFilter>("ALL");
+  const [userRoleFilter, setUserRoleFilter] = useState<UserRoleFilter>("ALL");
+  const [userDormFilter, setUserDormFilter] = useState<DormFilter>("ALL");
   const [userQuery, setUserQuery] = useState("");
-  const [exportPeriod, setExportPeriod] = useState<"WEEK" | "MONTH" | "ALL">("WEEK");
+
+  // Hộp thoại tạm khóa theo số ngày
+  const [lockTarget, setLockTarget] = useState<AdminManagedUser | null>(null);
+  const [lockDays, setLockDays] = useState<string>("7");
+  const [lockError, setLockError] = useState<string | null>(null);
+
+  // Hộp thoại thêm / sửa tài khoản (chỉ Quản trị viên)
+  const [userFormOpen, setUserFormOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<AdminManagedUser | null>(null);
+  const [formName, setFormName] = useState("");
+  const [formEmail, setFormEmail] = useState("");
+  const [formUni, setFormUni] = useState<string>(UNIVERSITIES[0]);
+  const [formDorm, setFormDorm] = useState<DormZone>("KHU_A");
+  const [formGender, setFormGender] = useState<Gender>("NAM");
+  const [formRole, setFormRole] = useState<UserRole>("USER");
+  const [formSaving, setFormSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Quản lý quảng cáo
+  const [adTitle, setAdTitle] = useState("");
+  const [adContent, setAdContent] = useState("");
+  const [adLink, setAdLink] = useState("");
+  const [adBusy, setAdBusy] = useState(false);
+  const [adNotice, setAdNotice] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -244,7 +269,6 @@ export function AdminDashboard({
     void loadDashboard();
   }, [loadDashboard]);
 
-  // Tự động cập nhật báo cáo sự cố qua Realtime; hồ sơ mới hỏi định kỳ (S5 bỏ Realtime trên profiles)
   useEffect(() => {
     const supabase = createClient();
     const ch = supabase
@@ -299,46 +323,104 @@ export function AdminDashboard({
     else router.push("/");
   };
 
-  const stats = data?.stats;
-  const totalFinished = (stats?.completedTrips ?? 0) + (stats?.failedTrips ?? 0);
-  const completedPct =
-    totalFinished > 0
-      ? Math.round(((stats?.completedTrips ?? 0) / totalFinished) * 100)
-      : 0;
-  const failedPct = totalFinished > 0 ? 100 - completedPct : 0;
+  // Mốc thời gian thống kê động theo số ngày
+  const cutoffMs = useMemo(
+    () => (statsDays > 0 ? Date.now() - statsDays * 86_400_000 : 0),
+    [statsDays]
+  );
 
-  const pendingRegistrationsList = useMemo(() => {
+  const rangeTrips = useMemo(() => {
     if (!data) return [];
-    const q = approvalQuery.trim().toLowerCase();
-    return data.users.filter((u) => {
-      if (u.is_verified_student || u.is_permanently_banned) return false;
-      if (q) {
-        const hay = `${u.full_name} ${u.student_email} ${u.university} ${u.license_plate || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [data, approvalQuery]);
+    if (!cutoffMs) return data.trips;
+    return data.trips.filter((t) => new Date(t.created_at).getTime() >= cutoffMs);
+  }, [data, cutoffMs]);
 
-  const pendingVehiclesList = useMemo(() => {
+  const rangeReports = useMemo(() => {
     if (!data) return [];
-    const q = approvalQuery.trim().toLowerCase();
-    return data.users.filter((u) => {
-      if (!u.is_verified_student || u.is_permanently_banned) return false;
-      if (parseVehicleDocs(u).approvalStatus !== "PENDING") return false;
-      if (q) {
-        const hay = `${u.full_name} ${u.student_email} ${u.university} ${u.license_plate || ""} ${u.vehicle_desc || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+    if (!cutoffMs) return data.reports;
+    return data.reports.filter(
+      (r) => new Date(r.created_at).getTime() >= cutoffMs
+    );
+  }, [data, cutoffMs]);
+
+  const dynamicStats = useMemo(() => {
+    const completedTrips = rangeTrips.filter(
+      (t) => t.match_status === "COMPLETED"
+    ).length;
+    const cancelledTrips = rangeTrips.filter(
+      (t) => t.match_status === "CANCELLED"
+    ).length;
+    const noShowTrips = rangeTrips.filter(
+      (t) => t.match_status === "NO_SHOW"
+    ).length;
+    const expiredTrips = rangeTrips.filter(
+      (t) => t.match_status === "EXPIRED"
+    ).length;
+    const inProgressTrips = rangeTrips.filter(
+      (t) => t.match_status === "CHATTING" || t.match_status === "CONFIRMED"
+    ).length;
+    const failedTrips = cancelledTrips + noShowTrips + expiredTrips;
+    const finishedTrips = completedTrips + failedTrips;
+    const successRate =
+      finishedTrips > 0
+        ? Math.round((completedTrips / finishedTrips) * 100)
+        : 0;
+    const pendingReports = rangeReports.filter((r) => !r.admin_resolution).length;
+    const nowMs = Date.now();
+    const allUsers = data?.users || [];
+    const lockedCount = allUsers.filter(
+      (u) =>
+        u.is_permanently_banned ||
+        (u.locked_until && new Date(u.locked_until).getTime() > nowMs)
+    ).length;
+
+    return {
+      totalTrips: rangeTrips.length,
+      completedTrips,
+      inProgressTrips,
+      failedTrips,
+      cancelledTrips,
+      noShowTrips,
+      expiredTrips,
+      finishedTrips,
+      successRate,
+      failedRate: finishedTrips > 0 ? 100 - successRate : 0,
+      pendingReports,
+      totalReports: rangeReports.length,
+      resolvedReports: rangeReports.length - pendingReports,
+      totalUsers: allUsers.length,
+      lockedCount,
+      khuAUsers: allUsers.filter(
+        (u) => u.dorm_zone === "KHU_A" && u.role === "USER"
+      ).length,
+      khuBUsers: allUsers.filter(
+        (u) => u.dorm_zone === "KHU_B" && u.role === "USER"
+      ).length,
+    };
+  }, [rangeTrips, rangeReports, data]);
+
+  // Top 5 địa điểm yêu thích trong khoảng ngày đã chọn
+  const top5Locations = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of rangeTrips) {
+      if (t.dest_name) {
+        counts.set(t.dest_name, (counts.get(t.dest_name) || 0) + 1);
       }
-      return true;
-    });
-  }, [data, approvalQuery]);
+      if (t.origin_name) {
+        counts.set(t.origin_name, (counts.get(t.origin_name) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  }, [rangeTrips]);
 
   const filteredTrips = useMemo(() => {
-    if (!data) return [];
     const q = tripQuery.trim().toLowerCase();
-    return data.trips.filter((t) => {
-      if (tripFilter === "SUCCESS" && t.match_status !== "COMPLETED") return false;
+    return rangeTrips.filter((t) => {
+      if (tripFilter === "SUCCESS" && t.match_status !== "COMPLETED")
+        return false;
       if (
         tripFilter === "ACTIVE" &&
         t.match_status !== "CHATTING" &&
@@ -355,19 +437,19 @@ export function AdminDashboard({
         return false;
       }
       if (q) {
-        const hay = `${t.driver_name} ${t.passenger_name} ${t.origin_name} ${t.dest_name} ${t.cancel_reason || ""}`.toLowerCase();
+        const hay = `${t.driver_name} ${t.passenger_name} ${t.origin_name} ${t.dest_name}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [data, tripFilter, tripQuery]);
+  }, [rangeTrips, tripFilter, tripQuery]);
 
   const filteredReports = useMemo(() => {
-    if (!data) return [];
     const q = reportQuery.trim().toLowerCase();
-    return data.reports.filter((r) => {
+    return rangeReports.filter((r) => {
       if (reportStatusFilter === "PENDING" && r.admin_resolution) return false;
-      if (reportStatusFilter === "RESOLVED" && !r.admin_resolution) return false;
+      if (reportStatusFilter === "RESOLVED" && !r.admin_resolution)
+        return false;
       if (reportReasonFilter !== "ALL" && r.reason !== reportReasonFilter)
         return false;
       if (q) {
@@ -376,24 +458,40 @@ export function AdminDashboard({
       }
       return true;
     });
-  }, [data, reportStatusFilter, reportReasonFilter, reportQuery]);
+  }, [rangeReports, reportStatusFilter, reportReasonFilter, reportQuery]);
 
   const filteredUsers = useMemo(() => {
     if (!data) return [];
     const nowMs = Date.now();
     const q = userQuery.trim().toLowerCase();
     return data.users.filter((u) => {
-      const isLocked =
-        u.is_permanently_banned ||
-        Boolean(u.locked_until && new Date(u.locked_until).getTime() > nowMs);
-      if (userFilter === "LOCKED_OR_BANNED" && !isLocked) return false;
+      const isTempLocked = Boolean(
+        u.locked_until && new Date(u.locked_until).getTime() > nowMs
+      );
+      if (userStatusFilter === "BANNED" && !u.is_permanently_banned)
+        return false;
+      if (
+        userStatusFilter === "TEMP_LOCKED" &&
+        (u.is_permanently_banned || !isTempLocked)
+      ) {
+        return false;
+      }
+      if (
+        userStatusFilter === "ACTIVE" &&
+        (u.is_permanently_banned || isTempLocked)
+      ) {
+        return false;
+      }
+      if (userRoleFilter !== "ALL" && u.role !== userRoleFilter) return false;
+      if (userDormFilter !== "ALL" && u.dorm_zone !== userDormFilter)
+        return false;
       if (q) {
         const hay = `${u.full_name} ${u.student_email} ${u.university}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [data, userFilter, userQuery]);
+  }, [data, userStatusFilter, userRoleFilter, userDormFilter, userQuery]);
 
   const navItems: Array<{
     id: AdminSection;
@@ -410,7 +508,7 @@ export function AdminDashboard({
     },
     {
       id: "TRIPS",
-      label: "Theo dõi chuyến đi",
+      label: "Quản lý chuyến đi",
       mobileLabel: "Chuyến đi",
       icon: Route,
     },
@@ -419,14 +517,20 @@ export function AdminDashboard({
       label: "Báo cáo sự cố",
       mobileLabel: "Sự cố",
       icon: FileWarning,
-      badge: stats?.pendingReports || undefined,
+      badge: dynamicStats.pendingReports || undefined,
+    },
+    {
+      id: "ADS",
+      label: "Đăng quảng cáo",
+      mobileLabel: "Quảng cáo",
+      icon: Megaphone,
     },
     {
       id: "USERS",
-      label: "Tài khoản bị khóa / Ban",
-      mobileLabel: "Bị khóa",
-      icon: UserX,
-      badge: stats?.lockedOrBannedUsers || undefined,
+      label: isAdmin ? "Quản lý người dùng" : "Quản lý tài khoản",
+      mobileLabel: "Tài khoản",
+      icon: Users,
+      badge: dynamicStats.lockedCount || undefined,
     },
     {
       id: "PROFILE",
@@ -438,54 +542,94 @@ export function AdminDashboard({
 
   const sectionTitle: Record<AdminSection, { title: string; desc: string }> = {
     OVERVIEW: {
-      title: "Tổng quan quản lý đi chung KTX",
-      desc: "Báo cáo số lượt đi chung thành công, thất bại và xử lý sự cố nội khu ĐHQG-HCM",
-    },
-    APPROVALS: {
-      title: "Duyệt đăng ký mới & Hồ sơ xe máy",
-      desc: "Đối chiếu ảnh Thẻ sinh viên, CCCD, GPLX, Cà vẹt xe để kích hoạt tài khoản và quyền đăng chuyến",
+      title: `Tổng quan hệ thống (${roleLabel})`,
+      desc: "Thống kê chuyến đi theo số ngày tùy chọn và danh sách 5 địa điểm yêu thích nhất",
     },
     TRIPS: {
-      title: "Theo dõi toàn bộ lượt đi chung",
-      desc: "Giám sát trạng thái ghép chuyến giữa sinh viên KTX Khu A & Khu B",
+      title: "Quản lý toàn bộ chuyến đi",
+      desc: "Theo dõi, lọc và giám sát trạng thái ghép chuyến giữa sinh viên KTX Khu A và Khu B",
     },
     REPORTS: {
-      title: "Duyệt & Xử lý báo cáo sự cố",
-      desc: "Xem ảnh minh chứng, xét duyệt khiếu nại khẩn cấp (APPEAL) và xử lý vi phạm",
+      title: "Xử lý báo cáo sự cố",
+      desc: "Xem ảnh minh chứng, xét duyệt khiếu nại và xử lý vi phạm",
+    },
+    ADS: {
+      title: "Quản lý quảng cáo & Thông báo",
+      desc: "Đăng tải, tạm ẩn hoặc xóa các nội dung quảng cáo và thông báo hiển thị cho sinh viên",
     },
     USERS: {
-      title: "Quản lý tài khoản bị khóa / Ban",
-      desc: "Xử lý các tài khoản bị hệ thống khóa tự động hoặc vi phạm quy chế đi chung",
+      title: isAdmin ? "Quản lý người dùng (3 cấp)" : "Quản lý tài khoản người dùng",
+      desc: isAdmin
+        ? "Thêm, sửa, xóa tài khoản và tạm khóa người dùng theo số ngày tùy chọn"
+        : "Tạm khóa người dùng theo số ngày tùy chọn — hệ thống tự động mở lại khi hết hạn",
     },
     PROFILE: {
-      title: "Hồ sơ Cán bộ quản lý",
-      desc: "Quản lý thông tin cá nhân, ảnh đại diện, vai trò và bảo mật mật khẩu tài khoản quản trị",
+      title: `Hồ sơ ${roleLabel}`,
+      desc: "Cập nhật thông tin cá nhân, ảnh đại diện và đổi mật khẩu tài khoản",
     },
   };
 
+  const openCreateUserModal = () => {
+    setEditingUser(null);
+    setFormName("");
+    setFormEmail("");
+    setFormUni(UNIVERSITIES[0]);
+    setFormDorm("KHU_A");
+    setFormGender("NAM");
+    setFormRole("USER");
+    setFormError(null);
+    setUserFormOpen(true);
+  };
+
+  const openEditUserModal = (u: AdminManagedUser) => {
+    setEditingUser(u);
+    setFormName(u.full_name);
+    setFormEmail(u.student_email);
+    setFormUni(
+      UNIVERSITIES.includes(u.university as (typeof UNIVERSITIES)[number])
+        ? u.university
+        : UNIVERSITIES[0]
+    );
+    setFormDorm(u.dorm_zone === "KHU_B" ? "KHU_B" : "KHU_A");
+    setFormGender(u.gender);
+    setFormRole(u.role);
+    setFormError(null);
+    setUserFormOpen(true);
+  };
+
+  const applyCustomDays = () => {
+    const parsed = parseInt(customDaysInput, 10);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      setStatsDays(Math.min(3650, parsed));
+    } else {
+      setStatsDays(0);
+      setCustomDaysInput("0");
+    }
+  };
+
+  const periodLabel = statsDays > 0 ? `${statsDays} ngày gần đây` : "Tất cả thời gian";
+
   return (
     <div className="flex min-h-screen bg-[#F2F6FA] text-[#182B43]">
-      {/* LEFT DEDICATED ADMIN SIDEBAR */}
+      {/* Thanh điều hướng bên trái (máy tính) */}
       <aside className="hidden w-[256px] shrink-0 flex-col justify-between border-r border-[#E2EAF2] bg-[#FFFFFF] lg:flex lg:sticky lg:top-0 lg:h-screen">
         <div>
-          {/* Admin Brand Header */}
           <div className="flex items-center gap-3 border-b border-[#EEF2F6] px-5 py-5">
             <img
               src={`${process.env.NODE_ENV === "production" ? "/KTX.GO" : ""}/images/ktxgo-logo.jpg`}
-              alt="KTXGo Admin Logo"
+              alt="Biểu trưng KTXGo"
               className="h-10 w-10 shrink-0 rounded-[12px] border border-[#E2EAF2] bg-white object-cover p-0.5"
             />
             <div className="min-w-0">
               <p className="text-[18px] font-bold leading-none tracking-tight text-[#182B43]">
-                KTXGo Admin
+                {isAdmin ? "Quản trị KTXGo" : "Quản lý KTXGo"}
               </p>
               <p className="mt-1 text-[11px] font-medium text-[#60758A]">
-                Cổng Cán bộ Quản lý KTX
+                Cổng {roleLabel} KTX
               </p>
             </div>
           </div>
 
-          {/* Admin Navigation */}
           <nav aria-label="Điều hướng quản trị" className="space-y-1.5 px-3 py-4">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -501,7 +645,7 @@ export function AdminDashboard({
                       : "text-[#60758A] hover:bg-[#F2F6FA] hover:text-[#182B43]"
                   }`}
                 >
-                  <span className="flex items-center gap-3 min-w-0">
+                  <span className="flex min-w-0 items-center gap-3">
                     <Icon className="h-4 w-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
                   </span>
@@ -516,7 +660,6 @@ export function AdminDashboard({
           </nav>
         </div>
 
-        {/* Bottom Manager Profile Card & Sign Out */}
         <div className="space-y-3 border-t border-[#EEF2F6] p-4">
           <button
             type="button"
@@ -541,8 +684,10 @@ export function AdminDashboard({
               <p className="truncate text-[11px] text-[#60758A]">
                 {profile.student_email}
               </p>
-              <span className="mt-1 inline-flex items-center gap-1 rounded-[6px] bg-[#DDF5EF] px-2 py-0.5 text-[10px] font-bold text-[#008F78]">
-                Cán bộ quản lý (ADMIN)
+              <span
+                className={`mt-1 inline-flex items-center gap-1 rounded-[6px] px-2 py-0.5 text-[10px] font-bold ${ROLE_META[profile.role].badgeClass}`}
+              >
+                {roleLabel}
               </span>
             </div>
           </button>
@@ -559,9 +704,8 @@ export function AdminDashboard({
         </div>
       </aside>
 
-      {/* MAIN CONTENT AREA */}
+      {/* Nội dung chính */}
       <div className="flex min-w-0 flex-1 flex-col pb-20 lg:pb-10">
-        {/* Top Bar */}
         <header className="sticky top-0 z-20 border-b border-[#E2EAF2] bg-[#FFFFFF]/95 px-4 py-3.5 sm:px-6">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
@@ -591,26 +735,6 @@ export function AdminDashboard({
                 />
                 Làm mới
               </Button>
-              <button
-                type="button"
-                onClick={() => setSection("PROFILE")}
-                className="hidden items-center gap-2 rounded-full border border-[#E2EAF2] bg-[#F2F6FA] px-3 py-1.5 transition-colors hover:bg-[#DDF5EF]/60 sm:flex"
-              >
-                {avatarUrl ? (
-                  <img
-                    src={avatarUrl}
-                    alt={fullName}
-                    className="h-6 w-6 rounded-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#008F78] text-[11px] font-bold text-white">
-                    {(fullName || profile.full_name).trim().charAt(0).toUpperCase()}
-                  </div>
-                )}
-                <span className="text-[12.5px] font-semibold text-[#182B43]">
-                  {fullName || profile.full_name}
-                </span>
-              </button>
               <Button
                 type="button"
                 variant="outline"
@@ -625,7 +749,6 @@ export function AdminDashboard({
         </header>
 
         <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pt-6 sm:px-6">
-          {/* RLS Setup Warning with 1-Click Copy SQL */}
           {data?.rlsWarning && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border border-[#F4B942]/50 bg-[#F4B942]/10 p-4">
               <div className="flex items-start gap-3">
@@ -645,165 +768,156 @@ export function AdminDashboard({
                 {copiedSql ? (
                   <>
                     <Check className="h-3.5 w-3.5 text-[#008F78]" />
-                    Đã chép SQL!
+                    Đã sao chép
                   </>
                 ) : (
                   <>
                     <Copy className="h-3.5 w-3.5 text-[#008F78]" />
-                    Sao chép SQL cấp quyền
+                    Sao chép hướng dẫn cấu hình
                   </>
                 )}
               </Button>
             </div>
           )}
 
-          {/* ==================== VIEW 1: OVERVIEW & ANALYTICS ==================== */}
+          {/* ==================== 1. TỔNG QUAN & THỐNG KÊ ==================== */}
           {section === "OVERVIEW" && (
             <>
-              {/* Xuất báo cáo Excel/CSV theo tuần / tháng */}
-              <Card className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] border-[#E2EAF2] p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#182B43]">
-                    <Download className="h-4 w-4 text-[#008F78]" />
-                    Xuất báo cáo Excel / CSV:
-                  </span>
-                  <div className="inline-flex rounded-[10px] border border-[#DCE5EE] bg-[#F2F6FA] p-0.5 text-xs">
-                    {(
-                      [
-                        { id: "WEEK", label: "Tuần này (7 ngày)" },
-                        { id: "MONTH", label: "Tháng này (30 ngày)" },
-                        { id: "ALL", label: "Tất cả" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setExportPeriod(opt.id)}
-                        className={`rounded-[8px] px-2.5 py-1 font-semibold transition-colors ${
-                          exportPeriod === opt.id
-                            ? "bg-white text-[#008F78] shadow-xs"
-                            : "text-[#60758A] hover:text-[#182B43]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              {/* Bộ chọn số ngày thống kê linh hoạt + xuất báo cáo */}
+              <Card className="space-y-3 rounded-[16px] border-[#E2EAF2] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#182B43]">
+                      <Calendar className="h-4 w-4 text-[#008F78]" />
+                      Khoảng ngày thống kê:
+                    </span>
+                    <div className="inline-flex flex-wrap rounded-[10px] border border-[#DCE5EE] bg-[#F2F6FA] p-0.5 text-xs">
+                      {[
+                        { days: 7, label: "7 ngày" },
+                        { days: 10, label: "10 ngày" },
+                        { days: 20, label: "20 ngày" },
+                        { days: 30, label: "30 ngày" },
+                        { days: 0, label: "Tất cả" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.days}
+                          type="button"
+                          onClick={() => {
+                            setStatsDays(opt.days);
+                            setCustomDaysInput(String(opt.days));
+                          }}
+                          className={`rounded-[8px] px-2.5 py-1 font-semibold transition-colors ${
+                            statsDays === opt.days
+                              ? "bg-white text-[#008F78] shadow-xs"
+                              : "text-[#60758A] hover:text-[#182B43]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-8 px-3 text-xs"
-                    onClick={() => {
-                      const cutoff =
-                        exportPeriod === "WEEK"
-                          ? Date.now() - 7 * 86_400_000
-                          : exportPeriod === "MONTH"
-                            ? Date.now() - 30 * 86_400_000
-                            : 0;
-                      const rows = (data?.trips || [])
-                        .filter((t) => !cutoff || new Date(t.created_at).getTime() >= cutoff)
-                        .map((t, i) => [
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={3650}
+                        value={customDaysInput}
+                        onChange={(e) => setCustomDaysInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") applyCustomDays();
+                        }}
+                        placeholder="Số ngày"
+                        className="h-8 w-20 rounded-[8px] px-2 text-center text-xs"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={applyCustomDays}
+                        className="h-8 rounded-[8px] px-3 text-xs"
+                      >
+                        Áp dụng
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 px-3 text-xs"
+                      onClick={() => {
+                        const rows = rangeTrips.map((t, i) => [
                           i + 1,
                           t.id,
                           t.driver_name,
                           t.passenger_name,
                           t.origin_name,
                           t.dest_name,
-                          t.match_status,
-                          t.cancel_reason || "",
+                          MATCH_STATUS_META[t.match_status].label,
                           new Date(t.created_at).toLocaleString("vi-VN"),
                         ]);
-                      downloadCsvReport(
-                        `ktxgo_chuyen_di_${exportPeriod.toLowerCase()}.csv`,
-                        ["STT", "Mã chuyến", "Chủ xe", "Người đi cùng", "Điểm đón", "Điểm trả", "Trạng thái", "Mức hủy", "Thời gian tạo"],
-                        rows
-                      );
-                    }}
-                  >
-                    <Download className="h-3.5 w-3.5 text-[#008F78]" />
-                    Chuyến đi
-                  </Button>
+                        downloadCsvReport(
+                          `ktxgo_chuyen_di_${statsDays || "tat_ca"}_ngay.csv`,
+                          [
+                            "STT",
+                            "Mã chuyến",
+                            "Người đăng",
+                            "Người đi cùng",
+                            "Điểm đón",
+                            "Điểm trả",
+                            "Trạng thái",
+                            "Thời gian tạo",
+                          ],
+                          rows
+                        );
+                      }}
+                    >
+                      <Download className="h-3.5 w-3.5 text-[#008F78]" />
+                      Xuất bảng chuyến đi
+                    </Button>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-8 px-3 text-xs"
-                    onClick={() => {
-                      const cutoff =
-                        exportPeriod === "WEEK"
-                          ? Date.now() - 7 * 86_400_000
-                          : exportPeriod === "MONTH"
-                            ? Date.now() - 30 * 86_400_000
-                            : 0;
-                      const rows = (data?.reports || [])
-                        .filter((r) => !cutoff || new Date(r.created_at).getTime() >= cutoff)
-                        .map((r, i) => [
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-8 px-3 text-xs"
+                      onClick={() => {
+                        const rows = rangeReports.map((r, i) => [
                           i + 1,
                           r.reporter_name,
                           r.reporter_email,
-                          r.reporter_university,
                           r.accused_user_name || "",
-                          r.reason,
+                          REASON_META[r.reason]?.label || r.reason,
                           r.admin_resolution || "Chờ xử lý",
                           new Date(r.created_at).toLocaleString("vi-VN"),
                         ]);
-                      downloadCsvReport(
-                        `ktxgo_vi_pham_su_co_${exportPeriod.toLowerCase()}.csv`,
-                        ["STT", "Người báo cáo", "Email", "Trường", "Người bị báo cáo", "Lý do", "Kết quả xử lý", "Thời gian"],
-                        rows
-                      );
-                    }}
-                  >
-                    <Download className="h-3.5 w-3.5 text-[#C8434A]" />
-                    Sự cố &amp; Vi phạm
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-8 px-3 text-xs"
-                    onClick={() => {
-                      const cutoff =
-                        exportPeriod === "WEEK"
-                          ? Date.now() - 7 * 86_400_000
-                          : exportPeriod === "MONTH"
-                            ? Date.now() - 30 * 86_400_000
-                            : 0;
-                      const rows = (data?.users || [])
-                        .filter(
-                          (u) =>
-                            u.is_verified_student &&
-                            (!cutoff || new Date(u.created_at).getTime() >= cutoff)
-                        )
-                        .map((u, i) => [
-                          i + 1,
-                          u.full_name,
-                          u.student_email,
-                          u.university,
-                          u.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A",
-                          u.gender === "NU" ? "Nữ" : u.gender === "NAM" ? "Nam" : "Khác",
-                          u.license_plate ? `${u.vehicle_desc || "Xe máy"} (${u.license_plate})` : "Chỉ đi cùng",
-                          u.trust_score,
-                          u.no_show_count,
-                          new Date(u.created_at).toLocaleString("vi-VN"),
-                        ]);
-                      downloadCsvReport(
-                        `ktxgo_sinh_vien_da_duyet_${exportPeriod.toLowerCase()}.csv`,
-                        ["STT", "Họ và tên", "Email .edu", "Trường", "Khu KTX", "Giới tính", "Xe đăng ký", "Điểm uy tín", "Số lần No-Show", "Ngày đăng ký"],
-                        rows
-                      );
-                    }}
-                  >
-                    <Download className="h-3.5 w-3.5 text-[#008F78]" />
-                    Sinh viên đã duyệt
-                  </Button>
+                        downloadCsvReport(
+                          `ktxgo_su_co_${statsDays || "tat_ca"}_ngay.csv`,
+                          [
+                            "STT",
+                            "Người báo cáo",
+                            "Thư điện tử",
+                            "Người bị báo cáo",
+                            "Lý do",
+                            "Kết quả xử lý",
+                            "Thời gian",
+                          ],
+                          rows
+                        );
+                      }}
+                    >
+                      <Download className="h-3.5 w-3.5 text-[#C8434A]" />
+                      Xuất bảng sự cố
+                    </Button>
+                  </div>
                 </div>
+                <p className="text-[12px] text-[#60758A]">
+                  Đang hiển thị số liệu trong{" "}
+                  <strong className="text-[#008F78]">{periodLabel}</strong>.
+                </p>
               </Card>
 
-              {/* 4 KPI Cards */}
+              {/* 4 thẻ chỉ số chính */}
               <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Card className="rounded-[16px] border-[#E2EAF2] p-5">
                   <div className="flex items-center justify-between">
@@ -815,10 +929,10 @@ export function AdminDashboard({
                     </div>
                   </div>
                   <p className="mt-3 text-[28px] font-bold text-[#182B43]">
-                    {stats?.totalTrips ?? 0}
+                    {dynamicStats.totalTrips}
                   </p>
                   <p className="mt-1 text-[12px] text-[#60758A]">
-                    {stats?.totalRidesPosted ?? 0} tin đăng · {stats?.openRides ?? 0} đang mở
+                    Trong {periodLabel}
                   </p>
                 </Card>
 
@@ -833,14 +947,14 @@ export function AdminDashboard({
                   </div>
                   <div className="mt-3 flex items-baseline gap-2">
                     <p className="text-[28px] font-bold text-[#008F78]">
-                      {stats?.completedTrips ?? 0}
+                      {dynamicStats.completedTrips}
                     </p>
                     <span className="rounded-[8px] bg-[#DDF5EF] px-2 py-0.5 text-[12px] font-bold text-[#087F72]">
-                      {stats?.successRate ?? 0}%
+                      {dynamicStats.successRate}%
                     </span>
                   </div>
                   <p className="mt-1 text-[12px] text-[#60758A]">
-                    {stats?.inProgressTrips ?? 0} lượt đang trao đổi / đã chốt
+                    {dynamicStats.inProgressTrips} lượt đang diễn ra
                   </p>
                 </Card>
 
@@ -854,11 +968,11 @@ export function AdminDashboard({
                     </div>
                   </div>
                   <p className="mt-3 text-[28px] font-bold text-[#E76F75]">
-                    {stats?.failedTrips ?? 0}
+                    {dynamicStats.failedTrips}
                   </p>
                   <p className="mt-1 text-[12px] text-[#60758A]">
-                    Hủy: {stats?.cancelledTrips ?? 0} · Bùng kèo: {stats?.noShowTrips ?? 0} · Quá hạn:{" "}
-                    {stats?.expiredTrips ?? 0}
+                    Hủy: {dynamicStats.cancelledTrips} · Không đến:{" "}
+                    {dynamicStats.noShowTrips} · Quá hạn: {dynamicStats.expiredTrips}
                   </p>
                 </Card>
 
@@ -868,7 +982,7 @@ export function AdminDashboard({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-[13px] font-semibold text-[#60758A]">
-                      Báo cáo sự cố chờ xử lý
+                      Báo cáo chờ xử lý
                     </span>
                     <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-[#F4B942]/20 text-[#9A6B06]">
                       <FileWarning className="h-5 w-5" />
@@ -876,43 +990,43 @@ export function AdminDashboard({
                   </div>
                   <div className="mt-3 flex items-baseline gap-2">
                     <p className="text-[28px] font-bold text-[#182B43]">
-                      {stats?.pendingReports ?? 0}
+                      {dynamicStats.pendingReports}
                     </p>
                     <span className="text-[12px] font-semibold text-[#60758A]">
                       sự cố cần xem
                     </span>
                   </div>
                   <p className="mt-1 text-[12px] font-semibold text-[#008F78]">
-                    {stats?.totalUsers ?? 0} tài khoản sinh viên trên hệ thống →
+                    {dynamicStats.totalUsers} tài khoản trên hệ thống →
                   </p>
                 </Card>
               </section>
 
-              {/* Charts & Dorm Summary */}
+              {/* Biểu đồ tỷ lệ & Top 5 địa điểm yêu thích */}
               <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
                 <Card className="space-y-4 rounded-[16px] border-[#E2EAF2] p-5 lg:col-span-7">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <TrendingUp className="h-5 w-5 text-[#008F78]" />
                       <h2 className="text-[16px] font-bold text-[#182B43]">
-                        Biểu đồ tỉ lệ Thành công &amp; Thất bại
+                        Biểu đồ tỉ lệ thành công và thất bại
                       </h2>
                     </div>
                     <span className="text-[12px] font-semibold text-[#60758A]">
-                      {totalFinished} lượt đã kết thúc
+                      {dynamicStats.finishedTrips} lượt đã kết thúc
                     </span>
                   </div>
 
                   <div className="space-y-2">
                     <div className="flex h-4 w-full overflow-hidden rounded-full bg-[#F2F6FA]">
-                      {totalFinished > 0 ? (
+                      {dynamicStats.finishedTrips > 0 ? (
                         <>
                           <div
-                            style={{ width: `${completedPct}%` }}
+                            style={{ width: `${dynamicStats.successRate}%` }}
                             className="h-full bg-[#008F78] transition-all"
                           />
                           <div
-                            style={{ width: `${failedPct}%` }}
+                            style={{ width: `${dynamicStats.failedRate}%` }}
                             className="h-full bg-[#E76F75] transition-all"
                           />
                         </>
@@ -923,11 +1037,11 @@ export function AdminDashboard({
                     <div className="flex items-center justify-between text-[12px] font-semibold">
                       <span className="inline-flex items-center gap-1.5 text-[#008F78]">
                         <span className="h-2.5 w-2.5 rounded-full bg-[#008F78]" />
-                        Thành công ({completedPct}%)
+                        Thành công ({dynamicStats.successRate}%)
                       </span>
                       <span className="inline-flex items-center gap-1.5 text-[#E76F75]">
                         <span className="h-2.5 w-2.5 rounded-full bg-[#E76F75]" />
-                        Thất bại ({failedPct}%)
+                        Thất bại ({dynamicStats.failedRate}%)
                       </span>
                     </div>
                   </div>
@@ -935,28 +1049,28 @@ export function AdminDashboard({
                   <div className="divide-y divide-[#EEF2F6] rounded-[12px] border border-[#E2EAF2] bg-[#F2F6FA]/50 px-4">
                     {[
                       {
-                        label: "Hoàn thành thành công (COMPLETED)",
-                        count: stats?.completedTrips ?? 0,
+                        label: "Hoàn thành thành công",
+                        count: dynamicStats.completedTrips,
                         color: "text-[#008F78]",
                       },
                       {
                         label: "Đang trao đổi / Đã chốt chuyến",
-                        count: stats?.inProgressTrips ?? 0,
+                        count: dynamicStats.inProgressTrips,
                         color: "text-[#9A6B06]",
                       },
                       {
-                        label: "Hủy chuyến (CANCELLED)",
-                        count: stats?.cancelledTrips ?? 0,
+                        label: "Hủy chuyến",
+                        count: dynamicStats.cancelledTrips,
                         color: "text-[#E76F75]",
                       },
                       {
-                        label: "Bùng kèo không đến (NO_SHOW)",
-                        count: stats?.noShowTrips ?? 0,
+                        label: "Không đến điểm hẹn",
+                        count: dynamicStats.noShowTrips,
                         color: "text-[#C8434A]",
                       },
                       {
-                        label: "Quá hạn chưa xác nhận (EXPIRED)",
-                        count: stats?.expiredTrips ?? 0,
+                        label: "Quá hạn chưa xác nhận",
+                        count: dynamicStats.expiredTrips,
                         color: "text-[#60758A]",
                       },
                     ].map((row) => (
@@ -965,451 +1079,113 @@ export function AdminDashboard({
                         className="flex items-center justify-between py-2.5 text-[13px]"
                       >
                         <span className="text-[#60758A]">{row.label}</span>
-                        <span className={`font-bold ${row.color}`}>{row.count}</span>
+                        <span className={`font-bold ${row.color}`}>
+                          {row.count}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </Card>
 
-                {/* Right: Dorm Student Overview & Quick Actions */}
+                {/* Top 5 địa điểm yêu thích */}
                 <Card className="flex flex-col justify-between space-y-4 rounded-[16px] border-[#E2EAF2] p-5 lg:col-span-5">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2">
-                      <Building2 className="h-5 w-5 text-[#008F78]" />
-                      <h2 className="text-[16px] font-bold text-[#182B43]">
-                        Sinh viên tham gia theo Khu KTX
-                      </h2>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F2F6FA] p-4">
-                        <p className="text-[12px] font-semibold text-[#60758A]">
-                          KTX Khu A
-                        </p>
-                        <p className="mt-1 text-[24px] font-bold text-[#182B43]">
-                          {stats?.khuAUsers ?? 0}
-                        </p>
-                        <p className="text-[11px] text-[#60758A]">đã duyệt kích hoạt</p>
-                      </div>
-                      <div className="rounded-[12px] border border-[#E2EAF2] bg-[#DDF5EF]/60 p-4">
-                        <p className="text-[12px] font-semibold text-[#087F72]">
-                          KTX Khu B
-                        </p>
-                        <p className="mt-1 text-[24px] font-bold text-[#008F78]">
-                          {stats?.khuBUsers ?? 0}
-                        </p>
-                        <p className="text-[11px] text-[#60758A]">đã duyệt kích hoạt</p>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="h-5 w-5 text-[#008F78]" />
+                        <h2 className="text-[16px] font-bold text-[#182B43]">
+                          5 địa điểm yêu thích nhất
+                        </h2>
                       </div>
                     </div>
 
-                    <div className="space-y-2 rounded-[12px] border border-[#E2EAF2] bg-[#FFFFFF] p-4">
-                      <p className="text-[13px] font-bold text-[#182B43]">
-                        Tình trạng tài khoản &amp; kỷ luật
-                      </p>
-                      <div className="flex items-center justify-between text-[13px]">
-                        <span className="text-[#60758A]">Tổng tài khoản sinh viên</span>
-                        <span className="font-bold text-[#182B43]">
-                          {stats?.totalUsers ?? 0}
-                        </span>
+                    {top5Locations.length === 0 ? (
+                      <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F2F6FA] p-6 text-center text-[13px] text-[#60758A]">
+                        Chưa có dữ liệu chuyến đi trong khoảng thời gian này.
                       </div>
-                      <div className="flex items-center justify-between text-[13px]">
-                        <span className="text-[#60758A]">Đang bị khóa / Ban</span>
-                        <span className="font-bold text-[#E76F75]">
-                          {stats?.lockedOrBannedUsers ?? 0}
-                        </span>
+                    ) : (
+                      <div className="space-y-3">
+                        {top5Locations.map((loc, idx) => {
+                          const maxCount = top5Locations[0]?.count || 1;
+                          const pct = Math.max(
+                            8,
+                            Math.round((loc.count / maxCount) * 100)
+                          );
+                          return (
+                            <div key={loc.name} className="space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-[13px]">
+                                <span className="flex min-w-0 items-center gap-2 font-semibold text-[#182B43]">
+                                  <span
+                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                                      idx === 0
+                                        ? "bg-[#008F78] text-white"
+                                        : "bg-[#DDF5EF] text-[#008F78]"
+                                    }`}
+                                  >
+                                    {idx + 1}
+                                  </span>
+                                  <span className="truncate">{loc.name}</span>
+                                </span>
+                                <span className="shrink-0 text-[12px] font-bold text-[#008F78]">
+                                  {loc.count} lượt
+                                </span>
+                              </div>
+                              <div className="h-2 w-full overflow-hidden rounded-full bg-[#EEF2F6]">
+                                <div
+                                  style={{ width: `${pct}%` }}
+                                  className="h-full rounded-full bg-[#008F78] transition-all"
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    </div>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5 pt-2">
-                    <Button
-                      type="button"
-                      variant="primary"
-                      onClick={() => setSection("REPORTS")}
-                      className="h-10 text-[13px]"
-                    >
-                      Xử lý sự cố ({stats?.pendingReports ?? 0})
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={() => setSection("USERS")}
-                      className="h-10 text-[13px]"
-                    >
-                      TK bị khóa ({stats?.lockedOrBannedUsers ?? 0})
-                    </Button>
+                  <div className="grid grid-cols-2 gap-3 border-t border-[#EEF2F6] pt-3">
+                    <div className="rounded-[12px] border border-[#E2EAF2] bg-[#F2F6FA] p-3">
+                      <p className="text-[11px] font-semibold text-[#60758A]">
+                        KTX Khu A
+                      </p>
+                      <p className="mt-0.5 text-[20px] font-bold text-[#182B43]">
+                        {dynamicStats.khuAUsers}
+                      </p>
+                    </div>
+                    <div className="rounded-[12px] border border-[#E2EAF2] bg-[#DDF5EF]/60 p-3">
+                      <p className="text-[11px] font-semibold text-[#087F72]">
+                        KTX Khu B
+                      </p>
+                      <p className="mt-0.5 text-[20px] font-bold text-[#008F78]">
+                        {dynamicStats.khuBUsers}
+                      </p>
+                    </div>
                   </div>
                 </Card>
               </section>
             </>
           )}
 
-          {/* ==================== VIEW 2: NEW ACCOUNT & VEHICLE APPROVALS ==================== */}
-          {section === "APPROVALS" && (
-            <section className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-[13px] font-semibold text-[#60758A]">
-                  <strong className="text-[#182B43]">
-                    {pendingRegistrationsList.length}
-                  </strong>{" "}
-                  tài khoản mới chờ duyệt ·{" "}
-                  <strong className="text-[#008F78]">
-                    {pendingVehiclesList.length}
-                  </strong>{" "}
-                  hồ sơ xe máy (GPLX, Cà vẹt, CCCD) chờ duyệt.
-                </p>
-                <div className="relative w-full sm:w-72">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#60758A]" />
-                  <Input
-                    value={approvalQuery}
-                    onChange={(e) => setApprovalQuery(e.target.value)}
-                    placeholder="Tìm tên, email .edu.vn, biển số..."
-                    className="h-10 rounded-[10px] pl-9 text-[13px]"
-                  />
-                </div>
-              </div>
-
-              {userActionMsg && (
-                <div className="rounded-[12px] border border-[#C3EAE0] bg-[#DDF5EF] px-4 py-3 text-[13px] font-semibold text-[#087F72]">
-                  {userActionMsg}
-                </div>
-              )}
-
-              {/* PHẦN A: HỒ SƠ ĐĂNG KÝ XE MÁY CHỜ DUYỆT TỪ TRANG CÁ NHÂN */}
-              <div className="space-y-3">
-                <h2 className="flex items-center gap-2 text-[15px] font-bold text-[#182B43]">
-                  <Bike className="h-4 w-4 text-[#008F78]" />
-                  Hồ sơ đăng ký / cập nhật Xe máy chờ duyệt ({pendingVehiclesList.length})
-                </h2>
-
-                {pendingVehiclesList.length === 0 ? (
-                  <Card className="rounded-[14px] border-[#E2EAF2] p-5 text-center text-[13px] text-[#60758A]">
-                    Không có hồ sơ xe máy nào đang chờ phê duyệt.
-                  </Card>
-                ) : (
-                  <div className="space-y-3">
-                    {pendingVehiclesList.map((u) => {
-                      const vDocs = parseVehicleDocs(u);
-                      const docItems = [
-                        { label: "Giấy phép lái xe (GPLX)", url: vDocs.driverLicenseUrl },
-                        { label: "Cà vẹt xe", url: vDocs.vehicleRegUrl },
-                        { label: "Căn cước công dân (CCCD)", url: vDocs.cccdUrl },
-                      ];
-                      return (
-                        <Card
-                          key={`veh-${u.id}`}
-                          className="flex flex-col gap-4 rounded-[16px] border-[#C3EAE0] bg-[#FFFFFF] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-                        >
-                          <div className="min-w-0 flex-1 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="text-[15px] font-bold text-[#182B43]">
-                                {u.full_name}
-                              </p>
-                              <span className="rounded-[8px] bg-[#F4B942]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#9A6B06]">
-                                Chờ duyệt hồ sơ xe
-                              </span>
-                              <span className="rounded-[8px] bg-[#DDF5EF] px-2.5 py-0.5 text-[11px] font-bold text-[#008F78]">
-                                {u.vehicle_desc || "Xe máy"} ({u.license_plate})
-                              </span>
-                            </div>
-                            <p className="text-[12.5px] text-[#60758A]">
-                              {u.student_email}
-                              {u.phone ? ` · SĐT: ${u.phone}` : ""} · {u.university} ·{" "}
-                              {u.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A"}
-                            </p>
-                            {(vDocs.vehicleRegNumber || vDocs.driverLicenseNumber) && (
-                              <p className="text-[12px] font-medium text-[#182B43]">
-                                {vDocs.vehicleType ? `Loại xe: ${vDocs.vehicleType}` : ""}
-                                {vDocs.vehicleColor ? ` · Màu: ${vDocs.vehicleColor}` : ""}
-                                {vDocs.vehicleRegNumber ? ` · Số ĐK xe: ${vDocs.vehicleRegNumber}` : ""}
-                                {vDocs.driverLicenseNumber ? ` · Số GPLX: ${vDocs.driverLicenseNumber}` : ""}
-                              </p>
-                            )}
-
-                            <div className="flex flex-wrap gap-2.5 pt-1">
-                              {docItems.map((doc) =>
-                                doc.url ? (
-                                  <button
-                                    key={doc.label}
-                                    type="button"
-                                    onClick={() =>
-                                      setPreviewDoc({
-                                        url: doc.url!,
-                                        title: `${doc.label} — ${u.full_name} (${u.license_plate || ""})`,
-                                      })
-                                    }
-                                    className="group flex items-center gap-2 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
-                                  >
-                                    <img
-                                      src={doc.url}
-                                      alt={doc.label}
-                                      className="h-12 w-16 rounded-[6px] border border-[#DCE5EE] object-cover"
-                                    />
-                                    <div>
-                                      <p className="text-[11.5px] font-bold text-[#008F78] group-hover:underline">
-                                        {doc.label}
-                                      </p>
-                                      <p className="text-[10.5px] text-[#60758A]">
-                                        Bấm xem lớn
-                                      </p>
-                                    </div>
-                                  </button>
-                                ) : (
-                                  <span
-                                    key={doc.label}
-                                    className="inline-flex items-center gap-1 rounded-[8px] border border-[#F4B942]/50 bg-[#F4B942]/10 px-2.5 py-1 text-[11px] font-semibold text-[#9A6B06]"
-                                  >
-                                    Thiếu ảnh: {doc.label}
-                                  </span>
-                                )
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="primary"
-                              disabled={busyUserId === u.id}
-                              onClick={async () => {
-                                setBusyUserId(u.id);
-                                setUserActionMsg(null);
-                                const res = await approveDriverVehicle(u.id);
-                                setUserActionMsg(res.message);
-                                setBusyUserId(null);
-                                if (res.ok) await loadDashboard();
-                              }}
-                              className="h-9 px-3.5 text-[13px]"
-                            >
-                              <CheckCircle2 className="h-4 w-4" />
-                              Duyệt hồ sơ xe
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="danger"
-                              disabled={busyUserId === u.id}
-                              onClick={() => {
-                                setRejectReason("");
-                                setRejectFormError(null);
-                                setRejectTarget({ type: "VEHICLE", user: u });
-                              }}
-                              className="h-9 px-3.5 text-[13px]"
-                            >
-                              <XCircle className="h-4 w-4" />
-                              Từ chối xe
-                            </Button>
-                          </div>
-                        </Card>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* PHẦN B: TÀI KHOẢN SINH VIÊN ĐĂNG KÝ MỚI */}
-              <div className="space-y-3">
-                <h2 className="flex items-center gap-2 text-[15px] font-bold text-[#182B43]">
-                  <UserCheck className="h-4 w-4 text-[#008F78]" />
-                  Tài khoản đăng ký mới chờ duyệt ({pendingRegistrationsList.length})
-                </h2>
-
-              {pendingRegistrationsList.length === 0 ? (
-                <Card className="flex flex-col items-center justify-center rounded-[16px] border-[#E2EAF2] py-10 text-center">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#DDF5EF] text-[#008F78]">
-                    <UserCheck className="h-6 w-6" />
-                  </div>
-                  <p className="mt-3 text-[15px] font-bold text-[#182B43]">
-                    Hiện không có tài khoản đăng ký mới nào chờ duyệt
-                  </p>
-                  <p className="mt-1 max-w-md text-[13px] text-[#60758A]">
-                    Khi sinh viên mới đăng ký bằng email .edu.vn và nộp ảnh CCCD / GPLX / Cà vẹt xe, hồ sơ sẽ xuất hiện ngay tại đây.
-                  </p>
-                </Card>
-              ) : (
-                <div className="space-y-3">
-                  {pendingRegistrationsList.map((u) => {
-                    const idDocs = parseIdentityDocs(u.student_card_url);
-                    const vDocs = parseVehicleDocs(u);
-                    const docCards = [
-                      { label: "Thẻ sinh viên", url: idDocs.studentCardUrl, required: false },
-                      { label: "Căn cước công dân (CCCD)", url: vDocs.cccdUrl || idDocs.cccdUrl, required: true },
-                      ...(u.license_plate
-                        ? [
-                            { label: "Giấy phép lái xe (GPLX)", url: vDocs.driverLicenseUrl, required: true },
-                            { label: "Cà vẹt xe", url: vDocs.vehicleRegUrl, required: true },
-                          ]
-                        : []),
-                    ];
-
-                    return (
-                    <Card
-                      key={u.id}
-                      className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border-[#E2EAF2] p-5"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[15px] font-bold text-[#182B43]">
-                            {u.full_name}
-                          </p>
-                          <span className="rounded-[8px] bg-[#F4B942]/20 px-2.5 py-0.5 text-[11px] font-bold text-[#9A6B06]">
-                            Chờ Cán bộ duyệt
-                          </span>
-                          <span className="rounded-[8px] bg-[#DDF5EF] px-2.5 py-0.5 text-[11px] font-semibold text-[#008F78]">
-                            Đã xác thực OTP .edu.vn
-                          </span>
-                        </div>
-                        <p className="text-[13px] text-[#60758A]">
-                          Email:{" "}
-                          <strong className="text-[#182B43]">
-                            {u.student_email}
-                          </strong>{" "}
-                          · Trường:{" "}
-                          <strong className="text-[#182B43]">
-                            {u.university}
-                          </strong>
-                        </p>
-                        <p className="text-[12.5px] text-[#60758A]">
-                          Lưu trú:{" "}
-                          <strong className="text-[#182B43]">
-                            {u.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A"}
-                          </strong>{" "}
-                          · Giới tính:{" "}
-                          <strong className="text-[#182B43]">
-                            {u.gender === "NU"
-                              ? "Nữ"
-                              : u.gender === "NAM"
-                                ? "Nam"
-                                : "Khác"}
-                          </strong>
-                          {u.license_plate && (
-                            <>
-                              {" "}
-                              · Đăng ký Chủ xe:{" "}
-                              <strong className="text-[#008F78]">
-                                {u.vehicle_desc || "Xe máy"} ({u.license_plate})
-                              </strong>
-                            </>
-                          )}
-                        </p>
-                        {u.created_at && (
-                          <p className="text-[11.5px] text-[#60758A]">
-                            Gửi lúc: {new Date(u.created_at).toLocaleString("vi-VN")}
-                          </p>
-                        )}
-
-                        {/* Minh chứng Thẻ SV, CCCD, GPLX, Cà vẹt xe */}
-                        <div className="mt-2 flex flex-wrap gap-2.5 pt-1">
-                          {docCards.map((doc) =>
-                            doc.url ? (
-                              <button
-                                key={doc.label}
-                                type="button"
-                                onClick={() =>
-                                  setPreviewDoc({
-                                    url: doc.url!,
-                                    title: `${doc.label} — ${u.full_name} (${u.student_email})`,
-                                  })
-                                }
-                                className="group flex items-center gap-2 rounded-[10px] border border-[#C3EAE0] bg-[#F7FBFA] p-2 text-left transition-colors hover:border-[#008F78]"
-                              >
-                                <img
-                                  src={doc.url}
-                                  alt={doc.label}
-                                  className="h-12 w-16 rounded-[6px] border border-[#DCE5EE] object-cover"
-                                />
-                                <div>
-                                  <p className="text-[11.5px] font-bold text-[#008F78] group-hover:underline">
-                                    {doc.label}
-                                  </p>
-                                  <p className="text-[10.5px] text-[#60758A]">
-                                    Bấm phóng to
-                                  </p>
-                                </div>
-                              </button>
-                            ) : doc.required ? (
-                              <div
-                                key={doc.label}
-                                className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#F4B942]/60 bg-[#F4B942]/10 px-3 py-1.5 text-[11.5px] font-semibold text-[#9A6B06]"
-                              >
-                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                Chưa nộp: {doc.label}
-                              </div>
-                            ) : null
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="primary"
-                          disabled={busyUserId === u.id}
-                          onClick={async () => {
-                            setBusyUserId(u.id);
-                            setUserActionMsg(null);
-                            const res = await approveStudentRegistration(u.id, true);
-                            setUserActionMsg(res.message);
-                            setBusyUserId(null);
-                            if (res.ok) await loadDashboard();
-                          }}
-                          className="h-9 px-3.5 text-[13px]"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                          {u.license_plate ? "Duyệt TK & Xe" : "Phê duyệt đăng ký"}
-                        </Button>
-                        {u.license_plate && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={busyUserId === u.id}
-                            onClick={async () => {
-                              setBusyUserId(u.id);
-                              setUserActionMsg(null);
-                              const res = await approveStudentRegistration(u.id, false);
-                              setUserActionMsg(res.message);
-                              setBusyUserId(null);
-                              if (res.ok) await loadDashboard();
-                            }}
-                            className="h-9 px-3 text-[12px]"
-                          >
-                            Chỉ duyệt TK
-                          </Button>
-                        )}
-                        <Button
-                          type="button"
-                          variant="danger"
-                          disabled={busyUserId === u.id}
-                          onClick={() => {
-                            setRejectReason("");
-                            setRejectFormError(null);
-                            setRejectTarget({ type: "REGISTRATION", user: u });
-                          }}
-                          className="h-9 px-3.5 text-[13px]"
-                        >
-                          <XCircle className="h-4 w-4" />
-                          Từ chối
-                        </Button>
-                      </div>
-                    </Card>
-                    );
-                  })}
-                </div>
-              )}
-              </div>
-            </section>
-          )}
-
-          {/* ==================== VIEW 3: ALL TRIPS MONITORING ==================== */}
+          {/* ==================== 2. QUẢN LÝ CHUYẾN ĐI ==================== */}
           {section === "TRIPS" && (
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {(
                     [
-                      { id: "ALL", label: `Tất cả (${stats?.totalTrips ?? 0})` },
-                      { id: "SUCCESS", label: `Thành công (${stats?.completedTrips ?? 0})` },
-                      { id: "ACTIVE", label: `Đang diễn ra (${stats?.inProgressTrips ?? 0})` },
-                      { id: "FAILED", label: `Thất bại / Hủy (${stats?.failedTrips ?? 0})` },
+                      { id: "ALL", label: `Tất cả (${dynamicStats.totalTrips})` },
+                      {
+                        id: "SUCCESS",
+                        label: `Thành công (${dynamicStats.completedTrips})`,
+                      },
+                      {
+                        id: "ACTIVE",
+                        label: `Đang diễn ra (${dynamicStats.inProgressTrips})`,
+                      },
+                      {
+                        id: "FAILED",
+                        label: `Thất bại / Hủy (${dynamicStats.failedTrips})`,
+                      },
                     ] as const
                   ).map((pill) => (
                     <button
@@ -1431,7 +1207,7 @@ export function AdminDashboard({
                   <Input
                     value={tripQuery}
                     onChange={(e) => setTripQuery(e.target.value)}
-                    placeholder="Tìm theo tên sinh viên, tuyến đường..."
+                    placeholder="Tìm theo tên người dùng, tuyến đường..."
                     className="h-10 rounded-[10px] pl-9 text-[13px]"
                   />
                 </div>
@@ -1441,7 +1217,7 @@ export function AdminDashboard({
                 {filteredTrips.length === 0 ? (
                   <div className="py-12 text-center">
                     <p className="text-[14px] font-bold text-[#182B43]">
-                      Không có lượt đi chung nào khớp bộ lọc
+                      Không có chuyến đi nào khớp bộ lọc
                     </p>
                   </div>
                 ) : (
@@ -1458,20 +1234,14 @@ export function AdminDashboard({
                               {trip.origin_name} → {trip.dest_name}
                             </p>
                             <p className="mt-0.5 text-[12.5px] text-[#60758A]">
-                              Chủ xe:{" "}
                               <strong className="text-[#182B43]">
                                 {trip.driver_name}
                               </strong>{" "}
-                              · Người đi nhờ:{" "}
+                              ↔{" "}
                               <strong className="text-[#182B43]">
                                 {trip.passenger_name}
                               </strong>
                             </p>
-                            {trip.cancel_reason && (
-                              <p className="mt-1 text-[12px] italic text-[#E76F75]">
-                                Lý do hủy: {trip.cancel_reason}
-                              </p>
-                            )}
                           </div>
                           <div className="flex flex-col items-end gap-1">
                             <span
@@ -1493,32 +1263,36 @@ export function AdminDashboard({
             </section>
           )}
 
-          {/* ==================== VIEW 4: INCIDENT REPORTS ==================== */}
+          {/* ==================== 3. BÁO CÁO SỰ CỐ ==================== */}
           {section === "REPORTS" && (
             <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  {(
-                    [
-                      { id: "ALL", label: `Tất cả (${stats?.totalReports ?? 0})` },
-                      { id: "PENDING", label: `Chờ duyệt (${stats?.pendingReports ?? 0})` },
-                      { id: "RESOLVED", label: `Đã xử lý (${stats?.resolvedReports ?? 0})` },
-                    ] as const
-                  ).map((pill) => (
-                    <button
-                      key={pill.id}
-                      type="button"
-                      onClick={() => setReportStatusFilter(pill.id)}
-                      className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                        reportStatusFilter === pill.id
-                          ? "bg-[#008F78] text-white"
-                          : "border border-[#DCE5EE] bg-white text-[#60758A] hover:bg-[#DDF5EF]/60"
-                      }`}
-                    >
-                      {pill.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(
+                  [
+                    { id: "ALL", label: `Tất cả (${dynamicStats.totalReports})` },
+                    {
+                      id: "PENDING",
+                      label: `Chờ duyệt (${dynamicStats.pendingReports})`,
+                    },
+                    {
+                      id: "RESOLVED",
+                      label: `Đã xử lý (${dynamicStats.resolvedReports})`,
+                    },
+                  ] as const
+                ).map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setReportStatusFilter(pill.id)}
+                    className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
+                      reportStatusFilter === pill.id
+                        ? "bg-[#008F78] text-white"
+                        : "border border-[#DCE5EE] bg-white text-[#60758A] hover:bg-[#DDF5EF]/60"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
               </div>
 
               <Card className="grid grid-cols-1 gap-3 rounded-[16px] border-[#E2EAF2] p-4 sm:grid-cols-12">
@@ -1527,7 +1301,7 @@ export function AdminDashboard({
                   <Input
                     value={reportQuery}
                     onChange={(e) => setReportQuery(e.target.value)}
-                    placeholder="Tìm theo tên sinh viên, email, mã báo cáo hoặc kết luận..."
+                    placeholder="Tìm theo tên sinh viên, thư điện tử, mã báo cáo hoặc kết luận..."
                     className="h-10 rounded-[10px] pl-10 text-[13px]"
                   />
                 </div>
@@ -1541,10 +1315,10 @@ export function AdminDashboard({
                     className="h-10 rounded-[10px] text-[13px]"
                   >
                     <option value="ALL">Tất cả loại sự cố</option>
-                    <option value="NO_SHOW">Bùng kèo (NO_SHOW)</option>
-                    <option value="UNSAFE">Mất an toàn (UNSAFE)</option>
-                    <option value="APPEAL">Khiếu nại gỡ phạt (APPEAL)</option>
-                    <option value="OTHER">Sự cố khác (OTHER)</option>
+                    <option value="NO_SHOW">Không đến điểm hẹn</option>
+                    <option value="UNSAFE">Mất an toàn</option>
+                    <option value="APPEAL">Khiếu nại gỡ phạt</option>
+                    <option value="OTHER">Sự cố khác</option>
                   </Select>
                 </div>
               </Card>
@@ -1556,9 +1330,6 @@ export function AdminDashboard({
                   </div>
                   <p className="mt-3 text-[15px] font-bold text-[#182B43]">
                     Không có báo cáo sự cố nào trong mục này
-                  </p>
-                  <p className="mt-1 max-w-md text-[13px] text-[#60758A]">
-                    Danh sách sẽ tự động cập nhật khi sinh viên gửi báo cáo sự cố hoặc đơn khiếu nại từ Box Chat.
                   </p>
                 </Card>
               ) : (
@@ -1595,7 +1366,9 @@ export function AdminDashboard({
                               ) : null}
                             </p>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#60758A]">
-                              {r.reporter_email && <span>Email: {r.reporter_email}</span>}
+                              {r.reporter_email && (
+                                <span>Thư điện tử: {r.reporter_email}</span>
+                              )}
                               {r.accused_user_name && (
                                 <span>
                                   Đối tượng liên quan:{" "}
@@ -1604,7 +1377,6 @@ export function AdminDashboard({
                                   </strong>
                                 </span>
                               )}
-                              <span>Mã hội thoại: {r.conversation_id.slice(0, 8)}...</span>
                             </div>
                           </div>
 
@@ -1643,45 +1415,243 @@ export function AdminDashboard({
             </section>
           )}
 
-          {/* ==================== VIEW 5: LOCKED / BANNED ACCOUNTS ==================== */}
+          {/* ==================== 4. QUẢN LÝ QUẢNG CÁO ==================== */}
+          {section === "ADS" && (
+            <section className="space-y-5">
+              <Card className="rounded-[16px] border-[#E2EAF2] p-5">
+                <form
+                  className="space-y-3.5"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setAdBusy(true);
+                    setAdNotice(null);
+                    const res = await createAdvertisement({
+                      title: adTitle,
+                      content: adContent,
+                      linkUrl: adLink,
+                      createdBy: profile.id,
+                    });
+                    setAdBusy(false);
+                    setAdNotice(res.message);
+                    if (res.ok) {
+                      setAdTitle("");
+                      setAdContent("");
+                      setAdLink("");
+                      await loadDashboard();
+                    }
+                  }}
+                >
+                  <h2 className="flex items-center gap-2 text-[15px] font-bold text-[#182B43]">
+                    <Megaphone className="h-4 w-4 text-[#008F78]" />
+                    Đăng quảng cáo / thông báo mới
+                  </h2>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ad-title">Tiêu đề *</Label>
+                      <Input
+                        id="ad-title"
+                        required
+                        value={adTitle}
+                        onChange={(e) => setAdTitle(e.target.value)}
+                        placeholder="Ví dụ: Chương trình đồng hành an toàn học kỳ mới"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="ad-link">Liên kết đính kèm (tùy chọn)</Label>
+                      <Input
+                        id="ad-link"
+                        value={adLink}
+                        onChange={(e) => setAdLink(e.target.value)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ad-content">Nội dung quảng cáo *</Label>
+                    <textarea
+                      id="ad-content"
+                      required
+                      rows={3}
+                      value={adContent}
+                      onChange={(e) => setAdContent(e.target.value)}
+                      placeholder="Nhập nội dung thông báo hoặc quảng cáo..."
+                      className="w-full rounded-[12px] border border-[#DCE5EE] bg-[#F8FAFC] px-3 py-2 text-[13px] text-[#182B43] focus:border-[#008F78] focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                  {adNotice && (
+                    <p className="rounded-[10px] bg-[#DDF5EF] px-3 py-2 text-[12.5px] font-semibold text-[#087F72]">
+                      {adNotice}
+                    </p>
+                  )}
+                  <Button type="submit" disabled={adBusy} className="h-10 px-5">
+                    <Plus className="h-4 w-4" />
+                    {adBusy ? "Đang đăng..." : "Đăng quảng cáo"}
+                  </Button>
+                </form>
+              </Card>
+
+              <div className="space-y-3">
+                <h3 className="text-[14px] font-bold text-[#182B43]">
+                  Danh sách quảng cáo đã đăng ({data?.advertisements.length ?? 0})
+                </h3>
+                {(data?.advertisements.length ?? 0) === 0 ? (
+                  <Card className="rounded-[16px] border-[#E2EAF2] p-8 text-center text-[13px] text-[#60758A]">
+                    Chưa có quảng cáo nào được đăng tải.
+                  </Card>
+                ) : (
+                  data?.advertisements.map((ad) => (
+                    <Card
+                      key={ad.id}
+                      className="flex flex-wrap items-start justify-between gap-4 rounded-[16px] border-[#E2EAF2] p-4"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-[15px] font-bold text-[#182B43]">
+                            {ad.title}
+                          </p>
+                          <span
+                            className={`rounded-[8px] px-2 py-0.5 text-[11px] font-bold ${
+                              ad.is_active
+                                ? "bg-[#DDF5EF] text-[#008F78]"
+                                : "bg-[#F2F6FA] text-[#60758A]"
+                            }`}
+                          >
+                            {ad.is_active ? "Đang hiển thị" : "Đang ẩn"}
+                          </span>
+                        </div>
+                        <p className="text-[13px] text-[#60758A]">{ad.content}</p>
+                        <p className="text-[11.5px] text-[#60758A]">
+                          Đăng lúc: {new Date(ad.created_at).toLocaleString("vi-VN")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-8 px-3 text-xs"
+                          onClick={async () => {
+                            const res = await toggleAdvertisement(
+                              ad.id,
+                              !ad.is_active
+                            );
+                            setAdNotice(res.message);
+                            await loadDashboard();
+                          }}
+                        >
+                          {ad.is_active ? (
+                            <>
+                              <EyeOff className="h-3.5 w-3.5" />
+                              Tạm ẩn
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5" />
+                              Hiển thị
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="danger"
+                          className="h-8 px-3 text-xs"
+                          onClick={async () => {
+                            const res = await deleteAdvertisement(ad.id);
+                            setAdNotice(res.message);
+                            await loadDashboard();
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa
+                        </Button>
+                      </div>
+                    </Card>
+                  ))
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* ==================== 5. QUẢN LÝ NGƯỜI DÙNG (3 CẤP) ==================== */}
           {section === "USERS" && (
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setUserFilter("LOCKED_OR_BANNED")}
-                    className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                      userFilter === "LOCKED_OR_BANNED"
-                        ? "bg-[#E76F75] text-white"
-                        : "border border-[#DCE5EE] bg-white text-[#60758A] hover:bg-[#F2F6FA]"
-                    }`}
-                  >
-                    Đang bị khóa / Ban ({stats?.lockedOrBannedUsers ?? 0})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUserFilter("ALL")}
-                    className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                      userFilter === "ALL"
-                        ? "bg-[#008F78] text-white"
-                        : "border border-[#DCE5EE] bg-white text-[#60758A] hover:bg-[#DDF5EF]/60"
-                    }`}
-                  >
-                    Tất cả sinh viên ({stats?.totalUsers ?? 0})
-                  </button>
-                </div>
+                <p className="text-[13px] font-semibold text-[#60758A]">
+                  Hiển thị{" "}
+                  <strong className="text-[#182B43]">
+                    {filteredUsers.length}
+                  </strong>{" "}
+                  / {data?.users.length ?? 0} tài khoản
+                </p>
 
-                <div className="relative w-full sm:w-72">
+                {isAdmin && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={openCreateUserModal}
+                    className="h-9 px-4 text-[13px]"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Thêm người dùng mới
+                  </Button>
+                )}
+              </div>
+
+              {/* Bộ lọc đa tiêu chí */}
+              <Card className="grid grid-cols-1 gap-3 rounded-[16px] border-[#E2EAF2] p-4 sm:grid-cols-12">
+                <div className="relative sm:col-span-4">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#60758A]" />
                   <Input
                     value={userQuery}
                     onChange={(e) => setUserQuery(e.target.value)}
-                    placeholder="Tìm tên, email hoặc trường..."
+                    placeholder="Tìm theo tên, thư điện tử, trường..."
                     className="h-10 rounded-[10px] pl-9 text-[13px]"
                   />
                 </div>
-              </div>
+                <div className="sm:col-span-3">
+                  <Select
+                    aria-label="Lọc theo trạng thái"
+                    value={userStatusFilter}
+                    onChange={(e) =>
+                      setUserStatusFilter(e.target.value as UserStatusFilter)
+                    }
+                    className="h-10 rounded-[10px] text-[13px]"
+                  >
+                    <option value="ALL">Tất cả trạng thái</option>
+                    <option value="ACTIVE">Đang hoạt động</option>
+                    <option value="TEMP_LOCKED">Đang tạm khóa</option>
+                    <option value="BANNED">Khóa vĩnh viễn</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-3">
+                  <Select
+                    aria-label="Lọc theo vai trò"
+                    value={userRoleFilter}
+                    onChange={(e) =>
+                      setUserRoleFilter(e.target.value as UserRoleFilter)
+                    }
+                    className="h-10 rounded-[10px] text-[13px]"
+                  >
+                    <option value="ALL">Tất cả vai trò</option>
+                    <option value="USER">Người dùng</option>
+                    <option value="MANAGER">Quản lý</option>
+                    <option value="ADMIN">Quản trị viên</option>
+                  </Select>
+                </div>
+                <div className="sm:col-span-2">
+                  <Select
+                    aria-label="Lọc theo khu ký túc xá"
+                    value={userDormFilter}
+                    onChange={(e) =>
+                      setUserDormFilter(e.target.value as DormFilter)
+                    }
+                    className="h-10 rounded-[10px] text-[13px]"
+                  >
+                    <option value="ALL">Tất cả khu</option>
+                    <option value="KHU_A">KTX Khu A</option>
+                    <option value="KHU_B">KTX Khu B</option>
+                  </Select>
+                </div>
+              </Card>
 
               {userActionMsg && (
                 <div className="rounded-[12px] border border-[#C3EAE0] bg-[#DDF5EF] px-4 py-3 text-[13px] font-semibold text-[#087F72]">
@@ -1695,9 +1665,7 @@ export function AdminDashboard({
                     <Users className="h-6 w-6" />
                   </div>
                   <p className="mt-3 text-[15px] font-bold text-[#182B43]">
-                    {userFilter === "LOCKED_OR_BANNED"
-                      ? "Hiện không có tài khoản sinh viên nào bị khóa / ban"
-                      : "Không tìm thấy sinh viên phù hợp"}
+                    Không tìm thấy tài khoản phù hợp
                   </p>
                 </Card>
               ) : (
@@ -1708,29 +1676,32 @@ export function AdminDashboard({
                         new Date(u.locked_until).getTime() > Date.now()
                     );
                     const isRestricted = u.is_permanently_banned || isTempLocked;
+                    const roleMeta = ROLE_META[u.role] || ROLE_META.USER;
 
                     return (
                       <Card
                         key={u.id}
                         className="flex flex-wrap items-center justify-between gap-4 rounded-[16px] border-[#E2EAF2] p-4 sm:p-5"
                       >
+                        {/* Chỉ hiển thị tên người dùng (không hiện Chủ xe / Đi nhờ) */}
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-[15px] font-bold text-[#182B43]">
                               {u.full_name}
                             </p>
+                            <span
+                              className={`rounded-[8px] px-2 py-0.5 text-[11px] font-bold ${roleMeta.badgeClass}`}
+                            >
+                              {roleMeta.label}
+                            </span>
                             {u.is_permanently_banned ? (
                               <span className="rounded-[8px] bg-[#E76F75]/20 px-2 py-0.5 text-[11px] font-bold text-[#B8323A]">
-                                Khóa vĩnh viễn (Ban)
+                                Khóa vĩnh viễn
                               </span>
                             ) : isTempLocked ? (
                               <span className="rounded-[8px] bg-[#F4B942]/20 px-2 py-0.5 text-[11px] font-bold text-[#9A6B06]">
-                                Khóa tạm thời đến{" "}
+                                Tạm khóa đến{" "}
                                 {new Date(u.locked_until!).toLocaleString("vi-VN")}
-                              </span>
-                            ) : !u.is_verified_student ? (
-                              <span className="rounded-[8px] bg-[#F4B942]/20 px-2 py-0.5 text-[11px] font-bold text-[#9A6B06]">
-                                Chờ duyệt đăng ký
                               </span>
                             ) : (
                               <span className="rounded-[8px] bg-[#DDF5EF] px-2 py-0.5 text-[11px] font-bold text-[#008F78]">
@@ -1742,23 +1713,9 @@ export function AdminDashboard({
                             {u.student_email} · {u.university} ·{" "}
                             {u.dorm_zone === "KHU_B" ? "KTX Khu B" : "KTX Khu A"}
                           </p>
-                          <p className="text-[12px] text-[#60758A]">
-                            Uy tín:{" "}
-                            <strong className="text-[#182B43]">
-                              {u.trust_score.toFixed(1)}
-                            </strong>{" "}
-                            · Hủy cận giờ (tháng):{" "}
-                            <strong className="text-[#182B43]">
-                              {u.yellow_cancel_count_month}
-                            </strong>{" "}
-                            · Bùng kèo (No-show):{" "}
-                            <strong className="text-[#E76F75]">
-                              {u.no_show_count}
-                            </strong>
-                          </p>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {isRestricted ? (
                             <Button
                               type="button"
@@ -1772,36 +1729,63 @@ export function AdminDashboard({
                                 setBusyUserId(null);
                                 if (res.ok) await loadDashboard();
                               }}
-                              className="h-9 px-3.5 text-[13px]"
+                              className="h-9 px-3 text-[12.5px]"
                             >
-                              <Unlock className="h-4 w-4" />
-                              Gỡ khóa / Mở lại
+                              <Unlock className="h-3.5 w-3.5" />
+                              Mở khóa
                             </Button>
                           ) : (
                             <Button
                               type="button"
-                              variant="danger"
-                              disabled={busyUserId === u.id}
-                              onClick={async () => {
-                                if (
-                                  !window.confirm(
-                                    `Khóa vĩnh viễn tài khoản ${u.full_name} (${u.student_email})?`
-                                  )
-                                ) {
-                                  return;
-                                }
-                                setBusyUserId(u.id);
-                                setUserActionMsg(null);
-                                const res = await banUserDirectly(u.id);
-                                setUserActionMsg(res.message);
-                                setBusyUserId(null);
-                                if (res.ok) await loadDashboard();
+                              variant="outline"
+                              disabled={busyUserId === u.id || u.id === profile.id}
+                              onClick={() => {
+                                setLockTarget(u);
+                                setLockDays("7");
+                                setLockError(null);
                               }}
-                              className="h-9 px-3.5 text-[13px]"
+                              className="h-9 px-3 text-[12.5px] text-[#9A6B06] hover:border-[#F4B942]"
                             >
-                              <Ban className="h-4 w-4" />
-                              Khóa tài khoản
+                              <Lock className="h-3.5 w-3.5" />
+                              Tạm khóa
                             </Button>
+                          )}
+
+                          {isAdmin && (
+                            <>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => openEditUserModal(u)}
+                                className="h-9 px-3 text-[12.5px]"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Sửa
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="danger"
+                                disabled={busyUserId === u.id || u.id === profile.id}
+                                onClick={async () => {
+                                  if (
+                                    !window.confirm(
+                                      `Xác nhận xóa tài khoản ${u.full_name}?`
+                                    )
+                                  ) {
+                                    return;
+                                  }
+                                  setBusyUserId(u.id);
+                                  const res = await deleteManagedUser(u.id);
+                                  setUserActionMsg(res.message);
+                                  setBusyUserId(null);
+                                  if (res.ok) await loadDashboard();
+                                }}
+                                className="h-9 px-3 text-[12.5px]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Xóa
+                              </Button>
+                            </>
                           )}
                         </div>
                       </Card>
@@ -1812,10 +1796,9 @@ export function AdminDashboard({
             </section>
           )}
 
-          {/* ==================== VIEW 6: ADMIN PERSONAL PROFILE ==================== */}
+          {/* ==================== 6. HỒ SƠ CÁ NHÂN ==================== */}
           {section === "PROFILE" && (
             <section className="mx-auto max-w-2xl space-y-5">
-              {/* Summary Header Card */}
               <Card className="rounded-[16px] border-[#E2EAF2] p-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
@@ -1852,35 +1835,21 @@ export function AdminDashboard({
                         <h2 className="text-[18px] font-bold text-[#182B43]">
                           {fullName || profile.full_name}
                         </h2>
-                        <span className="inline-flex items-center gap-1 rounded-[8px] bg-[#DDF5EF] px-2.5 py-0.5 text-[11px] font-bold text-[#008F78]">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-[8px] px-2.5 py-0.5 text-[11px] font-bold ${ROLE_META[profile.role].badgeClass}`}
+                        >
                           <ShieldCheck className="h-3.5 w-3.5" />
-                          Cán bộ quản lý (ADMIN)
+                          {roleLabel}
                         </span>
                       </div>
                       <p className="mt-1 text-[13px] text-[#60758A]">
                         {profile.student_email}
                       </p>
-                      <p className="mt-0.5 text-[12px] text-[#60758A]">
-                        {university} ·{" "}
-                        {dormZone === "KHU_B" ? "KTX Khu B" : "KTX Khu A"}
-                      </p>
                     </div>
                   </div>
-
-                  {avatarUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setAvatarUrl(null)}
-                      className="inline-flex items-center gap-1 rounded-[10px] border border-[#E76F75]/30 px-3 py-1.5 text-xs font-semibold text-[#C8434A] hover:bg-[#E76F75]/10"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Xóa ảnh đại diện
-                    </button>
-                  )}
                 </div>
               </Card>
 
-              {/* Personal Info Form */}
               <Card className="rounded-[16px] border-[#E2EAF2] p-5">
                 <form
                   className="space-y-4"
@@ -1902,7 +1871,7 @@ export function AdminDashboard({
                 >
                   <h3 className="inline-flex items-center gap-2 text-[15px] font-bold text-[#182B43]">
                     <UserCog className="h-4 w-4 text-[#008F78]" />
-                    Chỉnh sửa thông tin Cán bộ quản lý
+                    Chỉnh sửa thông tin cá nhân
                   </h3>
 
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -1920,33 +1889,9 @@ export function AdminDashboard({
                       <Input
                         id="admin-role"
                         disabled
-                        value="Cán bộ quản lý (ADMIN)"
+                        value={roleLabel}
                         className="bg-[#F2F6FA] font-semibold text-[#008F78]"
                       />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="admin-email">Email công vụ / tài khoản</Label>
-                      <Input
-                        id="admin-email"
-                        disabled
-                        value={profile.student_email}
-                        className="bg-[#F2F6FA] text-[#60758A]"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="admin-gender">Giới tính</Label>
-                      <Select
-                        id="admin-gender"
-                        value={gender}
-                        onChange={(e) => setGender(e.target.value as Gender)}
-                      >
-                        <option value="NAM">Nam</option>
-                        <option value="NU">Nữ</option>
-                        <option value="KHAC">Khác</option>
-                      </Select>
                     </div>
                   </div>
 
@@ -1984,19 +1929,12 @@ export function AdminDashboard({
                     </p>
                   )}
 
-                  <Button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="w-full"
-                  >
-                    {savingProfile
-                      ? "Đang lưu..."
-                      : "Lưu thông tin hồ sơ & ảnh đại diện"}
+                  <Button type="submit" disabled={savingProfile} className="w-full">
+                    {savingProfile ? "Đang lưu..." : "Lưu thông tin hồ sơ"}
                   </Button>
                 </form>
               </Card>
 
-              {/* Change Admin Password Card */}
               <Card className="rounded-[16px] border-[#E2EAF2] p-5">
                 <form
                   className="space-y-4"
@@ -2018,9 +1956,8 @@ export function AdminDashboard({
                 >
                   <h3 className="inline-flex items-center gap-2 text-[15px] font-bold text-[#182B43]">
                     <KeyRound className="h-4 w-4 text-[#008F78]" />
-                    Đổi mật khẩu tài khoản Cán bộ quản lý
+                    Đổi mật khẩu
                   </h3>
-
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="admin-newpass">Mật khẩu mới</Label>
@@ -2049,20 +1986,18 @@ export function AdminDashboard({
                       />
                     </div>
                   </div>
-
                   {passNotice && (
                     <p className="rounded-[10px] bg-[#DDF5EF] p-3 text-xs font-bold text-[#087F72]">
                       {passNotice}
                     </p>
                   )}
-
                   <Button
                     type="submit"
                     variant="secondary"
                     disabled={savingPass}
                     className="w-full"
                   >
-                    {savingPass ? "Đang cập nhật..." : "Cập nhật mật khẩu mới"}
+                    {savingPass ? "Đang cập nhật..." : "Cập nhật mật khẩu"}
                   </Button>
                 </form>
               </Card>
@@ -2071,10 +2006,10 @@ export function AdminDashboard({
         </main>
       </div>
 
-      {/* MOBILE BOTTOM NAV FOR ADMIN */}
+      {/* Thanh điều hướng dưới cùng trên điện thoại */}
       <nav
         aria-label="Điều hướng quản trị di động"
-        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-5 border-t border-[#E2EAF2] bg-[#FFFFFF] px-1 py-1.5 lg:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 grid grid-cols-6 border-t border-[#E2EAF2] bg-[#FFFFFF] px-1 py-1.5 lg:hidden"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -2102,97 +2037,75 @@ export function AdminDashboard({
         })}
       </nav>
 
-      {/* Modal nhập lý do từ chối hồ sơ (bắt buộc) */}
-      {rejectTarget && (
+      {/* Hộp thoại tạm khóa tài khoản theo số ngày */}
+      {lockTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B43]/65 p-4 backdrop-blur-[2px]"
-          onClick={() => {
-            if (!busyUserId) setRejectTarget(null);
-          }}
+          onClick={() => setLockTarget(null)}
         >
           <div
-            className="w-full max-w-md space-y-4 rounded-[16px] border border-[#E76F75]/40 bg-white p-5 shadow-[0_12px_32px_rgba(24,43,67,0.22)]"
+            className="w-full max-w-md space-y-4 rounded-[16px] border border-[#F4B942]/60 bg-white p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="space-y-1">
               <h3 className="flex items-center gap-2 text-[16px] font-bold text-[#182B43]">
-                <XCircle className="h-5 w-5 text-[#E76F75]" />
-                {rejectTarget.type === "VEHICLE"
-                  ? "Từ chối hồ sơ xe máy"
-                  : "Từ chối hồ sơ đăng ký tài khoản"}
+                <Lock className="h-5 w-5 text-[#9A6B06]" />
+                Tạm khóa tài khoản người dùng
               </h3>
-              <p className="text-[12.5px] text-[#60758A]">
-                Sinh viên:{" "}
+              <p className="text-[13px] text-[#60758A]">
+                Tài khoản:{" "}
                 <strong className="text-[#182B43]">
-                  {rejectTarget.user.full_name}
-                </strong>{" "}
-                ({rejectTarget.user.student_email})
-                {rejectTarget.type === "VEHICLE" &&
-                  rejectTarget.user.license_plate && (
-                    <>
-                      {" · "}Biển số:{" "}
-                      <strong className="text-[#182B43]">
-                        {rejectTarget.user.license_plate}
-                      </strong>
-                    </>
-                  )}
+                  {lockTarget.full_name}
+                </strong>
+                . Trong thời gian bị tạm khóa, người dùng sẽ không thể đăng nhập
+                và hệ thống sẽ tự động mở lại khi hết hạn.
               </p>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-[12.5px] font-bold text-[#182B43]">
-                Lý do từ chối *
-              </label>
+              <Label htmlFor="lock-days-input">Số ngày tạm khóa</Label>
               <div className="flex flex-wrap gap-1.5">
-                {(rejectTarget.type === "VEHICLE"
-                  ? [
-                      "Ảnh GPLX bị mờ, không rõ thông tin",
-                      "Ảnh Cà vẹt xe không khớp biển số",
-                      "Ảnh CCCD bị chói / thiếu góc",
-                      "Giấy tờ không hợp lệ, vui lòng chụp lại bản gốc",
-                    ]
-                  : [
-                      "Ảnh CCCD / Thẻ SV bị mờ, không đọc được",
-                      "Thông tin cá nhân không khớp giấy tờ",
-                      "Email hoặc thông tin KTX chưa hợp lệ",
-                    ]
-                ).map((preset) => (
+                {[1, 3, 7, 14, 30].map((d) => (
                   <button
-                    key={preset}
+                    key={d}
                     type="button"
                     onClick={() => {
-                      setRejectReason(preset);
-                      setRejectFormError(null);
+                      setLockDays(String(d));
+                      setLockError(null);
                     }}
-                    className="rounded-[8px] border border-[#DCE5EE] bg-[#F2F6FA] px-2.5 py-1 text-[11px] font-semibold text-[#182B43] transition hover:border-[#E76F75] hover:bg-[#FFF5F5] hover:text-[#C8434A]"
+                    className={`rounded-[8px] border px-3 py-1 text-xs font-semibold ${
+                      lockDays === String(d)
+                        ? "border-[#008F78] bg-[#DDF5EF] text-[#008F78]"
+                        : "border-[#DCE5EE] bg-[#F2F6FA] text-[#182B43]"
+                    }`}
                   >
-                    {preset}
+                    {d} ngày
                   </button>
                 ))}
               </div>
-              <textarea
-                rows={3}
-                value={rejectReason}
+              <Input
+                id="lock-days-input"
+                type="number"
+                min={1}
+                max={365}
+                value={lockDays}
                 onChange={(e) => {
-                  setRejectReason(e.target.value);
-                  setRejectFormError(null);
+                  setLockDays(e.target.value);
+                  setLockError(null);
                 }}
-                placeholder="Nhập lý do từ chối cụ thể để sinh viên biết và bổ sung lại..."
-                className="w-full rounded-[12px] border border-[#DCE5EE] bg-[#F8FAFC] px-3 py-2 text-[13px] text-[#182B43] focus:border-[#E76F75] focus:bg-white focus:outline-none"
               />
-              {rejectFormError && (
-                <p className="text-[12px] font-semibold text-[#C8434A]">
-                  {rejectFormError}
+              {lockError && (
+                <p className="text-xs font-semibold text-[#C8434A]">
+                  {lockError}
                 </p>
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex items-center justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
-                disabled={busyUserId !== null}
-                onClick={() => setRejectTarget(null)}
+                onClick={() => setLockTarget(null)}
                 className="h-9 px-3.5 text-[13px]"
               >
                 Hủy bỏ
@@ -2202,69 +2115,213 @@ export function AdminDashboard({
                 variant="danger"
                 disabled={busyUserId !== null}
                 onClick={async () => {
-                  if (!rejectReason.trim()) {
-                    setRejectFormError("Vui lòng nhập lý do từ chối trước khi xác nhận.");
+                  const daysNum = parseInt(lockDays, 10);
+                  if (Number.isNaN(daysNum) || daysNum < 1) {
+                    setLockError("Vui lòng nhập số ngày hợp lệ (tối thiểu 1 ngày).");
                     return;
                   }
-                  const target = rejectTarget;
-                  setBusyUserId(target.user.id);
-                  setUserActionMsg(null);
-                  const res =
-                    target.type === "VEHICLE"
-                      ? await rejectDriverVehicle(target.user.id, rejectReason)
-                      : await rejectStudentRegistration(
-                          target.user.id,
-                          rejectReason
-                        );
+                  setBusyUserId(lockTarget.id);
+                  const res = await lockUserForDays(lockTarget.id, daysNum);
                   setUserActionMsg(res.message);
                   setBusyUserId(null);
                   if (res.ok) {
-                    setRejectTarget(null);
-                    setRejectReason("");
+                    setLockTarget(null);
                     await loadDashboard();
                   } else {
-                    setRejectFormError(res.message);
+                    setLockError(res.message);
                   }
                 }}
                 className="h-9 px-4 text-[13px]"
               >
-                <XCircle className="h-4 w-4" />
-                {busyUserId ? "Đang xử lý..." : "Xác nhận từ chối"}
+                <Lock className="h-4 w-4" />
+                Xác nhận tạm khóa
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busyUserId !== null}
+                onClick={async () => {
+                  if (
+                    !window.confirm(
+                      `Khóa vĩnh viễn tài khoản ${lockTarget.full_name}?`
+                    )
+                  ) {
+                    return;
+                  }
+                  setBusyUserId(lockTarget.id);
+                  const res = await banUserDirectly(lockTarget.id);
+                  setUserActionMsg(res.message);
+                  setBusyUserId(null);
+                  if (res.ok) {
+                    setLockTarget(null);
+                    await loadDashboard();
+                  }
+                }}
+                className="h-9 px-3 text-[12px] text-[#C8434A]"
+              >
+                <Ban className="h-3.5 w-3.5" />
+                Vĩnh viễn
               </Button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Lightbox phóng to ảnh Thẻ sinh viên / Giấy tờ xe */}
-      {previewDoc && (
+      {/* Hộp thoại thêm / sửa người dùng (chỉ Quản trị viên) */}
+      {userFormOpen && isAdmin && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B43]/75 p-4 backdrop-blur-xs"
-          onClick={() => setPreviewDoc(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#182B43]/65 p-4 backdrop-blur-[2px]"
+          onClick={() => setUserFormOpen(false)}
         >
           <div
-            className="w-full max-w-2xl overflow-hidden rounded-[20px] border border-[#DCE5EE] bg-white shadow-2xl"
+            className="w-full max-w-lg space-y-4 rounded-[16px] border border-[#E2EAF2] bg-white p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E2EAF2] px-5 py-3.5">
-              <p className="truncate pr-4 text-[14px] font-bold text-[#182B43]">
-                {previewDoc.title}
-              </p>
-              <button
-                type="button"
-                onClick={() => setPreviewDoc(null)}
-                className="rounded-[8px] border border-[#DCE5EE] px-2.5 py-1 text-[12px] font-semibold text-[#60758A] hover:bg-[#F2F6FA] hover:text-[#182B43]"
-              >
-                Đóng
-              </button>
-            </div>
-            <div className="flex max-h-[75vh] items-center justify-center bg-[#F7FAFC] p-4">
-              <img
-                src={previewDoc.url}
-                alt={previewDoc.title}
-                className="max-h-[68vh] w-auto rounded-[10px] border border-[#DCE5EE] object-contain"
-              />
-            </div>
+            <h3 className="text-[16px] font-bold text-[#182B43]">
+              {editingUser
+                ? `Chỉnh sửa tài khoản: ${editingUser.full_name}`
+                : "Thêm tài khoản người dùng mới"}
+            </h3>
+
+            <form
+              className="space-y-3.5"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setFormSaving(true);
+                setFormError(null);
+                const res = editingUser
+                  ? await updateManagedUser(editingUser.id, {
+                      fullName: formName,
+                      university: formUni,
+                      dormZone: formDorm,
+                      gender: formGender,
+                      role: formRole,
+                    })
+                  : await createManagedUser({
+                      fullName: formName,
+                      studentEmail: formEmail,
+                      university: formUni,
+                      dormZone: formDorm,
+                      gender: formGender,
+                      role: formRole,
+                    });
+                setFormSaving(false);
+                if (!res.ok) {
+                  setFormError(res.message);
+                  return;
+                }
+                setUserActionMsg(res.message);
+                setUserFormOpen(false);
+                await loadDashboard();
+              }}
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="u-name">Họ và tên *</Label>
+                <Input
+                  id="u-name"
+                  required
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                />
+              </div>
+
+              {!editingUser && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-email">Thư điện tử *</Label>
+                  <Input
+                    id="u-email"
+                    type="email"
+                    required
+                    value={formEmail}
+                    onChange={(e) => setFormEmail(e.target.value)}
+                    placeholder="ten@gm.uit.edu.vn"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-uni">Trường / Đơn vị</Label>
+                  <Select
+                    id="u-uni"
+                    value={formUni}
+                    onChange={(e) => setFormUni(e.target.value)}
+                  >
+                    {UNIVERSITIES.map((u) => (
+                      <option key={u} value={u}>
+                        {u}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-role">Vai trò</Label>
+                  <Select
+                    id="u-role"
+                    value={formRole}
+                    onChange={(e) => setFormRole(e.target.value as UserRole)}
+                  >
+                    <option value="USER">Người dùng</option>
+                    <option value="MANAGER">Quản lý</option>
+                    <option value="ADMIN">Quản trị viên</option>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-dorm">Khu ký túc xá</Label>
+                  <Select
+                    id="u-dorm"
+                    value={formDorm}
+                    onChange={(e) => setFormDorm(e.target.value as DormZone)}
+                  >
+                    <option value="KHU_A">KTX Khu A</option>
+                    <option value="KHU_B">KTX Khu B</option>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="u-gender">Giới tính</Label>
+                  <Select
+                    id="u-gender"
+                    value={formGender}
+                    onChange={(e) => setFormGender(e.target.value as Gender)}
+                  >
+                    <option value="NAM">Nam</option>
+                    <option value="NU">Nữ</option>
+                    <option value="KHAC">Khác</option>
+                  </Select>
+                </div>
+              </div>
+
+              {formError && (
+                <p className="text-xs font-semibold text-[#C8434A]">
+                  {formError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setUserFormOpen(false)}
+                  className="h-9 px-3.5 text-[13px]"
+                >
+                  Hủy bỏ
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={formSaving}
+                  className="h-9 px-4 text-[13px]"
+                >
+                  {formSaving
+                    ? "Đang lưu..."
+                    : editingUser
+                      ? "Lưu thay đổi"
+                      : "Thêm tài khoản"}
+                </Button>
+              </div>
+            </form>
           </div>
         </div>
       )}

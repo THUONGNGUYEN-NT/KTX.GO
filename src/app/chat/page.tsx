@@ -114,7 +114,7 @@ function ChatContent() {
       } = await supabase.auth.getUser();
 
       if (!user) {
-        setError("Bạn cần đăng nhập để xem Box Chat.");
+        setError("Bạn cần đăng nhập để xem cuộc trò chuyện.");
         return;
       }
 
@@ -284,9 +284,9 @@ function ChatContent() {
     return (
       <main className="mx-auto min-h-screen max-w-4xl px-4 py-6">
         <Card className="space-y-1">
-          <p className="text-sm font-bold text-[#0f172a]">Đang mở Box Chat...</p>
+          <p className="text-sm font-bold text-[#0f172a]">Đang mở cuộc trò chuyện...</p>
           <p className="text-xs font-normal text-[#475569]">
-            Kết nối kênh Realtime Supabase.
+            Đang kết nối dữ liệu thời gian thực.
           </p>
         </Card>
       </main>

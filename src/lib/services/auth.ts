@@ -203,7 +203,7 @@ export async function signInWithPassword(
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name")
+    .select("id, full_name, is_permanently_banned, locked_until")
     .eq("id", data.user.id)
     .maybeSingle();
 
@@ -213,6 +213,30 @@ export async function signInWithPassword(
       ok: false,
       message: "Tài khoản này đã bị xóa vĩnh viễn khỏi hệ thống KTXGo.",
     };
+  }
+
+  if (profile?.is_permanently_banned) {
+    await supabase.auth.signOut();
+    return {
+      ok: false,
+      message: "Tài khoản của bạn đã bị khóa vĩnh viễn. Vui lòng liên hệ bộ phận quản lý KTX.",
+    };
+  }
+
+  if (profile?.locked_until) {
+    const unlockAt = new Date(profile.locked_until);
+    if (!Number.isNaN(unlockAt.getTime()) && unlockAt.getTime() > Date.now()) {
+      await supabase.auth.signOut();
+      return {
+        ok: false,
+        message: `Tài khoản đang bị tạm khóa đến ${unlockAt.toLocaleString("vi-VN")}. Hệ thống sẽ tự động mở lại sau thời gian này.`,
+      };
+    }
+    // Hết thời gian tạm khóa -> tự động mở lại tài khoản
+    await supabase
+      .from("profiles")
+      .update({ locked_until: null })
+      .eq("id", data.user.id);
   }
 
   if (profile) {
