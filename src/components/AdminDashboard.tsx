@@ -896,7 +896,7 @@ export function AdminDashboard({
                           [
                             "STT",
                             "Người báo cáo",
-                            "Thư điện tử",
+                            "Gmail",
                             "Người bị báo cáo",
                             "Lý do",
                             "Kết quả xử lý",
@@ -1301,7 +1301,7 @@ export function AdminDashboard({
                   <Input
                     value={reportQuery}
                     onChange={(e) => setReportQuery(e.target.value)}
-                    placeholder="Tìm theo tên sinh viên, thư điện tử, mã báo cáo hoặc kết luận..."
+                    placeholder="Tìm theo tên sinh viên, Gmail, mã báo cáo hoặc kết luận..."
                     className="h-10 rounded-[10px] pl-10 text-[13px]"
                   />
                 </div>
@@ -1367,7 +1367,7 @@ export function AdminDashboard({
                             </p>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-[#60758A]">
                               {r.reporter_email && (
-                                <span>Thư điện tử: {r.reporter_email}</span>
+                                <span>Gmail: {r.reporter_email}</span>
                               )}
                               {r.accused_user_name && (
                                 <span>
@@ -1603,7 +1603,7 @@ export function AdminDashboard({
                   <Input
                     value={userQuery}
                     onChange={(e) => setUserQuery(e.target.value)}
-                    placeholder="Tìm theo tên, thư điện tử, trường..."
+                    placeholder="Tìm theo tên, Gmail, trường..."
                     className="h-10 rounded-[10px] pl-9 text-[13px]"
                   />
                 </div>
@@ -2227,7 +2227,7 @@ export function AdminDashboard({
 
               {!editingUser && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="u-email">Thư điện tử *</Label>
+                  <Label htmlFor="u-email">Gmail *</Label>
                   <Input
                     id="u-email"
                     type="email"

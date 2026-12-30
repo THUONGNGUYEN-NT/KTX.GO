@@ -113,8 +113,10 @@ export function AuthOnboarding({
     if (authMode === "PASSWORD") {
       const res = await signInWithPassword(email, password);
       setIsError(!res.ok);
-      setNotice(res.message);
-      if (res.ok) {
+      if (!res.ok) {
+        setNotice(res.message);
+      } else {
+        setNotice(null);
         if (res.data?.needsOnboarding) {
           setStep("ONBOARDING");
         } else if (onSuccess) {
@@ -156,8 +158,10 @@ export function AuthOnboarding({
     setIsError(false);
     const res = await verifyStudentOtp(email, otp);
     setIsError(!res.ok);
-    setNotice(res.message);
-    if (res.ok) {
+    if (!res.ok) {
+      setNotice(res.message);
+    } else {
+      setNotice(null);
       if (res.data?.needsOnboarding) {
         setStep("ONBOARDING");
       } else if (onSuccess) {

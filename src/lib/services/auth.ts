@@ -155,20 +155,22 @@ export async function verifyStudentOtp(
 
   setBrowserSessionUid(null);
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id")
-    .eq("id", verifiedUser.id)
-    .maybeSingle();
+  const profile = await fetchMyFullProfile();
 
   if (profile) {
     await issueSessionTokenForUser(verifiedUser.id);
   }
 
+  const isPrivileged =
+    profile?.role === "MANAGER" ||
+    profile?.role === "ADMIN" ||
+    verifiedUser.user_metadata?.role === "MANAGER" ||
+    verifiedUser.user_metadata?.role === "ADMIN";
+
   return {
     ok: true,
-    message: "Xác thực mã OTP thành công!",
-    data: { needsOnboarding: !profile },
+    message: "",
+    data: { needsOnboarding: isPrivileged ? false : !profile },
   };
 }
 
@@ -201,11 +203,7 @@ export async function signInWithPassword(
 
   setBrowserSessionUid(null);
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, full_name, is_permanently_banned, locked_until")
-    .eq("id", data.user.id)
-    .maybeSingle();
+  const profile = await fetchMyFullProfile();
 
   if (isDeletedProfile(profile)) {
     await supabase.auth.signOut();
@@ -219,7 +217,8 @@ export async function signInWithPassword(
     await supabase.auth.signOut();
     return {
       ok: false,
-      message: "Tài khoản của bạn đã bị khóa vĩnh viễn. Vui lòng liên hệ bộ phận quản lý KTX.",
+      message:
+        "Tài khoản của bạn đã bị khóa vĩnh viễn. Vui lòng liên hệ bộ phận quản lý KTX.",
     };
   }
 
@@ -243,10 +242,16 @@ export async function signInWithPassword(
     await issueSessionTokenForUser(data.user.id);
   }
 
+  const isPrivileged =
+    profile?.role === "MANAGER" ||
+    profile?.role === "ADMIN" ||
+    data.user.user_metadata?.role === "MANAGER" ||
+    data.user.user_metadata?.role === "ADMIN";
+
   return {
     ok: true,
-    message: "Đăng nhập thành công!",
-    data: { needsOnboarding: !profile },
+    message: "",
+    data: { needsOnboarding: isPrivileged ? false : !profile },
   };
 }
 

@@ -715,6 +715,7 @@ export async function createManagedUser(input: {
     role: input.role,
     is_verified_student: true,
     is_permanently_banned: false,
+    tos_accepted_at: new Date().toISOString(),
     trust_score: 5,
     rating_avg: 5,
     rating_count: 0,
