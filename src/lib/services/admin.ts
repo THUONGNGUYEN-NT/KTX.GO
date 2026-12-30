@@ -99,6 +99,16 @@ export interface AdminDashboardData {
 
 const LOCAL_ADS_KEY = "ktxgo_local_advertisements";
 
+export const SAMPLE_ADVERTISEMENT: Advertisement = {
+  id: "sample-ad-ktxgo-safety",
+  title: "Đồng hành an toàn cùng KTXGo học kỳ mới",
+  content:
+    "Sinh viên KTX Khu A & Khu B nhớ mang theo mũ bảo hiểm cài quai đúng quy cách, kiểm tra điểm đón rõ ràng và xác nhận chuyến trước khi khởi hành nhé!",
+  link_url: null,
+  is_active: true,
+  created_at: new Date().toISOString(),
+};
+
 function readLocalAds(): Advertisement[] {
   if (typeof window === "undefined") return [];
   try {
@@ -109,6 +119,27 @@ function readLocalAds(): Advertisement[] {
   } catch {
     return [];
   }
+}
+
+export async function fetchActiveAdvertisements(): Promise<Advertisement[]> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("advertisements")
+    .select("id, title, content, image_url, link_url, is_active, created_by, created_at")
+    .eq("is_active", true)
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (!error && Array.isArray(data) && data.length > 0) {
+    return data as Advertisement[];
+  }
+
+  const localActive = readLocalAds().filter((ad) => ad.is_active);
+  if (localActive.length > 0) {
+    return localActive;
+  }
+
+  return [SAMPLE_ADVERTISEMENT];
 }
 
 function writeLocalAds(ads: Advertisement[]) {

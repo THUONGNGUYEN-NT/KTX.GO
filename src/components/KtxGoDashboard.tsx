@@ -29,6 +29,7 @@ import {
 } from "@/lib/utils/sound";
 import type { Hotspot, Profile, RideWithDriver } from "@/types/database";
 import { RideFeed } from "@/components/RideFeed";
+import { AdsBanner } from "@/components/AdsBanner";
 import { CreateRideForm } from "@/components/CreateRideForm";
 import { ChatInbox } from "@/components/ChatInbox";
 import { ActivityHistory } from "@/components/ActivityHistory";
@@ -627,12 +628,15 @@ export function KtxGoDashboard({
           )}
 
       {tab === "FEED" && (
-        <RideFeed
-          initialRides={initialRides}
-          hotspots={hotspots}
-          currentUserId={profile.id}
-          onRideMutated={onRefresh}
-        />
+        <>
+          <AdsBanner />
+          <RideFeed
+            initialRides={initialRides}
+            hotspots={hotspots}
+            currentUserId={profile.id}
+            onRideMutated={onRefresh}
+          />
+        </>
       )}
 
       {tab === "CREATE" && (

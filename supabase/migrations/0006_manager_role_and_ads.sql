@@ -134,3 +134,14 @@ create policy "Admin can delete any profile" on public.profiles for delete to au
 update public.profiles
 set full_name = trim(regexp_replace(full_name, '\s*\((Chủ xe|Đi nhờ|Người đi cùng|Tài xế|Hành khách)\)\s*$', '', 'i'))
 where full_name ~* '\((Chủ xe|Đi nhờ|Người đi cùng|Tài xế|Hành khách)\)\s*$';
+
+-- 8. Thêm một quảng cáo mẫu để hiển thị sẵn trên trang người dùng
+insert into public.advertisements (title, content, is_active)
+select
+  'Đồng hành an toàn cùng KTXGo học kỳ mới',
+  'Sinh viên KTX Khu A & Khu B nhớ mang theo mũ bảo hiểm cài quai đúng quy cách, kiểm tra điểm đón rõ ràng và xác nhận chuyến trước khi khởi hành nhé!',
+  true
+where not exists (
+  select 1 from public.advertisements
+  where title = 'Đồng hành an toàn cùng KTXGo học kỳ mới'
+);

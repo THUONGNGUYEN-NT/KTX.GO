@@ -817,7 +817,7 @@ export function AdminDashboard({
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <Input
                         type="number"
                         min={1}
@@ -828,13 +828,13 @@ export function AdminDashboard({
                           if (e.key === "Enter") applyCustomDays();
                         }}
                         placeholder="Số ngày"
-                        className="h-8 w-20 rounded-[8px] px-2 text-center text-xs"
+                        className="h-9 w-20 rounded-[8px] px-2 text-center text-xs"
                       />
                       <Button
                         type="button"
                         variant="secondary"
                         onClick={applyCustomDays}
-                        className="h-8 rounded-[8px] px-3 text-xs"
+                        className="h-9 shrink-0 whitespace-nowrap rounded-[8px] px-3.5 text-xs"
                       >
                         Áp dụng
                       </Button>
