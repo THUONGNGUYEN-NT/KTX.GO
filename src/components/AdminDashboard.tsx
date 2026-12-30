@@ -2259,7 +2259,16 @@ export function AdminDashboard({
                   <Select
                     id="u-role"
                     value={formRole}
-                    onChange={(e) => setFormRole(e.target.value as UserRole)}
+                    onChange={(e) => {
+                      const nextRole = e.target.value as UserRole;
+                      setFormRole(nextRole);
+                      if (
+                        !editingUser &&
+                        (nextRole === "MANAGER" || nextRole === "ADMIN")
+                      ) {
+                        setFormUni("Trung tâm Quản lý Ký túc xá và Khu đô thị ĐHQG-HCM");
+                      }
+                    }}
                   >
                     <option value="USER">Người dùng</option>
                     <option value="MANAGER">Quản lý</option>

@@ -53,7 +53,12 @@ export function isAllowedStudentEmail(email: string): boolean {
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.edu(\.[a-z]{2,})?$/.test(domain);
 }
 
+export const KTX_CENTER_UNIT = "Trung tâm Quản lý Ký túc xá và Khu đô thị ĐHQG-HCM";
+
 export const UNIVERSITIES = [
+  // 0. Đơn vị quản lý KTX
+  KTX_CENTER_UNIT,
+
   // 1. Khối ĐHQG-HCM
   "ĐH Bách Khoa (HCMUT)",
   "ĐH Khoa học Tự nhiên (HCMUS)",
