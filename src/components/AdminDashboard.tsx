@@ -2236,6 +2236,9 @@ export function AdminDashboard({
                     onChange={(e) => setFormEmail(e.target.value)}
                     placeholder="ten@gm.uit.edu.vn"
                   />
+                  <p className="text-[11.5px] text-[#60758A]">
+                    Mật khẩu đăng nhập mặc định cho tài khoản mới: <strong className="text-[#182B43]">123456</strong>
+                  </p>
                 </div>
               )}
 

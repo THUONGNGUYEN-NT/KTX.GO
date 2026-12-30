@@ -730,6 +730,7 @@ export async function lockUserForDays(
 export async function createManagedUser(input: {
   fullName: string;
   studentEmail: string;
+  password?: string;
   university: string;
   dormZone: DormZone;
   gender: Gender;
@@ -737,43 +738,44 @@ export async function createManagedUser(input: {
 }): Promise<ActionResult> {
   const cleanEmail = input.studentEmail.trim().toLowerCase();
   const cleanName = input.fullName.trim();
+  const cleanPassword = (input.password || "123456").trim();
   if (!cleanName || !cleanEmail) {
-    return { ok: false, message: "Vui lòng nhập đầy đủ họ tên và email." };
+    return { ok: false, message: "Vui lòng nhập đầy đủ họ tên và Gmail." };
   }
   const supabase = createClient();
-  const id =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const emailHash = await hashStudentId(cleanEmail);
 
-  const { error } = await supabase.from("profiles").insert({
-    id,
-    full_name: cleanName,
-    student_email: cleanEmail,
-    student_id_hash: emailHash,
-    university: input.university,
-    dorm_zone: input.dormZone,
-    gender: input.gender,
-    role: input.role,
-    is_verified_student: true,
-    is_permanently_banned: false,
-    tos_accepted_at: new Date().toISOString(),
-    trust_score: 5,
-    rating_avg: 5,
-    rating_count: 0,
-    yellow_cancel_count_month: 0,
-    no_show_count: 0,
-    driver_safety_pledged: false,
+  // Tạo tài khoản đầy đủ (auth.users + profiles) thông qua RPC SECURITY DEFINER
+  const rpcRes = await supabase.rpc("admin_create_user", {
+    p_email: cleanEmail,
+    p_password: cleanPassword,
+    p_full_name: cleanName,
+    p_university: input.university,
+    p_dorm_zone: input.dormZone,
+    p_gender: input.gender,
+    p_role: input.role,
+    p_student_id_hash: emailHash,
   });
 
-  if (error) {
+  if (!rpcRes.error && rpcRes.data) {
+    const res = rpcRes.data as { ok?: boolean; message?: string };
+    if (res.ok) {
+      return {
+        ok: true,
+        message: `Đã thêm tài khoản ${cleanName} (${cleanEmail} / mật khẩu: ${cleanPassword}).`,
+      };
+    }
     return {
       ok: false,
-      message: `Không thể tạo tài khoản: ${error.message}`,
+      message: res.message || "Không thể tạo tài khoản mới.",
     };
   }
-  return { ok: true, message: `Đã thêm tài khoản ${cleanName} thành công.` };
+
+  return {
+    ok: false,
+    message:
+      "Chưa cấu hình hàm tạo tài khoản trên Supabase. Vui lòng dán và chạy lại tệp supabase/migrations/0006_manager_role_and_ads.sql trong SQL Editor.",
+  };
 }
 
 export async function updateManagedUser(

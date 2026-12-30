@@ -130,6 +130,129 @@ drop policy if exists "Admin can delete any profile" on public.profiles;
 create policy "Admin can delete any profile" on public.profiles for delete to authenticated
   using (public.is_admin());
 
+drop policy if exists "Admin can insert any profile" on public.profiles;
+create policy "Admin can insert any profile" on public.profiles for insert to authenticated
+  with check (public.is_admin());
+
+-- Hàm tạo tài khoản đầy đủ (auth.users + auth.identities + profiles) dành riêng cho Quản trị viên
+create or replace function public.admin_create_user(
+  p_email text,
+  p_password text,
+  p_full_name text,
+  p_university text,
+  p_dorm_zone text,
+  p_gender text,
+  p_role text,
+  p_student_id_hash text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, auth, extensions
+as $$
+declare
+  v_user_id uuid := gen_random_uuid();
+  v_email text := lower(trim(p_email));
+  v_pass text := coalesce(nullif(trim(p_password), ''), '123456');
+begin
+  if not public.is_admin() then
+    return jsonb_build_object('ok', false, 'message', 'Chỉ Quản trị viên mới có quyền thêm tài khoản mới.');
+  end if;
+
+  if exists (select 1 from auth.users where lower(email) = v_email) then
+    return jsonb_build_object('ok', false, 'message', 'Gmail này đã tồn tại trên hệ thống.');
+  end if;
+
+  insert into auth.users (
+    instance_id,
+    id,
+    aud,
+    role,
+    email,
+    encrypted_password,
+    email_confirmed_at,
+    raw_app_meta_data,
+    raw_user_meta_data,
+    created_at,
+    updated_at
+  ) values (
+    '00000000-0000-0000-0000-000000000000',
+    v_user_id,
+    'authenticated',
+    'authenticated',
+    v_email,
+    crypt(v_pass, gen_salt('bf')),
+    now(),
+    '{"provider":"email","providers":["email"]}'::jsonb,
+    jsonb_build_object('role', p_role, 'full_name', trim(p_full_name)),
+    now(),
+    now()
+  );
+
+  insert into auth.identities (
+    id,
+    user_id,
+    identity_data,
+    provider,
+    provider_id,
+    last_sign_in_at,
+    created_at,
+    updated_at
+  ) values (
+    gen_random_uuid(),
+    v_user_id,
+    jsonb_build_object('sub', v_user_id::text, 'email', v_email),
+    'email',
+    v_user_id::text,
+    now(),
+    now(),
+    now()
+  );
+
+  insert into public.profiles (
+    id,
+    full_name,
+    student_email,
+    student_id_hash,
+    university,
+    dorm_zone,
+    gender,
+    role,
+    is_verified_student,
+    is_permanently_banned,
+    tos_accepted_at,
+    trust_score,
+    rating_avg,
+    rating_count,
+    yellow_cancel_count_month,
+    no_show_count,
+    driver_safety_pledged
+  ) values (
+    v_user_id,
+    trim(p_full_name),
+    v_email,
+    p_student_id_hash,
+    p_university,
+    p_dorm_zone,
+    p_gender,
+    p_role,
+    true,
+    false,
+    now(),
+    5.0,
+    5.0,
+    0,
+    0,
+    0,
+    false
+  );
+
+  return jsonb_build_object('ok', true, 'id', v_user_id, 'message', 'Đã tạo tài khoản thành công.');
+end;
+$$;
+
+grant execute on function public.admin_create_user(text, text, text, text, text, text, text, text) to authenticated;
+
 -- 7. Làm sạch hậu tố (Chủ xe) / (Đi nhờ) trong tên người dùng mẫu đã có sẵn
 update public.profiles
 set full_name = trim(regexp_replace(full_name, '\s*\((Chủ xe|Đi nhờ|Người đi cùng|Tài xế|Hành khách)\)\s*$', '', 'i'))
